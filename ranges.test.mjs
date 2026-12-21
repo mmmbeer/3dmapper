@@ -13,7 +13,7 @@ function plain(t,seed=931){
   for(const c of brush(0,0,8))w.cells[key(...c)]=0
   function paint(q,r,remove=false){
     const k=key(q,r)
-    paintCell(w,k,editCell(w,k,3,remove))
+    paintCell(w,k,editCell(w,k,remove?0:3,false,'Land'))
   }
   const mesh=()=>[land.snapshot().array,land.mesh.geometry.attributes.color.array.slice()]
   return {w,land,paint,mesh}
@@ -23,7 +23,7 @@ test('All six bearings carry a high crest across every shared face',t=>{
   const {w,land,paint}=plain(t,74)
   for(const [q,r] of brush(0,0,1)){
     if(!q&&!r)continue
-    w.features={}
+    for(const k in w.cells)w.cells[k]=0
     for(let j=0;j<=4;j++)paint(q*j,r*j)
     land.ground(w)
     const [dx,dz]=center(q,r)
@@ -91,7 +91,7 @@ test('A fork, a gap, a reroll and a dense range match full reloads in either pai
   assert.deepEqual(mesh(),start)
 })
 
-test('Legacy and layered mountains agree, with no ridge crossing open water or a crater',t=>{
+test('Painted and loaded mountain land agree, with no ridge crossing open water or a crater',t=>{
   const {w,land,paint,mesh}=plain(t)
   for(const q of [-2,-1,1,2])paint(q,0)
   w.cells['0,0']=7

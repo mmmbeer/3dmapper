@@ -63,7 +63,11 @@ function ridge(cells,seed,tip,sea){
 export function coastPlan(world){
   const {seed}=world
   const cells={...world.cells}
-  for(const k of Object.keys(world.features??{}))cells[k]=landform(world,k)
+  for(const [k,f] of Object.entries(world.features??{})){
+    // Small features follow the coast of their base hex.
+    if(f.volcano||f.relief)continue
+    cells[k]=landform(world,k)
+  }
   const edges=[],tips=[],islets=[]
   const sea=openSea(cells)
   for(const [k,id] of Object.entries(cells)){
@@ -73,10 +77,6 @@ export function coastPlan(world){
     const around=dirs.map(d=>at(d))
     let nx=0,nz=0,water=0,backing=0
     const upland=high(id)
-    const feature=world.features?.[k]
-    // Small volcanic islands already taper to sea level. A cliff ring
-    // would rise above their flanks and trap lava behind the shoreline.
-    if(feature?.volcano&&(isWater(world.cells[k])||world.cells[k]===17))continue
     for(const [i,d] of dirs.entries()){
       const other=around[i],wet=isWater(other)
       if(wet&&sea.has(key(q+d.q,r+d.r))){

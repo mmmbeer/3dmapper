@@ -171,7 +171,8 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
     palms.push([x,z]);palm(x,y,z,.33+t*.38)
   }
   for(const k of Object.keys(w.cells)){
-    const id=landform(w,k),forest=wooded(w,k),volcano=w.features?.[k]?.volcano
+    const feature=w.features?.[k],forest=wooded(w,k),volcano=feature?.volcano
+    const id=feature?.relief||volcano?w.cells[k]:landform(w,k)
     if(isWater(id)&&id!==20)continue
     const [q,r]=k.split(',').map(Number)
     const [cx,cz]=center(q,r)
@@ -218,7 +219,8 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
       // neighbors. The density at the candidate controls the species mix.
       seed=distribution;serial=32*i
       const x=cx+(rng()-.5)*1.87,z=cz+(rng()-.5)*1.65,y=height(x,z)
-      if(y<.12||volcano&&Math.hypot(x-cx,z-cz)<.82)continue
+      if(y<.12||volcano&&Math.hypot(x-cx,z-cz)<(mountain?.82:.57))continue
+      if(feature?.relief===3&&Math.hypot(x-cx,z-cz)<.31)continue
       const a=rng(),patch=noise(x*1.8,z*1.8,w.seed+831)-.5
       const canopy=cover?cover.trees(x,z):Number(forest)
       const dry=cover?cover.dry(x,z):Number(id===4||id===9)

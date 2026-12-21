@@ -28,7 +28,7 @@ const profiles=[
 ]
 export const surfaces=profiles.map(([name,tint,level,cost,count,relief=0])=>({name,tint,level,cost,count,relief}))
 export const biomes=surfaces.map(s=>s.name)
-export const groups={Land:[0,4,21,6,5],Features:[1,2,3,22,14],Coast:[7,18,19,20,17]}
+export const groups={Land:[0,2,3,4,21,6,5],Features:[1,2,3,22,14],Coast:[7,18,19,20,17]}
 export const brushNames=[...biomes,'Volcano']
 export const isWater=id=>id===7||id>=18&&id<=20
 export const settlementSizes={Village:townRadius(1.5),Town:townRadius(3.5),City:townRadius(7.5)}

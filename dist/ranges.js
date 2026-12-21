@@ -1,15 +1,6 @@
 import {center,key,clamp,rand,noise,mix,localSeed} from './world.js'
-import {groups} from './biomes.js'
-import {landform} from './layers.js'
 import {featureBins} from './coast.js'
 
-// Scale both the ridge and the crater above it from the underlying brush.
-export function coneScale(w,k){
-  const f=w.features?.[k]
-  if(!f?.volcano||f.relief===3)return 1
-  if(groups.Coast.includes(w.cells[k]))return .32
-  return f.relief===2 ? .74 : .55
-}
 export function peakHeight(x,z,q,r,seed,local){
   return 1.52+noise(x*.28,z*.28,seed+97)*.67+rand(q,r,local)*.56
 }
@@ -22,10 +13,10 @@ const reach=2.85
 export function rangeBins(w){
   const nodes=new Map(),edges=[],ridges=[]
   for(const k of Object.keys(w.cells)){
-    if(landform(w,k)!==3)continue
+    if(w.cells[k]!==3&&w.features?.[k]?.relief!==3)continue
     const [q,r]=k.split(',').map(Number),[x,z]=center(q,r),s=localSeed(w,k)
-    const h=peakHeight(x,z,q,r,w.seed,s)*coneScale(w,k)
-    nodes.set(k,{k,q,r,x:x+.42*(rand(q,r,s+3)-.5),z:z+.42*(rand(q,r,s+2)-.5),h})
+    const h=peakHeight(x,z,q,r,w.seed,s),small=w.cells[k]!==3
+    nodes.set(k,{k,q,r,x:x+.42*(rand(q,r,s+3)-.5),z:z+.42*(rand(q,r,s+2)-.5),h,small})
   }
   for(const a of nodes.values()){
     for(const [q,r] of directions){
@@ -51,7 +42,8 @@ export function rangeBins(w){
   function link(a,b){
     const dx=b.x-a.x,dz=b.z-a.z
     const x=(a.x+b.x)/2,z=(a.z+b.z)/2
-    ridges.push({x,z,dx,dz,inv:1/(dx*dx+dz*dz||1),start:a.h,end:b.h,
+    if(a.small&&a===b)return
+    ridges.push({x,z,dx,dz,small:a.small||b.small,inv:1/(dx*dx+dz*dz||1),start:a.h,end:b.h,
       saddle:.04+.31*noise(x*1.31,z*1.31,w.seed+175)})
   }
   edges.sort((u,v)=>v.rank-u.rank||u.a.q-v.a.q||u.a.r-v.a.r||u.b.q-v.b.q||u.b.r-v.b.r)
@@ -73,13 +65,19 @@ export function rangeBins(w){
 export function rangeHeight(parts,x,z,seed,rough){
   const u=x+.44*(noise(x*.83,z*.83,seed+169)-.5)+.1*rough
   const v=z+.44*(noise(x*.83,z*.83,seed+170)-.5)+.09*rough
-  let high=0,near=reach,nx=0,nz=0,total=0
+  let spurHeight=0,high=0,near=reach,nx=0,nz=0,total=0
   for(const p of parts){
     const dx=u-p.x,dz=v-p.z
     const t=clamp((dx*p.dx+dz*p.dz)*p.inv,-.5,.5)
     const ex=dx-t*p.dx,ez=dz-t*p.dz,d2=ex*ex+ez*ez
     if(d2>=reach*reach)continue
     const d=Math.sqrt(d2)
+    if(p.small){
+      // A narrow shared saddle joins neighboring feature peaks without
+      // importing the wide skirts of a mountain biome.
+      spurHeight=Math.max(spurHeight,.52*clamp(1-d/.55)**1.6)
+      continue
+    }
     near=Math.min(near,d)
     const crest=mix(p.start,p.end,t+.5)-p.saddle*(1-4*t*t)
     const falloff=1-d/reach
@@ -91,7 +89,7 @@ export function rangeHeight(parts,x,z,seed,rough){
     nz+=weight*ez
     total+=weight*d
   }
-  if(!high)return 0
+  if(!high)return spurHeight
   // Fluted slopes: broad spurs alternate with narrow ravines. Their
   // influence fades on the spine and at the outer foot of the range.
   const fold=noise(u*.85,v*.85,seed+195)+.28*(noise(u*1.81,v*1.81,seed+193)-.5)
@@ -100,5 +98,5 @@ export function rangeHeight(parts,x,z,seed,rough){
   const trough=clamp((.77-Math.sqrt(nx*nx+nz*nz)/(total||1))*1.65)
   const valley=trough*clamp((near-.34)*2.1)
   const relief=high*(1+shoulder*(spur-.45)*.87)+shoulder*spur*.23
-  return relief*(1-.66*valley)
+  return Math.max(spurHeight,relief*(1-.66*valley))
 }

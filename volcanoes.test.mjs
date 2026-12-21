@@ -2,7 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Scene} from './dist/lib/three.module.min.js'
 import {generate,brush,key,validate} from './dist/world.js'
-import {editCell,paintCell} from './dist/layers.js'
+import {farmland} from './dist/parcels.js'
+import {landform,editCell,paintCell} from './dist/layers.js'
 import {terrain} from './dist/terrain.js'
 import {lavaFlows} from './dist/volcanoes.js'
 
@@ -26,9 +27,9 @@ test('Volcanoes rise progressively higher on water, grass, hills and mountain ri
     if(relief)apply(w,relief)
     apply(w,22)
     land.ground(w)
-    const peak=Math.max(...Array.from({length:24},(_,i)=>land.elevation(.38*Math.cos(i),.38*Math.sin(i))))
+    const peak=Math.max(...Array.from({length:24},(_,i)=>land.elevation(.24*Math.cos(i),.24*Math.sin(i))))
     assert(land.elevation(0,0)<peak-.1)
-    if(peaks.length)assert(peak>peaks.at(-1)+.28,[...peaks,peak])
+    if(peaks.length)assert(peak>peaks.at(-1)+.23,[...peaks,peak])
     peaks.push(peak)
   }
 })
@@ -45,7 +46,7 @@ test('Open sea, deep water, shoals, reef and island survive adding and removing 
     assert.equal(w.cells['0,0'],base)
     assert.deepEqual(roundTrip(w),w)
     land.rebuild(w)
-    assert(land.elevation(0,0)>.6)
+    assert(land.elevation(0,0)>.25&&land.elevation(0,0)<.7)
     assert(land.flows.length>0)
     assert(land.flows.every(path=>path.slice(1).every(p=>p.h>0)&&path.at(-1).h<.3))
     const smoke=scene.getObjectByName('Volcanic smoke')
@@ -81,7 +82,7 @@ test('Lava runs from the lip down a valley, stays above water and stops at exist
 test('Lava follows the edited surface and regenerates on reload without creating saved roads or rivers',t=>{
   const {land}=setup(t),w=generate(931,'blank')
   for(const c of brush(0,0,5))w.cells[key(...c)]=0
-  apply(w,3)
+  paintCell(w,'0,0',editCell(w,'0,0',3,false,'Land'))
   land.rebuild(w)
   apply(w,22)
   const saved=JSON.stringify(w)
@@ -100,4 +101,90 @@ test('Lava follows the edited surface and regenerates on reload without creating
   assert.equal(JSON.stringify(w),saved)
   land.rebuild(roundTrip(w))
   assert.deepEqual(land.flows,initial)
+})
+
+test('Mountain and hill features preserve their base outside a compact footprint',t=>{
+  const {land}=setup(t)
+  for(const id of [2,3]){
+    const w=generate(931,'blank')
+    for(const c of brush(0,0,5))w.cells[key(...c)]=0
+    land.ground(w)
+    const base=land.snapshot().array
+    assert(apply(w,id))
+    assert.equal(w.cells['0,0'],0)
+    assert.equal(landform(w,'0,0',0,0),id)
+    assert.equal(landform(w,'0,0',.82,0),0)
+    if(id===3){
+      const open=farmland(w)
+      assert(!open([0,0])&&open([.82,0]))
+    }
+    land.ground(w,[[0,0]])
+    const small=land.elevation(0,0),mesh=land.snapshot().array
+    assert(small>.42&&small<1.42)
+    for(let i=0;i<mesh.length;i+=3){
+      if(Math.hypot(mesh[i],mesh[i+2])>.87)assert.equal(mesh[i+1],base[i+1])
+    }
+    apply(w,id,true)
+    land.ground(w,[[0,0]])
+    assert.deepEqual(land.snapshot().array,base)
+    assert(paintCell(w,'0,0',editCell(w,'0,0',id,false,'Land')))
+    assert.equal(w.cells['0,0'],id)
+    land.ground(roundTrip(w))
+    assert(land.elevation(0,0)>small+.16)
+  }
+})
+
+test('Animated lava stops at the river bank and never crosses the water',()=>{
+  const h=(x,z)=>Math.max(0,3-x+Math.abs(z)*.7)
+  const river=x=>x>.88&&x<1.1
+  const flows=lavaFlows({x:0,z:0,seed:932},h,river,river,()=>true)
+  const bank=flows[0].at(-1).contact
+  assert(bank&&!bank.sea&&bank.x>.88&&bank.x<.91)
+  assert(flows[0].every(p=>p.x<1.1))
+})
+
+test('A one-hex island grows a short, persistent basalt shelf and clears it on removal',t=>{
+  const {land,scene}=setup(t),w=generate(931,'blank')
+  w.cells['0,0']=0
+  land.rebuild(w)
+  const plain=land.snapshot().array
+  apply(w,22)
+  const now=Date.now()+1000
+  w.features['0,0'].erupted=now
+  land.rebuild(w)
+  const start=land.snapshot().array
+  const contacts=land.flows.map(f=>f.at(-1).contact).filter(c=>c?.sea)
+  assert(contacts.length)
+  assert(land.growing)
+  assert(land.elevation(0,0)<.7)
+  assert(scene.getObjectByName('Volcanic steam'))
+  assert(scene.getObjectByName('Cooled basalt'))
+  const lava=scene.getObjectByName('Moving lava')
+  land.motion.update(3)
+  assert.equal(lava.material.uniforms.seconds.value,3)
+  land.advance(now+9000)
+  const mid=land.snapshot().array
+  land.advance(now+18000)
+  const end=land.snapshot().array
+  let half=0,total=0
+  for(let i=0;i<end.length;i+=3){
+    if(end[i+1]===start[i+1])continue
+    assert(contacts.some(c=>Math.hypot(end[i]-c.x,end[i+2]-c.z)<.36))
+    half+=mid[i+1]-start[i+1]
+    total+=end[i+1]-start[i+1]
+  }
+  assert(half>0&&half<total)
+  assert(!land.growing)
+  assert(!land.advance(now+60000))
+  const saved=roundTrip(w)
+  saved.features['0,0'].erupted=now-30000
+  land.rebuild(saved)
+  assert.deepEqual(land.snapshot().array,end)
+  apply(saved,22,true)
+  land.ground(saved,[[0,0]])
+  land.paths(saved.paths)
+  land.scenery()
+  assert.deepEqual(land.snapshot().array,plain)
+  assert(!scene.getObjectByName('Volcanic steam'))
+  assert(!scene.getObjectByName('Moving lava'))
 })
