@@ -114,7 +114,7 @@ function compare(land,world){
   assert.deepEqual(land.snapshot().array,reference.snapshot().array)
   assert.deepEqual(land.mesh.geometry.attributes.color.array,reference.mesh.geometry.attributes.color.array)
   const water=map=>map.mesh.parent.getObjectByName('Ocean and lake surfaces').geometry.attributes
-  for(const field of ['depthBelow','connected','pool','exposure']){
+  for(const field of ['depthBelow','connected','pool','exposure','shore']){
     assert.deepEqual(water(land)[field].array,water(reference)[field].array)
   }
   assert.deepEqual(land.channels,reference.channels)

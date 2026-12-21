@@ -1,3 +1,6 @@
+import {shoreline} from './dist/shoreline.js'
+import {groundField} from './dist/mesh-generation.js'
+import {generate} from './dist/world.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from './dist/lib/three.module.min.js'
@@ -96,4 +99,39 @@ test('An island shelters its lee at equal depth and swell returns across open wa
   depth.fill(.48)
   refresh()
   assert.equal(exposure.getX(lee),1)
+})
+
+test('Shore normals turn around a cape and stop offshore or inside an isolated pool',()=>{
+  const n=320,w=n+1,k=(x,z)=>z*w+x
+  const depth=new Float32Array(w*w).fill(.3)
+  const rock=new Uint8Array(w*w)
+  for(let z=130;z<=200;z++)for(let x=140;x<=180;x++){
+    depth[k(x,z)]=-.1
+    if(x<160)rock[k(x,z)]=255
+  }
+  depth[k(160,160)]=.3
+  const sea=drainage(i=>Math.max(0,-depth[i]),n).sea
+  const shore=new T.BufferAttribute(shoreline(sea,depth,rock,n),4,true)
+  assert(shore.getX(k(137,145))>.99)
+  assert(shore.getX(k(183,145))<-.99)
+  assert(shore.getY(k(160,128))>.99)
+  assert(shore.getX(k(138,128))>.35&&shore.getY(k(138,128))>.35)
+  assert.equal(shore.getW(k(137,145)),1)
+  assert.equal(shore.getW(k(183,145)),0)
+  // The interpolated waterline crosses three quarters of a cell from sea to land.
+  assert(Math.abs(shore.getZ(k(139,145))*2.4-.15)<.001)
+  assert(Math.abs(shore.getZ(k(140,145))*2.4+.05)<.001)
+  assert.equal(shore.getZ(k(160,160)),-1)
+  assert.equal(shore.getZ(k(80,80)),1)
+  assert.equal(shore.getX(k(80,80)),0)
+})
+
+test('Repainting rocky land as a beach clears the same stone mask used by the terrain',()=>{
+  const map=generate(12,'blank'),ground=groundField()
+  map.cells={'0,0':16}
+  ground.update(map)
+  assert(ground.shoreRock.some(v=>v>200))
+  map.cells['0,0']=0
+  ground.update(map,[[0,0]])
+  assert(!ground.shoreRock.some(Boolean))
 })

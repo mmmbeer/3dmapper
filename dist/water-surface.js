@@ -1,15 +1,18 @@
 import * as T from './lib/three.module.min.js'
+import {shoreline} from './shoreline.js'
 import {waveExposure} from './wave-exposure.js'
 import {waterMaterial} from './water-shader.js'
 
 // Share terrain positions so the water tracks coast edits, lake levels
 // and new basalt. Keep wave displacement on the GPU, out of the height
 // samples used for picking, navigation, settlement and river generation.
-export function waterSurface(scene,terrain,depth,atlas,n){
+export function waterSurface(scene,terrain,depth,atlas,n,shoreRock){
   const geometry=new T.BufferGeometry()
   const position=terrain.attributes.position
   const bed=new T.BufferAttribute(depth,1)
   const sea=new T.BufferAttribute(new Uint8Array(position.count),1)
+  const shore=new T.BufferAttribute(new Int16Array(position.count*4),4,true)
+  geometry.setAttribute('shore',shore)
   const exposure=new T.BufferAttribute(new Uint8Array(position.count*3),3,true)
   geometry.setAttribute('exposure',exposure)
   const pool=new T.BufferAttribute(new Uint8Array(position.count),1)
@@ -30,8 +33,8 @@ export function waterSurface(scene,terrain,depth,atlas,n){
   // animation frames when no part of the water layer can be visible.
   const bounds=[],lakeBounds=[],matrix=new T.Matrix4(),frustum=new T.Frustum()
   const block=16,step=64/n
-  function refresh(connected,lakes,fetchField){
-    if(sea.array!==connected)refreshSea(connected,fetchField)
+  function refresh(connected,lakes,fields){
+    if(sea.array!==connected)refreshSea(connected,fields)
     if(lakeBounds.length||lakes?.size){
       lakeBounds.length=0
       pool.array.fill(0)
@@ -48,8 +51,10 @@ export function waterSurface(scene,terrain,depth,atlas,n){
     mesh.visible=!!(bounds.length||lakeBounds.length)
   }
   const point=new T.Vector3()
-  function refreshSea(connected,fetchField){
-    exposure.array=fetchField??waveExposure(connected,n)
+  function refreshSea(connected,fields){
+    shore.array=fields?.shore??shoreline(connected,depth,shoreRock,n)
+    shore.needsUpdate=true
+    exposure.array=fields?.exposure??waveExposure(connected,n)
     exposure.needsUpdate=true
     sea.array=connected
     sea.needsUpdate=bed.needsUpdate=true

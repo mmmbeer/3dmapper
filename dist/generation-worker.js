@@ -1,3 +1,4 @@
+import {shoreline} from './shoreline.js'
 import {waveExposure} from './wave-exposure.js'
 import {previewSolver} from './worker-previews.js'
 import {solveRoutes,routeSnapshot} from './generation-core.js'
@@ -25,7 +26,10 @@ function routesFor(data){
   routes=solveRoutes(world,ground.vents,ground.base,n,basin,routes?.field)
   mesh=shapeMesh(world,ground,routes,n)
   const result=routeSnapshot(routes,world,basin,data.needSea,data.needFlood)
-  if(result.sea)result.exposure=waveExposure(result.sea,n)
+  if(result.sea){
+    result.exposure=waveExposure(result.sea,n)
+    result.shore=shoreline(result.sea,ground.depthBelow,ground.shoreRock,n)
+  }
   return {...result,mesh,ground:data.full?ground:undefined}
 }
 
@@ -44,7 +48,7 @@ function placesFor(data){
 
 function send(result){
   const transfer=[]
-  if(result.exposure)transfer.push(result.exposure.buffer)
+  if(result.exposure)transfer.push(result.exposure.buffer,result.shore.buffer)
   for(const {matrices,colors} of result.scenery?.parts.values()??[]){
     transfer.push(matrices.buffer,colors.buffer)
   }
