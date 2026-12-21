@@ -1,3 +1,4 @@
+import {orchardGround} from './habitat.js'
 import {spatialIndex} from './spatial-index.js'
 import {inSite} from './outlines.js'
 import {homestead} from './homestead.js'
@@ -171,7 +172,7 @@ export function countryside(plan,w,net,height,occupied,river,districts,cache){
       const [x,z]=p
       if(Math.hypot(height(x+.05,z)-height(x-.05,z),height(x,z+.05)-height(x,z-.05))>.039)return
       const t=roll()
-      const orchard=count>=1&&(!orchards||count>3&&roll()<.29)
+      const orchard=count>=1&&(!orchards||count>3&&roll()<.29)&&orchardGround(w,p)&&poly.every(q=>orchardGround(w,q))
       const building=!orchard&&buildings<2&&farmBuilding(poly,buildings?'mill':'barn',axis,out,t,height)
       const pasture=!building&&!orchard&&count>=2&&(!pastures||roll()<.24)
       const crop=orchard?['#7fa848','#a9bc51']:pasture?['#94bb64','#94bb64']:crops[count===0?0:Math.floor(t*crops.length)]
@@ -186,7 +187,7 @@ export function countryside(plan,w,net,height,occupied,river,districts,cache){
       if(pasture)pastures++
       if(orchard)for(let i=0;i<4;i++)for(let j=0;j<3;j++){
         const q=fieldPoint(poly,(i+.44+.12*roll())/4,(j+.42+.16*roll())/3)
-        field.trees.push({p:q,size:.05+.013*roll(),tint:roll()})
+        if(orchardGround(w,q))field.trees.push({p:q,size:.05+.013*roll(),tint:roll()})
       }
       const entry=fieldPoint(poly,building?.25:.5,0)
       const foot=track.map((b,i)=>i&&closest(entry,track[i-1],b)).slice(1)

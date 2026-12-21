@@ -72,3 +72,20 @@ export function changeSegment(base,f,id,remove,index){
   }
   return {base,f,same:false}
 }
+
+// Fade only the exposed edges of a painted patch. Two adjoining segments
+// share their full tint, and the unpainted side remains untouched.
+const borders=segments.map((poly,i)=>poly.map(([x,z],j)=>{
+  const [u,v]=poly[(j+1)%poly.length],length=Math.hypot(u-x,v-z)
+  const next=i?[(i+4)%6+1,-1,i%6+1,0][j]:j+1
+  return {x,z,nx:(z-v)/length,nz:(u-x)/length,neighbor:next<0?0:1<<next}
+}))
+export function patchStrength(mask,i,x,z){
+  let d=.15
+  for(const edge of borders[i]){
+    if(mask&edge.neighbor)continue
+    d=Math.min(d,(x-edge.x)*edge.nx+(z-edge.z)*edge.nz)
+  }
+  const t=Math.max(0,d/.15)
+  return t*t*(3-2*t)
+}

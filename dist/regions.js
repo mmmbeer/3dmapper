@@ -1,3 +1,4 @@
+import {orchardGround} from './habitat.js'
 import {inSite} from './outlines.js'
 import {distance,bearing,closest} from './landmarks.js'
 import {inside,fieldPoint,between,farmland,verge} from './parcels.js'
@@ -103,7 +104,7 @@ function survey(item,w,net,plan,height,occupied,river){
       distance(f.p,q)<f.r+.035&&(!f.poly||inside(q,f.poly,.026)))
   function free(q){
     const h=height(...q)
-    return h>.118&&h<1.47&&arable(q)&&!occupied(...q)&&offRoad(q)&&usable(q)&&
+    return h>.118&&h<1.47&&arable(q)&&(item[2]!=='Orchard'||orchardGround(w,q))&&!occupied(...q)&&offRoad(q)&&usable(q)&&
       !sites.some(v=>inSite(v,q,.06))&&
       Math.abs(height(q[0]+.042,q[1])-height(q[0]-.042,q[1]))<.033&&
       Math.abs(height(q[0],q[1]+.042)-height(q[0],q[1]-.042))<.033
@@ -281,7 +282,8 @@ export function regionProposal(item,plan,w,net,height,occupied,river){
         const u=(j+.47+.06*roll())/across
         const deep=Math.min(12,Math.max(1,Math.round(distance(fieldPoint(poly,u,0),fieldPoint(poly,u,1))/.133)))
         for(let k=0;k<deep;k++){
-          field.trees.push({p:fieldPoint(poly,u,(k+.45+.1*roll())/deep),size:.06+.016*roll(),tint:roll()})
+          const tree=fieldPoint(poly,u,(k+.45+.1*roll())/deep)
+          if(orchardGround(w,tree))field.trees.push({p:tree,size:.06+.016*roll(),tint:roll()})
         }
       }
     }

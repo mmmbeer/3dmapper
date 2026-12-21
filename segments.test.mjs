@@ -99,7 +99,7 @@ test('Oases require flat desert and invalid or incompatible segment data is reje
     assert.throws(()=>validate({...w,features:{[k]:f}}))
   }
 })
-test('Terrain tint, tree trunks and elevation follow the painted part and survive reload',t=>{
+test('Grove edges soften locally while relief stays independent and survives reload',t=>{
   const prior=globalThis.document
   t.after(()=>{globalThis.document=prior})
   const ctx=new Proxy({getImageData:()=>({data:[]})},{get:(t,k)=>t[k]??(()=>{})})
@@ -113,24 +113,26 @@ test('Terrain tint, tree trunks and elevation follow the painted part and surviv
   land.scenery()
   assert.deepEqual(land.snapshot().array,base)
   const painted=land.mesh.geometry.attributes.color.array
-  let changed=0,trunks=0
-  for(let j=0;j<base.length;j+=3)if(colors[j]!==painted[j]){
-    const x=base[j],z=base[j+2]
-    assert.equal(key(...hex(x,z)),k)
-    assert.equal(segmentAt(x,z),1)
-    changed++
+  const [u,v]=anchors[1]
+  function inPatch(x,z){
+    assert(Math.hypot(x-u,z-v)<.67,'a single grove must stay near the brush')
+    return key(...hex(x,z))===k&&segmentAt(x,z)===1
   }
-  assert(changed>3)
+  let core=0,edge=0,trunks=0,fringe=0
+  for(let j=0;j<base.length;j+=3)if(colors[j]!==painted[j]){
+    if(inPatch(base[j],base[j+2]))core++
+    else edge++
+  }
+  assert(core>3&&edge>0)
   scene.traverse(m=>{
     if(m.geometry?.type!=='CylinderGeometry'||!m.isInstancedMesh)return
     for(let j=0;j<m.count;j++){
       const a=m.instanceMatrix.array,x=a[j*16+12],z=a[j*16+14]
-      if(key(...hex(x,z))!==k)continue
-      assert.equal(segmentAt(x,z),1)
-      trunks++
+      if(inPatch(x,z))trunks++
+      else fringe++
     }
   })
-  assert.equal(trunks,3)
+  assert(trunks>=7&&fringe>0&&fringe<trunks)
   edit(w,3,4)
   const before=land.elevation(...anchors[4])
   land.ground(w,[[0,0]])

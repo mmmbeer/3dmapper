@@ -103,7 +103,7 @@ export function landform(w,k,x,z){
   if(base===3||f.volcano||relief===3)return 3
   if(f.oasis)return 14
   if(base===2||relief===2)return base===4?9:forest?8:2
-  return forest?(base===5?10:1):base
+  return forest&&base===5?10:forest&&base===0?1:base
 }
 export function wooded(w,k,x,z){
   const f=w.features?.[k]

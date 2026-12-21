@@ -1,3 +1,4 @@
+import {coverSamplers} from './climate.js'
 import * as T from './lib/three.module.min.js'
 import {sampleGrid} from './generation-core.js'
 import {lattice} from './mesh-generation.js'
@@ -41,7 +42,7 @@ export function scatter(world,ground,n,mesh,layout,plan,models){
     const field={getY:i=>data[i]}
     return (x,z)=>sampleGrid(x,z,field,n)
   }
-  const cover={trees:sample(ground.treeCover),rain:sample(ground.rainCover),dry:sample(ground.arid)}
+  const cover=coverSamplers(ground,sample)
   return buildScenery(world,height,trail,mesh.bridges,channels.filter(c=>c.delta),network,
     channels,plan,models,ground.coast,patch?.clearance,sample(mesh.wet),cover)
 }

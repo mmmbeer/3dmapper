@@ -1,14 +1,17 @@
+import {forestField} from './forest.js'
 import {anchors,localSegment} from './segments.js'
-import {coverAt,climateAt} from './climate.js'
-import {landform,wooded} from './layers.js'
+import {climateAt,dryGround,frozenGround,ease} from './climate.js'
+import {habitat,plantAt} from './habitat.js'
+import {wooded} from './layers.js'
 import * as T from './lib/three.module.min.js'
 import {surfaces,isWater} from './biomes.js'
-import {center,rand,hex,key,localSeed,clamp,noise} from './world.js'
+import {center,rand,hex,key,localSeed} from './world.js'
 const pines=['#1c6950','#28794a','#165d4a','#358a4e','#196954','#509944']
 const oak=['#88bb36','#bace45','#6ba93c','#669f2d','#e5ad39']
 const stones=['#858682','#a7a399','#73767c','#646970']
 
 export function vegetation({w,height,trail,models,place,reserved,allowed,wetAt,cover,channels,coast,network}){
+  const sample=habitat(w,cover,wetAt)
   const color=new T.Color()
   let serial=0,seed=w.seed
   const rng=()=>rand(seed,serial++,155)
@@ -16,8 +19,8 @@ export function vegetation({w,height,trail,models,place,reserved,allowed,wetAt,c
   function tree(x,y,z,size,conifer,ice){
     if(models){
       const name=ice?'snow':conifer?(rng()<.47?'pine':'fir'):'oak'
-      const width=size*(conifer?.57:.76)
-      const tint=conifer?choose([0xffffff,0xb2e3f2,0xedffc7]):choose([0xffffef,0xdeffc9,0xffccaf])
+      const width=size*(conifer?.68:.76)
+      const tint=ice?0xffffff:conifer?choose([0xffffff,0xb2e3f2,0xedffc7]):choose([0xffffef,0xdeffc9,0xffccaf])
       place(name,tint,x,y-size*.087,z,width,size*(conifer?1.14:1.02),width,rng()*6)
       return
     }
@@ -25,7 +28,7 @@ export function vegetation({w,height,trail,models,place,reserved,allowed,wetAt,c
     if(conifer){
       const shade=choose(pines)
       for(let i=0;i<3;i++){
-        const wide=size*(.33-.058*i),tint=ice&&i>0?'#ebfaff':color.set(shade).multiplyScalar(.79+i*.21).getHex()
+        const wide=size*(.36-.061*i),tint=ice&&i>0?'#ebfaff':color.set(shade).multiplyScalar(.79+i*.21).getHex()
         place('pine',tint,x,y+size*(.46+i*.205),z,wide,size*(.54-i*.045),wide,i*.55)
       }
     }else{
@@ -48,41 +51,103 @@ export function vegetation({w,height,trail,models,place,reserved,allowed,wetAt,c
     }
   }
 
+  function plant(species,x,y,z,s,a){
+    if(species==='palm')return palm(x,y,z,s*.76)
+    if(species==='thorn'){
+      if(models)place('thorn',choose([0x8d592d,0xb58b50,0x988849]),x,y-.04,z,.46*s,.58*s,.42*s,rng()*6)
+      else{
+        place('trunk',0x629446,x,y+.24*s,z,.074*s,.65*s,.074*s)
+        place('trunk',0x82ae47,x+.092*s,y+.26*s,z,.048*s,.29*s,.048*s,-.2,-.52)
+      }
+      return
+    }
+    if(species==='tundra'||species==='scrub'){
+      const tint=species==='scrub'?choose([0xa29947,0xb4ac59,0x918a3d]):choose([0xb9ad63,0x899365,0xab6946,0xcbd9d2])
+      if(models)place('bush',tint,x,y-.035,z,.39*s,.25*s,.34*s,rng()*6)
+      else place('rock',tint,x,y+.025,z,.17*s,.112*s,.14*s)
+      return
+    }
+    if(species==='jungle'||species==='savanna'){
+      const jungle=species==='jungle',tall=s*(jungle?.95:.82)
+      if(models){
+        const width=tall*(jungle?.93:1.12)
+        place('canopy',jungle?choose([0xcaffd7,0xe4fffa,0xffffff]):0xffdd95,x,y-.12*s,z,width,tall*(jungle?1.22:.88),width*.86,rng()*6)
+        if(jungle&&a<.33)place('fern',0xffffff,x+.06,y-.02,z,s*.63,s*.28,s*.63,rng()*6)
+      }else{
+        const tint=jungle?choose([0x19744a,0x399a43,0x136448,0x57ae48]):0x84952e
+        place('trunk',0x76502f,x,y+tall*.32,z,.07*s,tall*.85,.07*s)
+        place('rock',tint,x,y+tall*.77,z,tall*.43,tall*(jungle?.38:.155),tall*.41,rng()*6)
+      }
+      return
+    }
+    if(species==='willow'&&models){
+      place('willow',0xffffff,x,y-.18*s,z,.63*s,.95*s,.66*s,rng()*6)
+      return
+    }
+    tree(x,y,z,s,species==='conifer'||species==='snow',species==='snow')
+  }
+
   riverPalms()
+  forestField(w).visit(stand)
   scatterCells()
   shoreline()
 
   function riverPalms(){
-    // Use the actual channel banks for riparian palms, not a global moisture guess.
-    const palms=[]
-    for(const {samples} of channels){
-      const [a,b]=samples
-      if(!b||a.h<.1||a.h>.76)continue
+    const palms=new Set()
+    for(const {samples} of channels)for(let i=0;i<samples.length-1;i+=3){
+      const a=samples[i],b=samples[i+1]
+      if(a.h<.1||a.h>.76)continue
       const t=rand(Math.round(a.x*80),Math.round(a.z*80),w.seed)
       if(t>.24)continue
       const d=(.29+a.width*.78)*(t>.12?1:-1)/(Math.hypot(a.x-b.x,a.z-b.z)||1)
       const x=a.x+(a.z-b.z)*d,z=a.z+(b.x-a.x)*d,y=height(x,z)
-      if(![4,9,13,14].includes(w.cells[key(...hex(x,z))])||y<.19||!allowed(x,z))continue
-      if(wetAt(x,z)<.16||climateAt(w,x,z).cold>.48)continue
-      if(palms.some(([u,v])=>Math.hypot(x-u,z-v)<.63))continue
-      palms.push([x,z]);palm(x,y,z,.33+t*.38)
+      if(y<.19||!sample(x,y,z)?.palms||!allowed(x,z))continue
+      const bucket=Math.round(x*2)*256+Math.round(z*2)
+      if(palms.has(bucket))continue
+      for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++)palms.add(bucket+j*256+k)
+      palm(x,y,z,.33+t*.38)
     }
   }
 
-  function scatterCells(){
-    const clipped=Object.values(w.features??{}).some(f=>f.gaps||f.groves)
-    // Candidates from adjacent cells can cross the boundary. Test the trunk
-    // against the actual patch, including holes in a full-size forest.
-    function customCover(x,z){
-      if(!clipped)return false
-      const k=key(...hex(x,z)),f=w.features?.[k]
-      return (f?.gaps||f?.groves)&&(f.gaps|f.groves)&(1<<localSegment(k,x,z))
+  function stand(x,z,cover,i,j){
+    const [q,r]=hex(x,z),k=key(q,r),id=w.cells[k]??7,f=w.features?.[k]
+    if(isWater(id)||id===17||dryGround(id))return
+    if(f?.relief===3||f?.volcano||f?.peaks){
+      const [cx,cz]=center(q,r),dx=x-cx,dz=z-cz
+      const inner=f.volcano?(id===3?.82:.57):f.relief===3?.31:0
+      if(dx*dx+dz*dz<inner*inner)return
+      if(f.peaks){
+        const index=localSegment(k,x,z)
+        if(f.peaks&(1<<index)&&Math.hypot(dx-anchors[index][0],dz-anchors[index][1])<.18)return
+      }
     }
+    const y=height(x,z)
+    if(y<.12||y>2.2)return
+    seed=rand(i,j,localSeed(w,k)+528)*2**31|0
+    serial=0
+    if(rng()>=cover)return
+    const site=sample(x,y,z,'stand')
+    if(!site||site.desert||!allowed(x,z))return
+    // The real slope includes nearby painted ridges and cuts on either
+    // side of the grid. Thin trees and favor firs on exposed shoulders.
+    if(y>.52){
+      const slope=Math.hypot(height(x+.14,z)-height(x-.14,z),height(x,z+.14)-height(x,z-.14))/.28
+      const exposure=ease((slope-.36)/1.12)
+      site.high=Math.max(site.high,exposure)
+      site.growth*=1-.91*exposure
+    }
+    const species=plantAt(site,rng(),rng())
+    if(!species)return
+    const size=(.30+.099*rng()+.032*site.patch)*(.83+.17*site.growth)*(1-.45*site.dry)
+    plant(species,x,y,z,size*(.91+.09*cover),rng())
+  }
+
+  function scatterCells(){
     for(const k of Object.keys(w.cells))scatterCell(k)
 
     function scatterCell(k){
       const feature=w.features?.[k],forest=wooded(w,k),volcano=feature?.volcano
-      const id=feature?.relief||volcano?w.cells[k]:landform(w,k)
+      const id=feature?.oasis?14:w.cells[k]
       if(isWater(id)&&id!==20)return
       const [q,r]=k.split(',').map(Number)
       const [cx,cz]=center(q,r)
@@ -109,28 +174,31 @@ export function vegetation({w,height,trail,models,place,reserved,allowed,wetAt,c
         return
       }
       if(id===17)return
-      const {jungle:rain,cold}=coverAt(w,k,cx,cz)
-      if(feature?.groves||feature?.pools){
+      const arid=dryGround(id)
+      if(arid&&feature?.groves||feature?.pools){
         const original=seed
         for(const [i,[dx,dz]] of anchors.entries()){
           const bit=1<<i,pool=feature.pools&bit
-          if(!pool&&!(feature.groves&bit))continue
+          if(!pool&&(!arid||!(feature.groves&bit)))continue
           // Independent seeds keep every other patch fixed during a stroke.
-          seed=original;serial=1100+i*100
+          seed=original;serial=1100+i*200
           const phase=rng()*6
           let planted=0
           for(let j=0;j<12&&planted<3;j++){
+            serial=1101+i*200+j*16
             const a=phase+j*2.4,d=pool?.29+.06*rng():.15+.068*rng()
             const x=cx+dx+Math.cos(a)*d,z=cz+dz+Math.sin(a)*d,y=height(x,z)
             if(y<.12||y>2.08||!allowed(x,z))continue
             if(volcano&&Math.hypot(x-cx,z-cz)<(id===3?.82:.57))continue
             if(feature.peaks&bit&&d<.18)continue
-            if(pool&&cold<.5)palm(x,y,z,.28+.08*rng())
-            else{
-              const snowy=w.cells[k]===5||cold>.56
-              tree(x,y,z,.34+.12*rng(),snowy||y>1.17||rng()<.18,snowy)
-            }
+            if(key(...hex(x,z))!==k||!pool&&localSegment(k,x,z)!==i)continue
+            const site=sample(x,y,z,pool?'pool':'grove')
+            if(!site)continue
+            const species=pool?(site.palms?'palm':null):plantAt(site,rng(),rng())
+            if(!species)continue
+            plant(species,x,y,z,.34+.12*rng(),rng())
             planted++
+            if(!pool)break
           }
         }
         seed=original;serial=0
@@ -139,65 +207,33 @@ export function vegetation({w,height,trail,models,place,reserved,allowed,wetAt,c
         for(let i=0;i<5;i++){
           const a=i*1.257+.23*rng(),d=.59
           const x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d,y=height(x,z)
-          if(y>.105&&allowed(x,z)){
-            if(cold>.5)tree(x,y,z,.43,true,true)
-            else palm(x,y,z,.49+.17*rng())
-          }
+          if(sample(x,y,z,'oasis')?.palms&&allowed(x,z))palm(x,y,z,.49+.17*rng())
         }
         if(!forest)return
       }
       const mountain=id===3
-      const amount=cover?20:Math.max(forest?17:surfaces[id].count,Math.round(19*rain),Math.round(8*cold))
       const distribution=seed
-      for(let i=0;i<amount;i++){
-        // Stable candidates keep a change in one patch from reshuffling its
-        // neighbors. The density at the candidate controls the species mix.
+      for(let i=0;i<20;i++){
         seed=distribution;serial=32*i
         const x=cx+(rng()-.5)*1.87,z=cz+(rng()-.5)*1.65,y=height(x,z)
         if(y<.12||volcano&&Math.hypot(x-cx,z-cz)<(mountain?.82:.57))continue
         if(feature?.relief===3&&Math.hypot(x-cx,z-cz)<.31)continue
-        const a=rng(),patch=noise(x*1.8,z*1.8,w.seed+831)-.5
-        const canopy=cover?cover.trees(x,z):Number(forest)
-        const dry=cover?cover.dry(x,z):Number(id===4||id===9)
-        const polar=w.climate?climateAt(w,x,z).cold:0
-        const tropical=cover?cover.rain(x,z):rain
-        const trees=clamp(canopy*(1.09+.5*patch)*(1-.48*dry)*(1-.78*polar))
-        const high=clamp((2.08-y+.25*patch)/.62)
-        let species
-        if(i<19&&rng()<tropical*high*(1-.7*dry))species=11
-        else if(i<17&&rng()<trees*high)species=id===11?11:
-          w.cells[k]===5||id===10||y>1.23+patch*.36||polar>.46?10:1
-        else if(i<8&&rng()<polar)species=12
-        else if(i<(mountain?5:forest?1:surfaces[id].count)){
-          if(forest&&id!==3)continue
-          species=id
-          if([0,2,4,9].includes(id))species=rng()<dry?4:0
-        }else continue
-        if(mountain&&(y>1.96||a<.18))species=3
-        if(!allowed(x,z)||customCover(x,z))continue
-        const size=.55+rng()*.24
-        const s=[1,10,11].includes(species)?size*(.69+.31*Math.max(trees,tropical))*(.78+.22*high):size
-        if(species===11||species===21){
-          if(species===11&&network.nearest([x,z],.5))continue
-          const jungle=species===11,tint=jungle?choose([0x19744a,0x399a43,0x136448,0x57ae48]):0x84952e
-          const tall=s*(jungle?.95:.82)
-          if(models){
-            const w=tall*(jungle?.93:1.12)
-            place('canopy',jungle?choose([0xcaffd7,0xe4fffa,0xffffff]):0xffdd95,x,y-.08,z,w,tall*(jungle?1.22:.88),w*.86,rng()*6)
-            if(jungle&&a<.33)place('fern',0xffffff,x+.06,y-.02,z,s*.63,s*.28,s*.63,rng()*6)
-            continue
-          }
-          place('trunk',0x76502f,x,y+tall*.32,z,.047,tall*.85,.047)
-          place('rock',tint,x,y+tall*.77,z,tall*.43,tall*(jungle?.38:.155),tall*.41,rng()*6)
-          if(jungle&&a<.3)palm(x+.07,y,z,s*.85)
-        }else if(species===13||species===12){
-          const green=species===13
-          if(green&&a<.22)palm(x,y,z,s*.52)
-          else if(models){
-            if(green&&a>.86)place('willow',0xffffff,x,y-.18*s,z,.63*s,.95*s,.66*s,rng()*6)
-            else place('bush',green?0x689332:choose([0xb9ad63,0x899365,0xab6946,0xcbd9d2]),x,y-.035,z,.39*s,.25*s,.34*s,rng()*6)
-          }
-          else place('rock',green?0x648e37:choose([0xb8ae73,0x748469,0xb2744d,0xdde5dd]),x,y+.025,z,.17*s,.112*s,.14*s)
+        const site=sample(x,y,z)
+        if(!site)continue
+        const a=rng(),choice=plantAt(site,rng(),rng())
+        const species=site.id,s=.55+rng()*.24
+        if(choice&&!(species===3&&a<.18)){
+          if(!allowed(x,z)||choice==='jungle'&&network.nearest([x,z],.5))continue
+          const margin=site.desert?1:1-.65*site.dry
+          const small=['palm','thorn','scrub','tundra'].includes(choice)
+          const size=(small?s:.3+.1*rng())*(.78+.22*site.growth)*margin
+          plant(choice,x,y,z,size,a)
+          continue
+        }
+        if(i>=surfaces[species].count||!allowed(x,z))continue
+        if(species===13){
+          if(models)place('bush',0x689332,x,y-.035,z,.39*s,.25*s,.34*s,rng()*6)
+          else place('rock',0x648e37,x,y+.025,z,.17*s,.112*s,.14*s)
         }else if(species===15||species===16){
           if(models){
             if(species===15){
@@ -210,15 +246,6 @@ export function vegetation({w,height,trail,models,place,reserved,allowed,wetAt,c
           }
           const radius=s*(species===15?.265:.21)
           place('crag',choose(stones),x,y,z,radius,radius*(species===15?1.7:.85),radius*.92,rng()*6,rng())
-        }else if(species===4||species===9){
-          if(a>.45)continue
-          if(models){
-            if(a<.17)place('thorn',0x8d592d,x,y-.04,z,.4*s,.54*s,.35*s,rng()*6)
-            else place('fern',0xffedb3,x,y-.032,z,.48*s,.35*s,.48*s,rng()*6)
-            continue
-          }
-          place('trunk',0x629446,x,y+.24*s,z,.074*s,.65*s,.074*s)
-          place('trunk',0x82ae47,x+.092*s,y+.26*s,z,.048*s,.29*s,.048*s,-.2,-.52)
         }else if(species===3||a<.09){
           const radius=s*(species===3?.35:.15)
           if(models){
@@ -233,8 +260,6 @@ export function vegetation({w,height,trail,models,place,reserved,allowed,wetAt,c
             continue
           }
           for(let m=-1;m<=1;m++)place('trunk',0x61722c,x+m*.06,y+.085*s,z,.015,s*.22,.015,0,m*-.23)
-        }else if(species!==0){
-          tree(x,y,z,s*(species===1||species===8?.96:.84),species===5||species===10||[1,8].includes(species)&&rng()>.16||species===2&&rng()>.54,species===5||species===10&&y>1.19)
         }
       }
       serial=720
@@ -253,8 +278,10 @@ export function vegetation({w,height,trail,models,place,reserved,allowed,wetAt,c
         }else if(wetAt(x,z)>.32&&allowed(x,z)){
           if(models)place('reeds',0xcded89,x,y-.014,z,.18,.15,.18,rng()*6)
           else place('rock',0x689332,x,y+.026,z,.073,.068,.074)
-        }else if([0,1,2,4,8,9].includes(id)&&rng()<.78&&rng()>cold&&rng()>rain&&
-          rng()>(cover?cover.dry(x,z):Number(id===4||id===9))&&rng()>(cover?cover.trees(x,z):Number(forest))){
+        }else if(rng()<.78){
+          const site=sample(x,y,z)
+          if(!site||![0,1,2,8].includes(site.id)||site.desert||site.y>1.4||
+            rng()<Math.max(site.frost,site.rain,site.trees,site.dry*2))continue
           const c=choose(['#f6eb8b','#ffe460','#fff9de','#86ac32','#679732'])
           if(models){place('meadow',c,x,y-.014,z,.121,.084,.087,rng()*6);continue}
           for(let j=0;j<3;j++)place('crag',c,x+j*.053,y+.038,z+rng()*.074,.032,.045,.032)
@@ -291,16 +318,24 @@ export function vegetation({w,height,trail,models,place,reserved,allowed,wetAt,c
         }else place('crag',choose(stones),u,foot+h*.38,v,size*.55,h*.63,size*.44,a)
       }
     }
-    for(const {x,z,radius,angle,rocky,family} of [...(coast?.islets??[]),...(coast?.painted??[])]){
+    for(const {x,z,radius,angle,rocky,family,source} of [...(coast?.islets??[]),...(coast?.painted??[])]){
       const y=height(x,z)
       if(y<.06||!allowed(x,z))continue
       seed=rand(Math.round(x*64),Math.round(z*64),w.seed+409)*2**31|0;serial=0
-      if(family==='grove'){
-        tree(x,y,z,radius*1.14,true,false)
+      const {cold,warm}=climateAt(w,x,z)
+      const icy=cold>.43||frozenGround(w.cells[source])
+      const dry=dryGround(w.cells[source])
+      if(dry&&!rocky&&!icy){
+        plant('thorn',x,y,z,radius*1.14,0)
         continue
       }
-      if(!rocky&&radius>(family ? .245 : .39)){palm(x,y,z,radius*1.18);continue}
-      if(rocky&&radius>.43&&rng()<.42)tree(x,y,z,radius*1.09,true,false)
+      if(family==='grove'||!rocky&&icy&&radius>.29){
+        if(!icy&&warm>.55)palm(x,y,z,radius*1.14)
+        else tree(x,y,z,radius*1.14,true,icy)
+        continue
+      }
+      if(!rocky&&!icy&&radius>(family ? .245 : .39)){palm(x,y,z,radius*1.18);continue}
+      if(rocky&&!dry&&radius>.43&&rng()<.42)tree(x,y,z,radius*1.09,true,icy)
       else if(models)place(rocky?'boulder':'rockpile',choose(stones),x,y-radius*.4,z,radius*1.12,radius*.77,radius*.73,-angle)
       else place('crag',choose(stones),x,y,z,radius*.54,radius*.46,radius*.38,-angle)
     }
