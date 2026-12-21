@@ -1,0 +1,199 @@
+import {farmCache} from './dist/farm-cache.js'
+import {distance} from './dist/landmarks.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {Worker as NodeWorker} from 'node:worker_threads'
+import {Scene} from './dist/lib/three.module.min.js'
+import {terrain} from './dist/terrain.js'
+import {generate,brush,key} from './dist/world.js'
+import {generationQueue} from './dist/generation-queue.js'
+import {historyChange} from './dist/history-change.js'
+
+test('Only the latest request runs after a busy worker, including across cancellation',()=>{
+  const sent=[],applied=[]
+  const worker={postMessage:data=>sent.push(data),terminate(){}}
+  const jobs=generationQueue(worker,assert.fail)
+  const send=id=>jobs.run(id,v=>applied.push(v))
+  send(1);send(2);send(3)
+  assert.deepEqual(sent,[1])
+  worker.onmessage({data:'old'})
+  assert.deepEqual(sent,[1,3])
+  worker.onmessage({data:'current'})
+  send(4);send(5);jobs.cancel()
+  worker.onmessage({data:'cancelled'})
+  assert.deepEqual(sent,[1,3,4])
+  assert.deepEqual(applied,['current'])
+  jobs.stop()
+})
+test('A failed worker stops once and rejects late results',()=>{
+  let stopped=0,failures=0
+  const worker={postMessage(){throw Error('cannot clone')},terminate(){stopped++}}
+  const jobs=generationQueue(worker,()=>failures++)
+  jobs.run({},assert.fail)
+  worker.onerror()
+  worker.onmessage({data:'late'})
+  assert.equal(stopped,1)
+  assert.equal(failures,1)
+})
+test('History distinguishes layers and keeps references for untouched routes and farms',()=>{
+  const map=generate()
+  map.rural=[[0,0,'Field']]
+  const copy=()=>structuredClone(map)
+  const rename=copy()
+  rename.name='North'
+  assert.equal(historyChange(map,rename).layer,'metadata')
+  assert.equal(rename.paths,map.paths)
+  assert.equal(rename.rural,map.rural)
+  assert.equal(historyChange(map,{...copy(),moves:{'w:0,0':[0,0]}}).layer,'places')
+  assert.equal(historyChange(map,{...copy(),villages:[]}).layer,'routes')
+  assert.equal(historyChange(map,{...copy(),paths:[]}).layer,'routes')
+  assert.equal(historyChange(map,{...copy(),seed:1}).layer,'world')
+  assert.equal(historyChange(map,{...copy(),climate:{north:4}}).layer,'world')
+  const painted=copy()
+  painted.variants={'1,-2':3}
+  painted.features={...painted.features,'1,-2':{forest:true}}
+  assert.deepEqual(historyChange(map,painted),{layer:'ground',cells:[[1,-2]]})
+})
+
+function setup(t){
+  const sent=[],errors=[]
+  const ctx=new Proxy({getImageData(x,y,width,height){
+    const data=new Uint8ClampedArray(width*height*4)
+    for(let i=0;i<width*height;i+=31)data[i*4+2]=data[i*4+3]=255
+    return {data}
+  }},{get:(o,k)=>o[k]??(()=>{})})
+  globalThis.document={createElement:()=>({getContext:()=>ctx})}
+  globalThis.Path2D=class{moveTo(){} lineTo(){}}
+  // Exercise the real module and structured-clone protocol in a separate
+  // thread, including browser-style initialization and transfers.
+  globalThis.Worker=class{
+    constructor(url){
+      const source=`
+        import {parentPort} from 'node:worker_threads'
+        globalThis.self={postMessage:value=>parentPort.postMessage(value)}
+        await import(${JSON.stringify(url.href)})
+        parentPort.on('message',data=>self.onmessage({data}))`
+      this.thread=new NodeWorker(new URL('data:text/javascript,'+encodeURIComponent(source)))
+      t.after(()=>this.terminate())
+      this.thread.on('message',data=>this.onmessage({data}))
+      this.thread.on('error',error=>{errors.push(error);this.onerror(error)})
+    }
+    postMessage(data,transfers){
+      sent.push([data.type,!!data.base,!!data.surface])
+      this.thread.postMessage(data,transfers)
+    }
+    terminate(){return this.thread.terminate()}
+  }
+  t.after(()=>{delete globalThis.document;delete globalThis.Path2D;delete globalThis.Worker})
+  let resolve
+  const land=terrain(new Scene(),{busy(){},ready:()=>resolve?.()})
+  async function run(fn){
+    const done=new Promise(r=>{resolve=r})
+    fn()
+    assert(land.pending)
+    await done
+    assert.deepEqual(errors,[])
+    assert(!land.pending)
+  }
+  return {land,run,sent}
+}
+
+function compare(land,world){
+  const reference=terrain(new Scene())
+  reference.rebuild(world)
+  assert.deepEqual(land.snapshot().array,reference.snapshot().array)
+  assert.deepEqual(land.mesh.geometry.attributes.color.array,reference.mesh.geometry.attributes.color.array)
+  assert.deepEqual(land.channels,reference.channels)
+  assert.deepEqual(land.lakes,reference.lakes)
+  assert.deepEqual(land.bridges,reference.bridges)
+  assert.deepEqual(land.plan,reference.plan)
+  for(const c of land.channels)assert(world.paths.includes(c.path))
+  for(const r of land.network.strokes)assert(world.paths.includes(r.path))
+  for(const f of land.plan.rural)assert(world.rural.includes(f.item))
+}
+
+test('Worker plans and graded roads match synchronous generation and reuse unchanged district data',async t=>{
+  const {land,run,sent}=setup(t)
+  const map=generate()
+  await run(()=>land.rebuild(map))
+  compare(land,map)
+  const {network,channels}=land
+  map.rural=[[0,0,'Field'],[1,1,'Farm']]
+  await run(()=>land.refreshPlaces())
+  assert.equal(land.network,network)
+  assert.equal(land.channels,channels)
+  assert.equal(land.plan.rural.length,2)
+  compare(land,map)
+  const next=structuredClone(map)
+  next.paths=next.paths.filter(p=>p.type==='River')
+  await run(()=>land.replay(next,historyChange(map,next)))
+  compare(land,next)
+  assert.deepEqual(sent,[
+    ['routes',true,false],['places',false,true],['places',false,false],
+    ['routes',false,false],['places',false,true]
+  ])
+})
+
+test('Rapid history playback keeps the newest lake, heights, color and editable strokes',async t=>{
+  const {land,run}=setup(t)
+  const map=generate(931,'blank')
+  for(const cell of brush(0,0,5))map.cells[key(...cell)]=0
+  for(const k of ['-1,-2','0,-2','1,-2','2,-2'])map.cells[k]=3
+  for(const k of ['0,0','1,0','0,1'])map.cells[k]=6
+  land.ground(map)
+  map.paths.push({type:'River',width:.32,linear:true,points:land.trace([-.3,-3])})
+  const other=structuredClone(map)
+  other.cells['-3,0']=3
+  await run(()=>{
+    land.paths(map.paths)
+    land.replay(other,historyChange(map,other))
+    land.replay(map,historyChange(other,map))
+  })
+  assert.equal(land.lakes.length,1)
+  assert(land.onRiver(0,0))
+  compare(land,map)
+  await run(()=>land.replay(other,historyChange(map,other)))
+  compare(land,other)
+})
+
+test('A changed neighbor invalidates nearby farms without rebuilding a distant district',()=>{
+  const cache=farmCache()
+  const site=[0,0],near=p=>distance(p,site)<3.2
+  const plan=()=>({tracks:[],landmarks:[],rural:[],fields:[],farms:[]})
+  const district=()=>({index:0,fields:[],tracks:[]})
+  const run=(p,d=district())=>cache.begin(p,d,site,2,near)
+  const d=district(),first=run(plan(),d)
+  const field={p:[1,0]}
+  d.fields.push(field)
+  first.save()
+  const far=plan()
+  far.landmarks.push({p:[10,10],r:.12})
+  assert(run(far).reused)
+  assert.equal(far.fields[0],field)
+  const local=plan()
+  local.landmarks.push({p:[1.2,1.2],r:.12})
+  assert(!run(local).reused)
+  run(plan()).save()
+  const house=plan()
+  house.farms.push({role:'cottage',p:[4,0]})
+  assert(!run(house).reused)
+  run(plan()).save()
+  const track=plan()
+  track.tracks.push([[8,8],[.2,.3]])
+  assert(!run(track).reused)
+})
+
+test('An immediate export finishes the current edit and ignores the superseded job',async t=>{
+  const {land,run}=setup(t)
+  const map=generate(811,'blank')
+  map.cells['0,0']=3
+  land.rebuild(map)
+  assert(land.pending)
+  land.finishPending()
+  assert(!land.pending)
+  compare(land,map)
+  const latest=structuredClone(map)
+  latest.cells['0,0']=0
+  await run(()=>land.replay(latest,historyChange(map,latest)))
+  compare(land,latest)
+})

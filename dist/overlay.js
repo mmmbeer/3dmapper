@@ -23,6 +23,7 @@ export function createOverlay(session,mode,view,canvas,pen){
     if(pendingHover){cancelAnimationFrame(pendingHover);pendingHover=null}
     hint.hidden=true
     pen.clearRect(0,0,view.W,view.H)
+    if(view.land.pending)return
     if(mode.moving()&&!session.drag&&view.land.plan)markers(undefined,undefined,true)
     if(mode.tool==='Erase'&&mode.erasing==='Farmland'&&view.land.plan){
       for(const f of view.land.plan.rural){
@@ -161,6 +162,7 @@ export function createOverlay(session,mode,view,canvas,pen){
     if(pendingHover)cancelAnimationFrame(pendingHover)
     pendingHover=requestAnimationFrame(()=>{
       pendingHover=null
+      if(view.land.pending&&mode.tool!=='Terrain')return
       if(mode.moving())canvas.style.cursor=markers([x,y])?'grab':'default'
       else hover(x,y)
     })

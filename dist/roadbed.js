@@ -140,15 +140,8 @@ export function roadSurface(scene,geometry,material,network,height,wet,villages,
   mesh.name='Graded roadbeds'
   mesh.castShadow=mesh.receiveShadow=true
   scene.add(mesh)
-  function sample(x,z){
-    const u=(32+x)/step,v=(32+z)/step,i=Math.floor(u),j=Math.floor(v)
-    const start=cache.get(j*n+i)
-    if(start===undefined)return
-    const a=(u-i)*div,b=(v-j)*div,r=Math.floor(a),s=Math.floor(b)
-    const f=a-r,g=b-s,k=(start+s*side+r)*3+1,l=k+3*side
-    return f+g<=1?xyz[k]*(1-f-g)+xyz[k+3]*f+xyz[l]*g:
-      xyz[k+3]*(1-g)+xyz[l]*(1-f)+xyz[l+3]*(f+g-1)
-  }
+  const patch={cache,xyz,div,n}
+  const sample=roadSampler(patch)
   function dispose(){
     scene.remove(mesh)
     refined.dispose()
@@ -159,5 +152,18 @@ export function roadSurface(scene,geometry,material,network,height,wet,villages,
     }
     geometry.index.needsUpdate=true
   }
-  return {sample,dispose,clearance}
+  return {sample,dispose,clearance,patch}
+}
+
+export function roadSampler({cache,xyz,div,n}){
+  const step=64/n,side=div+1
+  return function sample(x,z){
+    const u=(32+x)/step,v=(32+z)/step,i=Math.floor(u),j=Math.floor(v)
+    const start=cache.get(j*n+i)
+    if(start===undefined)return
+    const a=(u-i)*div,b=(v-j)*div,r=Math.floor(a),s=Math.floor(b)
+    const f=a-r,g=b-s,k=(start+s*side+r)*3+1,l=k+3*side
+    return f+g<=1?xyz[k]*(1-f-g)+xyz[k+3]*f+xyz[l]*g:
+      xyz[k+3]*(1-g)+xyz[l]*(1-f)+xyz[l+3]*(f+g-1)
+  }
 }

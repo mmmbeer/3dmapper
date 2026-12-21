@@ -14,7 +14,7 @@ export const crops=[['#dfac48','#ffda74'],['#a3b747','#daea71'],['#b67946','#e8a
 
 // Start on a real street outside the ramparts, or on a road served by
 // that street. Grow a track in short steps and parcel its two shoulders.
-export function countryside(plan,w,net,height,occupied,river,districts){
+export function countryside(plan,w,net,height,occupied,river,districts,cache){
   const arable=farmland(w)
   for(const district of districts){
     const {index,arms,hub,rank,local}=district,site=w.villages[index]
@@ -22,6 +22,8 @@ export function countryside(plan,w,net,height,occupied,river,districts){
     let serial=0
     const roll=()=>rand(local,serial++,317)
     const near=p=>distance(p,site)<reach+1.2
+    const entryCache=cache?.begin(plan,district,site,reach,near)
+    if(entryCache?.reused)continue
     const neighbors=w.villages.filter(v=>v[5]||near(v))
     const walls=plan.boundaries.filter(poly=>near(poly[0]))
     const obstacles=spatialIndex()
@@ -215,6 +217,7 @@ export function countryside(plan,w,net,height,occupied,river,districts){
         }
       }
     }
+    entryCache?.save()
   }
 }
 export function drawFarms(ctx,plan){

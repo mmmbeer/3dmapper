@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#19222e"><title>Hexgrove · 3D map editor</title>
-<link rel="stylesheet" href="./style.css?v=32">
+<link rel="stylesheet" href="./style.css?v=35">
 <!-- Pin module dependencies together across cached releases. -->
 <script type="importmap">
 {
@@ -16,29 +16,34 @@
     "./coast.js": "./coast.js?v=29",
     "./currents.js": "./currents.js?v=30",
     "./details.js": "./details.js?v=22",
-    "./drainage.js": "./drainage.js?v=34",
+    "./drainage.js": "./drainage.js?v=35",
     "./edges.js": "./edges.js?v=22",
     "./edit-stroke.js": "./edit-stroke.js?v=34",
     "./editor-dom.js": "./editor-dom.js?v=34",
     "./expansion.js": "./expansion.js?v=22",
-    "./farms.js": "./farms.js?v=34",
+    "./farm-cache.js": "./farm-cache.js?v=35",
+    "./farms.js": "./farms.js?v=35",
     "./fortifications.js": "./fortifications.js?v=22",
+    "./generation-client.js": "./generation-client.js?v=35",
+    "./generation-core.js": "./generation-core.js?v=35",
+    "./generation-queue.js": "./generation-queue.js?v=35",
     "./gesture.js": "./gesture.js?v=22",
     "./heightfield.js": "./heightfield.js?v=34",
+    "./history-change.js": "./history-change.js?v=35",
     "./history.js": "./history.js?v=22",
     "./homestead.js": "./homestead.js?v=22",
-    "./input.js": "./input.js?v=34",
+    "./input.js": "./input.js?v=35",
     "./instances.js": "./instances.js?v=34",
     "./islands.js": "./islands.js?v=26",
-    "./lakes.js": "./lakes.js?v=34",
+    "./lakes.js": "./lakes.js?v=35",
     "./landmarks.js": "./landmarks.js?v=22",
     "./layers.js": "./layers.js?v=27",
-    "./map-files.js": "./map-files.js?v=34",
-    "./map-store.js": "./map-store.js?v=34",
+    "./map-files.js": "./map-files.js?v=35",
+    "./map-store.js": "./map-store.js?v=35",
     "./models.js": "./models.js?v=22",
     "./outlines.js": "./outlines.js?v=22",
-    "./overlay.js": "./overlay.js?v=34",
-    "./palette.js": "./palette.js?v=34",
+    "./overlay.js": "./overlay.js?v=35",
+    "./palette.js": "./palette.js?v=35",
     "./parcels.js": "./parcels.js?v=27",
     "./path-models.js": "./path-models.js?v=34",
     "./optional-kit.js": "./optional-kit.js?v=34",
@@ -54,26 +59,26 @@
     "./rivers.js": "./rivers.js?v=34",
     "./road-furniture.js": "./road-furniture.js?v=34",
     "./road-geometry.js": "./road-geometry.js?v=34",
-    "./road-network.js": "./road-network.js?v=34",
+    "./road-network.js": "./road-network.js?v=35",
     "./road-styles.js": "./road-styles.js?v=34",
-    "./roadbed.js": "./roadbed.js?v=22",
+    "./roadbed.js": "./roadbed.js?v=35",
     "./roads.js": "./roads.js?v=34",
-    "./route-mask.js": "./route-mask.js?v=34",
+    "./route-mask.js": "./route-mask.js?v=35",
     "./rural.js": "./rural.js?v=27",
     "./scale.js": "./scale.js?v=22",
     "./scenery.js": "./scenery.js?v=34",
     "./segments.js": "./segments.js?v=34",
-    "./settlements.js": "./settlements.js?v=22",
+    "./settlements.js": "./settlements.js?v=35",
     "./spatial-index.js": "./spatial-index.js?v=34",
     "./strokes.js": "./strokes.js?v=22",
-    "./terrain.js": "./terrain.js?v=34",
+    "./terrain.js": "./terrain.js?v=35",
     "./tiles.js": "./tiles.js?v=27",
     "./tool-state.js": "./tool-state.js?v=34",
     "./town-region.js": "./town-region.js?v=34",
     "./urban.js": "./urban.js?v=22",
     "./valleys.js": "./valleys.js?v=27",
     "./vegetation.js": "./vegetation.js?v=34",
-    "./viewport.js": "./viewport.js?v=34",
+    "./viewport.js": "./viewport.js?v=35",
     "./volcanoes.js": "./volcanoes.js?v=30",
     "./windmills.js": "./windmills.js?v=26",
     "./world.js": "./world.js?v=22"
@@ -125,8 +130,9 @@
 <button id="focus" title="Reset view (F)" aria-label="Reset view"><i data-lucide="focus"></i></button></div>
 </section>
 <div id="hint" class="panel"><span><i data-lucide="mouse-pointer-2"></i><b id="action">Drag to paint</b></span><span><i data-lucide="orbit"></i>Right drag to rotate</span><span><i data-lucide="mouse"></i>Scroll to zoom</span></div>
+<output id="generating" class="panel" role="status" hidden>Updating map…</output>
 <div id="notice" role="status" hidden></div>
 </main>
 <dialog id="dialog" class="panel"><form id="form"><div class="title"><h2></h2><button type="button" aria-label="Close" id="close"><i data-lucide="x"></i></button></div><div id="content"></div><button id="accept" class="primary"></button></form></dialog>
 <input type="file" id="upload" accept=".json,application/json" hidden>
-<script type="module" src="./editor.js?v=34"></script></body></html>
+<script type="module" src="./editor.js?v=35"></script></body></html>

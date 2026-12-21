@@ -1,4 +1,5 @@
 import {validate,generate} from './world.js'
+import {historyChange} from './history-change.js'
 import {editHistory} from './history.js'
 import {mergePaths,clearPaths} from './strokes.js'
 import {$,toast,modal} from './editor-dom.js'
@@ -49,7 +50,7 @@ export function mapStore(session,mode,view,overlay,select){
   function commit(before,current=snapshot()){
     if(edits.commit(before,current))save(current)
   }
-  function restore(w,island=false){
+  function restore(w,island=false,change){
     session.map=w
     if(island){
       view.land.seedRivers(session.map)
@@ -58,7 +59,9 @@ export function mapStore(session,mode,view,overlay,select){
       view.land.paths(session.map.paths)
       view.land.scenery()
     }
+    else if(change)view.land.replay(w,change)
     else view.land.rebuild(session.map)
+    if(change?.layer==='metadata')return
     view.redraw(true);overlay.clear()
     if((mode.tool==='Road'||mode.moving())&&!session.drag)select(mode.tool)
   }
@@ -66,7 +69,7 @@ export function mapStore(session,mode,view,overlay,select){
     if(session.drag||$('dialog').open)return
     const w=edits.step(redo,snapshot())
     if(!w)return
-    restore(w);save();toast(redo?'Change redone.':'Change undone.')
+    restore(w,false,historyChange(session.map,w));save();toast(redo?'Change redone.':'Change undone.')
   }
   function replace(w,island=false){const before=snapshot();restore(island?w:repaired(w),island);commit(before);view.reset()}
   function appendPaths(paths){

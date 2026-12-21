@@ -1,0 +1,57 @@
+import {key,hex} from './world.js'
+import {roadNetwork,roadQueries} from './road-network.js'
+import {riverWeight} from './scale.js'
+import {rivers} from './rivers.js'
+import {drainage} from './drainage.js'
+import {reservoirs,watershed,restoreWatershed} from './lakes.js'
+
+// Sampling must match the diagonal of the triangles used by the renderer.
+export function sampleGrid(x,z,field,n){
+  const step=64/n,stride=n+1
+  let a=(x+32)/step,b=(z+32)/step,i=Math.floor(a),j=Math.floor(b),k=j*stride+i
+  a-=i;b-=j
+  return a+b<=1 ? field.getY(k)*(1-a-b)+field.getY(k+1)*a+field.getY(k+stride)*b :
+    field.getY(k+1)*(1-b)+field.getY(k+stride)*(1-a)+field.getY(k+stride+1)*(a+b-1)
+}
+
+export function pondMask(field,network,world,vents){
+  return reservoirs(field,network,world.villages,vents,(x,z)=>world.cells[key(...hex(x,z))]===6)
+}
+
+// Both the worker and the synchronous editor use the same solver.
+export function solveRoutes(world,vents,base,n,basin,field,list=world.paths){
+  const network=roadNetwork(list)
+  const hasWater=list.some(p=>p.type==='River')
+  if(hasWater)field??=watershed(base,n,basin.ocean)
+  const water=hasWater?pondMask(field,network,world,vents):null
+  const source={getY:i=>base[i]}
+  const height=(x,z)=>sampleGrid(x,z,source,n)
+  const channels=rivers(list,height,basin.ocean,world.seed,world.villages,water)
+  for(const c of channels)for(const p of c.samples)p.width=riverWeight(p.width)
+  return {network,water,channels,field}
+}
+
+export function routeSnapshot(result,world,basin,needSea,needFlood){
+  const {network,channels,water,field}=result
+  return {
+    graph:network.snapshot(),channels,paths:world.paths,
+    lakeIds:water?[...water.lakes].map(l=>l.id):null,
+    sea:needSea?basin.sea:undefined,
+    flood:needFlood?field?.snapshot():undefined
+  }
+}
+
+export function restoreRoutes(data,world,vents,base,n,basin,field){
+  const {graph,channels,paths,lakeIds,sea,flood}=data
+  // Structured cloning preserves shared references inside a message,
+  // but the eraser and snap tools need the actual editable path objects.
+  const originals=new Map(paths.map((p,i)=>[p,world.paths[i]]))
+  for(const item of graph.strokes)item.path=originals.get(item.path)
+  for(const item of channels)item.path=originals.get(item.path)
+  const network=roadQueries(graph)
+  if(sea)basin=drainage(i=>base[i],n,world.seed,sea)
+  if(flood)field=restoreWatershed(base,n,flood)
+  const water=lakeIds?pondMask(field,network,world,vents):null
+  for(const id of lakeIds??[])water.lakes.add(field.pools[id])
+  return {basin,field,water,channels,network}
+}

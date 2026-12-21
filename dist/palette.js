@@ -81,7 +81,7 @@ export function bindPalette(session,mode,view,overlay,store,canvas,openClimate){
           '<p>Click to place one or drag to paint several. Paths join nearby roads and towns.</p>')+
           (mode.ruralKind==='Field'?'<p class="road-note">Farmhouses appear on level ground with room for a yard.</p>':'')
       }else if(mode.moving()){
-        const total=view.land.plan.landmarks.length
+        const total=view.land.plan?.landmarks.length??0
         content+='<p>'+(total?'Drag a gold marker to move a landmark onto open land. Moved landmarks appear in green.':'Draw a longer road or river across open land to generate landmarks.')+'</p>'+
           '<button class="choice" id="resetMoves" '+(Object.keys(session.map.moves??{}).length?'':'disabled')+'>Reset positions</button>'
       }else{
@@ -168,6 +168,7 @@ export function bindPalette(session,mode,view,overlay,store,canvas,openClimate){
     if(b.dataset.fill){mode.regionPaint=b.dataset.fill==='region';select('Places');return}
     if(b.dataset.rural){mode.ruralKind=b.dataset.rural;select('Places');return}
     if(b.dataset.places){mode.placeMode=b.dataset.places;select('Places');return}
+    if(['resetMoves','populate','connect'].includes(b.id))view.land.finishPending()
     if(b.id==='resetMoves'){
       const before=store.snapshot()
       delete session.map.moves

@@ -5,23 +5,10 @@ import {ease,inside} from './river-math.js'
 
 // Label sea-connected water before incision. A closed, zero-height lake
 // should never produce a coastal fan or outrank an actual ocean outlet.
-export function drainage(getHeight,n=320,seed=931){
+export function drainage(getHeight,n=320,seed=931,sea=seaMask(getHeight,n)){
   const stride=n+1,size=stride*stride,step=64/n
   const point=i=>[i%stride*step-32,Math.floor(i/stride)*step-32]
   const index=(x,z)=>clamp(Math.round((x+32)/step),0,n)+stride*clamp(Math.round((z+32)/step),0,n)
-  const sea=new Uint8Array(size),fifo=new Int32Array(size)
-  let head=0,tail=0
-  function visit(i){
-    if(!sea[i]&&getHeight(i)<=.0001){sea[i]=1;fifo[tail++]=i}
-  }
-  for(let i=0;i<=n;i++){visit(i);visit(size-1-i);visit(i*stride);visit(i*stride+n)}
-  while(head<tail){
-    const i=fifo[head++]
-    if(i%stride)visit(i-1)
-    if(i%stride<n)visit(i+1)
-    if(i>=stride)visit(i-stride)
-    if(i<size-stride)visit(i+stride)
-  }
   const ocean=(x,z)=>!!sea[index(x,z)]
   // Resolve channels against the same triangles that are rendered. A
   // diagonal not on a mesh edge can cross a high lip between two low cells.
@@ -190,5 +177,23 @@ export function drainage(getHeight,n=320,seed=931){
     }
     return null
   }
-  return {ocean,trace,follow}
+  return {ocean,trace,follow,sea}
+}
+
+function seaMask(getHeight,n){
+  const stride=n+1,size=stride*stride
+  const sea=new Uint8Array(size),fifo=new Int32Array(size)
+  let head=0,tail=0
+  function visit(i){
+    if(!sea[i]&&getHeight(i)<=.0001){sea[i]=1;fifo[tail++]=i}
+  }
+  for(let i=0;i<=n;i++){visit(i);visit(size-1-i);visit(i*stride);visit(i*stride+n)}
+  while(head<tail){
+    const i=fifo[head++]
+    if(i%stride)visit(i-1)
+    if(i%stride<n)visit(i+1)
+    if(i>=stride)visit(i-stride)
+    if(i<size-stride)visit(i+stride)
+  }
+  return sea
 }

@@ -24,7 +24,19 @@ export function viewport(session,canvas,overlay,pen,clear){
   sun.shadow.mapSize.set(2048,2048)
   sun.shadow.bias=-.00018;sun.shadow.normalBias=.037
   scene.add(sun,new T.HemisphereLight(0xe3f2ff,0xa9b7d4,1.52))
-  const land=terrain(scene)
+  let progress
+  const land=terrain(scene,{
+    busy(value){
+      clearTimeout(progress)
+      canvas.setAttribute('aria-busy',String(value))
+      if(value)progress=setTimeout(()=>{$('generating').hidden=false},180)
+      else $('generating').hidden=true
+    },
+    ready(){
+      if(!session.drag)clear()
+      redraw(true)
+    }
+  })
   let W,H,zoom=1,yaw=0,pitch=53*Math.PI/180,dist=40,target=new T.Vector3(),queued=null
   const mobile=matchMedia('(max-width:770px),(max-height:555px)')
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
@@ -59,6 +71,9 @@ export function viewport(session,canvas,overlay,pen,clear){
   document.addEventListener('visibilitychange',()=>document.hidden?clearTimeout(windTimer):redraw())
   reducedMotion.addEventListener('change',()=>redraw())
   function redraw(shadows=false){
+    // The completed worker result requests one shadow pass. Leave
+    // navigation and interactive brush previews responsive in between.
+    if(shadows&&land.pending)return
     if(shadows)renderer.shadowMap.needsUpdate=true
     if(queued===null)queued=requestAnimationFrame(()=>{queued=null;render()})
   }
