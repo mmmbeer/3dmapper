@@ -6,7 +6,7 @@ import {waterMaterial} from './water-shader.js'
 // Share terrain positions so the water tracks coast edits, lake levels
 // and new basalt. Keep wave displacement on the GPU, out of the height
 // samples used for picking, navigation, settlement and river generation.
-export function waterSurface(scene,terrain,depth,atlas,n,shoreRock){
+export function waterSurface(scene,terrain,depth,atlas,n,shoreRock,shoreDepth=depth){
   const geometry=new T.BufferGeometry()
   const position=terrain.attributes.position
   const bed=new T.BufferAttribute(depth,1)
@@ -52,7 +52,7 @@ export function waterSurface(scene,terrain,depth,atlas,n,shoreRock){
   }
   const point=new T.Vector3()
   function refreshSea(connected,fields){
-    shore.array=fields?.shore??shoreline(connected,depth,shoreRock,n)
+    shore.array=fields?.shore??shoreline(connected,shoreDepth,shoreRock,n)
     shore.needsUpdate=true
     exposure.array=fields?.exposure??waveExposure(connected,n)
     exposure.needsUpdate=true
@@ -80,6 +80,7 @@ export function waterSurface(scene,terrain,depth,atlas,n,shoreRock){
   }
   return {
     refresh,visible,
+    refreshDepth(){bed.needsUpdate=true},
     hide(){mesh.visible=false},
     update(seconds){mesh.material.uniforms.seconds.value=seconds}
   }

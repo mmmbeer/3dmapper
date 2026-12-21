@@ -79,7 +79,7 @@ export function terrain(scene,events){
   const mesh=new T.Mesh(geometry,mat)
   mesh.receiveShadow=mesh.castShadow=true
   scene.add(mesh)
-  const waves=waterSurface(scene,geometry,depthBelow,tex,N,fields.shoreRock)
+  const waves=waterSurface(scene,geometry,depthBelow,tex,N,fields.shoreRock,fields.shoreDepth)
   const ocean=new T.Mesh(new T.PlaneGeometry(600,600).rotateX(-Math.PI/2),new T.MeshLambertMaterial({color:deep}))
   ocean.position.y=-.02;scene.add(ocean)
   let current,surface,tiles,tileScale=defaultScale,clipped
@@ -114,6 +114,14 @@ export function terrain(scene,events){
     awaitingGround=false
     vents=land.vents
     coast=land.coast
+  }
+  function paintDepth(w,changes){
+    if(!clipped||client.pending||awaitingGround||flows.length||changes.length>32)return false
+    if(!update(w,changes,null,true))return false
+    world=w
+    waves.refreshDepth()
+    client.changedDepth()
+    return true
   }
   function brushGround(w,redraw){
     if(!client.available)return false
@@ -392,7 +400,7 @@ export function terrain(scene,events){
   const movable=(p,id)=>canMove(plan,world,elevation,nearPath,p,id)
   const previewRegion=item=>regionProposal(item,plan,world,network,elevation,nearPath,onRiver)
   return {
-    brushGround,preview,get background(){return client.available},get loadingGround(){return awaitingGround},refreshPlaces,advance,finishPending:client.finish,get pending(){return client.pending},
+    paintDepth,brushGround,preview,get background(){return client.available},get loadingGround(){return awaitingGround},refreshPlaces,advance,finishPending:client.finish,get pending(){return client.pending},
     get growing(){return !!delta?.growing},
     setPavingScale,detail:(cam,h)=>tiles?.update(cam,h),previewRegion,previewRural,
     get motion(){return motion},get flows(){return flows},

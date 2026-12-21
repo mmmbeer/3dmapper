@@ -161,15 +161,19 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
         seen.add(stamp)
         // Explicit water over a derived island keeps it submerged on reload.
         const submerge=id===7&&view.land.hasIslet(a,b)
-        const edit=editCell(session.map,k,id,mode.removeFeature,mode.tool==='Terrain'?mode.category:'Coast',index)
+        const edit=editCell(session.map,k,id,mode.removeFeature,mode.tool==='Terrain'?mode.category:'Erase',index)
         if(edit.reason)continue
         if(id===22&&!mode.removeFeature&&!edit.same)edit.f.erupted=Date.now()
+        const old=session.map.cells[k]??7
+        const depthOnly=[7,18,19].includes(old)&&[7,18,19].includes(id)&&
+          !session.map.features?.[k]&&!session.map.variants?.[k]&&!edit.reset
         if(!paintCell(session.map,k,edit,submerge)){
           if(!small&&mode.tool==='Terrain'&&mode.radius===0&&!session.drag.firstCell)session.drag.repeat=[a,b]
           session.drag.firstCell=true
           continue
         }
         session.drag.firstCell=true
+        session.drag.depthOnly=depthOnly&&session.drag.depthOnly!==false
         changes.push([a,b])
       }
     }
@@ -182,6 +186,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
       drag.frame=null
       if(session.drag!==drag)return
       flushGround(drag,true)
+      if(drag.regenerated)return
       // Regenerate the expensive vegetation preview only on a pause.
       drag.sceneryTimer=setTimeout(()=>{
         if(session.drag!==drag)return
@@ -197,6 +202,12 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     const changes=drag.dirty
     if(!changes?.length)return
     drag.dirty=[]
+    if(drag.depthOnly&&view.land.paintDepth?.(session.map,changes)){
+      drag.regenerated=true
+      if(live)view.redraw(true)
+      return
+    }
+    drag.depthOnly=false
     drag.regenerated=false
     // A nearby unpainted settlement may have to be removed before saving
     // the stroke. Only that edit requires an immediate elevation sample.

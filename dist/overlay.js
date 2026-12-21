@@ -343,7 +343,7 @@ export function createOverlay(session,mode,view,canvas,pen){
     }else if(mode.tool==='Terrain'||mode.tool==='Erase'&&mode.erasing==='Terrain'){
       const cells=brush(...hex(...p),mode.radius)
       const id=mode.tool==='Erase'?7:mode.biome
-      const edits=cells.map(c=>editCell(session.map,key(...c),id,mode.removeFeature,mode.tool==='Terrain'?mode.category:'Coast'))
+      const edits=cells.map(c=>editCell(session.map,key(...c),id,mode.removeFeature,mode.tool==='Terrain'?mode.category:'Erase'))
       const valid=edits.filter(e=>!e.reason)
       const same=edits.every((e,i)=>e.reason||e.same&&!(id===7&&view.land.hasIslet(...cells[i])))
       if(!cells.length)reason='Outside the map'
