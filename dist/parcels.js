@@ -31,15 +31,17 @@ export function farmland(w){
     const [q,r]=hex(x,z),k=key(q,r)
     let cell=cache.get(k)
     if(!cell){
-      const id=landform(w,k)
+      const f=w.features?.[k]
+      const local=f?.volcano||f?.relief===3
+      const id=local?w.cells[k]:landform(w,k)
       const edges=[]
       for(const [a,b] of [[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]]){
         if(wooded(w,key(q+a,r+b)))edges.push([a+b/2,b*.8660254])
       }
-      cell={open:!excluded.has(id)&&!wooded(w,k),edges,x:Math.sqrt(3)*(q+r/2),z:r*1.5}
+      cell={local,open:!excluded.has(id)&&!wooded(w,k),edges,x:Math.sqrt(3)*(q+r/2),z:r*1.5}
       cache.set(k,cell)
     }
-    if(!cell.open)return false
+    if(!cell.open||cell.local&&Math.hypot(x-cell.x,z-cell.z)<.72)return false
     for(const [u,v] of cell.edges){
       const gap=.8660254-(x-cell.x)*u-(z-cell.z)*v
       if(gap<.15&&gap<.034+.11*noise(x*4,z*4,w.seed+725))return false

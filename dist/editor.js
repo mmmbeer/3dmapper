@@ -79,10 +79,17 @@ let W,H,zoom=1,yaw=0,pitch=53*Math.PI/180,dist=40,target=new T.Vector3(),queued=
 const mobile=matchMedia('(max-width:770px),(max-height:555px)')
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const wind=windLayer(renderer,scene,cam)
-let windTimer
+let windTimer,shoreTimer
+function growShore(){
+  if(document.hidden||!land.growing)return
+  if(!drag&&land.advance(Date.now()))redraw(true)
+  else shoreTimer=setTimeout(growShore,1200)
+}
 function render(){
   queued=false
   clearTimeout(windTimer)
+  clearTimeout(shoreTimer)
+  if(land.growing&&!document.hidden)shoreTimer=setTimeout(growShore,1200)
   land.detail(cam,H)
   renderer.render(scene,cam)
   const motion=land.motion
@@ -413,15 +420,15 @@ function cursor(p,mouse){
     }else if(tool==='Terrain'||tool==='Erase'&&erasing==='Terrain'){
       const cells=brush(...hex(...p),radius)
       const id=tool==='Erase'?7:biome
-      const edits=cells.map(c=>editCell(map,key(...c),id,removeFeature))
+      const edits=cells.map(c=>editCell(map,key(...c),id,removeFeature,tool==='Terrain'?category:'Coast'))
       const valid=edits.filter(e=>!e.reason)
       const same=edits.every((e,i)=>e.reason||e.same&&!(id===7&&land.hasIslet(...cells[i])))
       if(!cells.length)reason='Outside the map'
       else if(!valid.length)reason=edits[0].reason
       else if(same&&(tool==='Erase'||radius>0))reason=tool==='Erase'?'No terrain here':'Already '+brushNames[id].toLowerCase()
       const verb=same?'Regenerate ':category==='Features'?(removeFeature?'Remove ':'Add '):'Paint '
-      label=tool==='Erase'?'Erase terrain':verb+brushNames[id].toLowerCase()
-      if(!reason&&tool==='Terrain')art=tile(id)
+      label=tool==='Erase'?'Erase terrain':verb+terrainName(id).toLowerCase()
+      if(!reason&&tool==='Terrain')art=tile(id,category==='Features')
       pad+=Math.min(115,scale*.72)
     }else if(tool==='River'&&spring){
       trace=land.trace(p)
@@ -591,6 +598,7 @@ function readScale(){
 }
 let pavingScale=readScale()
 const roadWidths=Object.fromEntries(Object.entries(styles).map(([k,v])=>[k,v.width]))
+const terrainName=id=>category==='Features'?({2:'Hill',3:'Mountain'})[id]??brushNames[id]:brushNames[id]
 let spring=false,valley=true,tool='Terrain',removeFeature=false,biome=0,radius=0,erasing='Paths',widths={Road:styles.dirt.width,River:defaultRiver}
 const tools=['Terrain','Road','River','Places','Erase','Move']
 const icons=['paintbrush','route','waves','house','eraser','hand']
@@ -618,9 +626,9 @@ function select(t){
       '<button data-group="'+g+'" aria-pressed="'+(g===category)+'">'+g+'</button>').join('')+'</div>'+
       (category==='Features'?'<div class="river-mode feature-mode">'+['Add','Remove'].map((verb,i)=>
         '<button data-feature="'+verb+'" aria-pressed="'+(!!i===removeFeature)+'">'+verb+'</button>').join('')+'</div>':'')+
-      '<div id="tiles">'+groups[category].map(i=>'<button data-biome="'+i+'">'+tile(i)+brushNames[i]+icon('check')+'</button>').join('')+
+      '<div id="tiles">'+groups[category].map(i=>'<button data-biome="'+i+'">'+tile(i,category==='Features')+terrainName(i)+icon('check')+'</button>').join('')+
       '<button id="climateOpen"><svg class="tile" viewBox="0 0 100 76" aria-hidden="true"><defs><clipPath id="globe"><circle cx="50" cy="38" r="32"/></clipPath></defs><g clip-path="url(#globe)"><path fill="#4288bc" d="M15 4h70v70H15z"/><path fill="#93c46d" d="M22 19l20-8 13 17-12 7-13-3-6 10-8-5zm35 9 27-8 2 28-18 4-5 13-13-8-4-17z"/><path fill="#c2edff" d="M16 8h68v9Q51 24 16 17zM16 70h68V58Q51 51 16 58z"/><path fill="#15bc84" opacity=".7" d="M16 32Q51 39 84 32v10Q51 49 16 42z"/><path fill="none" stroke="#fff6cf" stroke-width="2.8" d="M15 36Q50 44 85 36"/></g></svg>Climate</button></div>'
-    content+='<p class="reroll">'+({Coast:'Paint water to clear land or an island.',Land:'Use Features to add forests, hills and peaks.',Features:'Volcanoes form islands on water. Oases need flat desert.'})[category]+'</p>'
+    content+='<p class="reroll">'+({Coast:'Paint water to clear land or an island.',Land:'Paint whole hexes. Use Features for a single hill or peak.',Features:'Add smaller details over the land. Volcanoes form islands on water.'})[category]+'</p>'
     if(category==='Features')$('action').textContent=removeFeature?'Drag to remove features':'Drag to add features'
   }
   if(t==='Erase')content=['Paths','Places','Farmland','Terrain'].map(name=>'<button class="choice" aria-pressed="'+(erasing===name)+'">'+name+'</button>').join('')+'<p>'+(erasing==='Terrain'?'Replace painted terrain with water.':erasing==='Farmland'?'Erase one plot or a whole painted region. A red × marks a plot blocked by a later edit.':erasing==='Paths'?'Touch a road or river to remove the whole stroke.':'Touch a settlement to remove it.')+'</p>'
@@ -823,8 +831,9 @@ function stroke(p){
         let k=key(a,b)
         // Explicit water over a derived island keeps it submerged on reload.
         const submerge=id===7&&land.hasIslet(a,b)
-        const edit=editCell(map,k,id,removeFeature)
+        const edit=editCell(map,k,id,removeFeature,tool==='Terrain'?category:'Coast')
         if(edit.reason)continue
+        if(id===22&&!removeFeature&&!edit.same)edit.f.erupted=Date.now()
         if(!paintCell(map,k,edit,submerge)){
           if(tool==='Terrain'&&radius===0&&!drag.firstCell)drag.repeat=[a,b]
           drag.firstCell=true
@@ -933,6 +942,8 @@ function finish(cancel=false){
       }
       if(drag.repeat&&!drag.moved&&snapshot()===drag.before){
         reroll(map,key(...drag.repeat))
+        const f=map.features?.[key(...drag.repeat)]
+        if(f?.volcano)f.erupted=Date.now()
         land.ground(map,[drag.repeat])
       }
       if(drag.marker&&drag.moved){
@@ -1210,7 +1221,7 @@ $('png').onclick=()=>{
 $('help').onclick=()=>modal('Editor controls',`
 <p>Neighboring hex centers are 60 miles apart. Towns, routes and trees use enlarged map symbols. Zoom in for streets, arched gates, piers and boats.</p>
 <p>Hover to preview a brush. A check marks a valid spot. A cross explains why a feature won’t fit. On touchscreens, tap to place a settlement or drag to paint its region. Hold and slide to position a spring.</p>
-<p>Drag to paint. With the one-hex brush, click the same biome again to regenerate just that hex. Choose Land for the base, then Features to add or remove a forest, hills, mountains, a volcano or a desert oasis. Forests follow slopes. Hills and mountains replace each other. Paint neighboring mountains to form a ridge. Foothills and valleys adjust automatically as you paint or erase. Paint a volcano on water to form an island. Volcanoes grow taller on hills and mountains. Lava follows the slopes downhill. Remove a volcano to reveal the original terrain. Desert rivers green low banks and spread at bends. Open Climate or Map settings to position the equator and either arctic zone. Disable a zone to restore the underlying terrain. Hills and mountains form rocky shores and cliffs where they meet water. Headlands can form chains of small islands. Use Coast → Tiny island to place one by hand, or paint Water over a chain to clear it.</p>
+<p>Drag to paint. With the one-hex brush, click the same biome again to regenerate just that hex. Use Land → Hills or Mountains for whole hexes. Features → Hill or Mountain adds a smaller rise over the existing terrain. Forests follow slopes. Hills and mountains replace each other. Paint neighboring mountains to form a ridge. Foothills and valleys adjust automatically as you paint or erase. Paint a volcano on water to form an island. Volcanoes grow taller on hills and mountains. Lava follows slopes downhill. It steams and cools into basalt at rivers and builds a narrow shelf along the shoreline over 18 seconds. Remove a volcano to reveal the original terrain. Desert rivers green low banks and spread at bends. Open Climate or Map settings to position the equator and either arctic zone. Disable a zone to restore the underlying terrain. Hills and mountains form rocky shores and cliffs where they meet water. Headlands can form chains of small islands. Use Coast → Tiny island to place one by hand, or paint Water over a chain to clear it.</p>
 <p>In Places → Towns, click to place a settlement or use Region to trace its boundary. Pause to preview and release to build. Drag a straight line for a strip or a diagonal for a rectangle. Touch or overlap a settlement to expand it. Joined settlements keep the largest type and any existing walls around the new perimeter. Undo restores the original layouts. Carve valley levels rugged ground for clicks and painted regions. Switch it off to build only on natural ground. Existing valleys stay level during expansion. Erasing a settlement restores the slope. The streets follow usable ground and join existing roads. Click inside a region in Single mode to update its buildings or walls without changing its outline. Choose its size and wall setting, then click the settlement to apply. Repeat with the same settings to regenerate only its layout. Generate places looks for gentle slopes near roads and water. Streets join nearby roads. Walls follow the outer blocks and gate arches span the entrances. Only settlements beside the water add docks and boats. Farm tracks branch from streets and nearby roads. Fields, orchards, barns and windmills grow on gentle slopes outside the walls. Choose Landmarks and drag a marker to move a generated inn, market, camp or other stop. Reset positions returns them to their original sites.</p>
 <p>Choose Places → Farms to paint a farmstead, a crop field, an orchard or a windmill. Use Brush to paint a row. For fields and orchards, choose Region and drag around the land to fill. Pause to preview or press Esc to cancel. Release to close the outline. Neighboring plots share boundaries. Level fields can get a farmhouse and yard. Nearby roads and town streets attract connecting paths. Painting a road later can add a connection. Fields follow bends in roads, riverbanks and forest edges. Paths enter through gates in hedgerows, fences and low stone walls. Erase → Farmland removes the entire painted region or a single brush plot.</p>
 <p>In Road, choose a surface and drag from start to finish. Draw follows your stroke. Route keeps your bends and looks for passes through ridges. On steep slopes, it uses switchbacks. Footpaths tolerate steeper climbs than paved roads. Both modes cut roadbeds into slopes. Resurface changes an existing road without moving it. Paving size changes surface detail on all roads in this browser. Cobblestone picks up snow on snowfields and high peaks. Choose Snow cobble for a snowy path at any elevation.</p>
