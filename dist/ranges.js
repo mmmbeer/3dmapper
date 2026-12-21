@@ -2,6 +2,10 @@ import {center,key,clamp,rand,noise,mix,localSeed} from './world.js'
 import {landform} from './layers.js'
 import {featureBins} from './coast.js'
 
+export function peakHeight(x,z,q,r,seed,local){
+  return 1.52+noise(x*.28,z*.28,seed+97)*.67+rand(q,r,local)*.56
+}
+
 // Each pair of neighbors is visited once. Prefer through-routes over short
 // cross-links. A maximum spanning tree leaves valleys open to the lowlands
 // instead of enclosing a triangular basin between every three summits.
@@ -10,9 +14,9 @@ const reach=2.85
 export function rangeBins(w){
   const nodes=new Map(),edges=[],ridges=[]
   for(const k of Object.keys(w.cells)){
-    if(landform(w,k)!==3||w.features?.[k]?.volcano)continue
+    if(landform(w,k)!==3)continue
     const [q,r]=k.split(',').map(Number),[x,z]=center(q,r),s=localSeed(w,k)
-    const h=1.52+noise(x*.28,z*.28,w.seed+97)*.67+rand(q,r,s)*.56
+    const h=peakHeight(x,z,q,r,w.seed,s)
     nodes.set(k,{k,q,r,x:x+.42*(rand(q,r,s+3)-.5),z:z+.42*(rand(q,r,s+2)-.5),h})
   }
   for(const a of nodes.values()){
