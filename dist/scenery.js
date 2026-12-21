@@ -218,7 +218,7 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
       // neighbors. The density at the candidate controls the species mix.
       seed=distribution;serial=32*i
       const x=cx+(rng()-.5)*1.87,z=cz+(rng()-.5)*1.65,y=height(x,z)
-      if(y<.12||volcano&&Math.hypot(x-cx,z-cz)<.72)continue
+      if(y<.12||volcano&&Math.hypot(x-cx,z-cz)<.82)continue
       const a=rng(),patch=noise(x*1.8,z*1.8,w.seed+831)-.5
       const canopy=cover?cover.trees(x,z):Number(forest)
       const dry=cover?cover.dry(x,z):Number(id===4||id===9)
@@ -285,11 +285,11 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
       }else if(species===3||a<.09){
         const radius=s*(species===3?.35:.15)
         if(models){
-          const snowy=!volcano&&y>2
+          const snowy=y>2
           place(snowy&&a<.29?'ice':'boulder',snowy?0xe6f4fc:choose(stones),x,y-radius*.94,z,radius*1.92,radius*1.65,radius*1.69,rng()*6)
           continue
         }
-        place('crag',!volcano&&y>2?'#f7fcff':choose(stones),x,y,z,radius,radius*.96,radius*.87,rng()*6,rng())
+        place('crag',y>2?'#f7fcff':choose(stones),x,y,z,radius,radius*.96,radius*.87,rng()*6,rng())
       }else if(species===6){
         if(models){
           place('reeds',0xffffff,x,y-.018,z,.225*s,.29*s,.225*s,rng()*6)

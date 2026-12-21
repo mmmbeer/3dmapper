@@ -110,3 +110,49 @@ test('Legacy and layered mountains agree, with no ridge crossing open water or a
   land.ground(w)
   assert(Math.abs(land.elevation(0,0)-crater)<.05)
 })
+
+test('A summit crater preserves the surrounding ridge in all six directions',t=>{
+  const {w,land,paint,mesh}=plain(t)
+  for(const c of brush(0,0,3))paint(...c)
+  const toggle=remove=>paintCell(w,'0,0',editCell(w,'0,0',22,remove))
+  land.ground(w)
+  const original=mesh()
+  const samples=brush(0,0,1).filter(([q,r])=>q||r).flatMap(c=>{
+    const [dx,dz]=center(...c)
+    return [.4,.5,.6,.7,.8,1,1.5].map(t=>{
+      const x=dx*t,z=dz*t
+      return [x,z,land.elevation(x,z)]
+    })
+  })
+  toggle(false)
+  land.ground(w,[[0,0]])
+  for(const [x,z,before] of samples){
+    const after=land.elevation(x,z)
+    assert(after>=before,[x,z,before,after])
+    if(Math.hypot(x,z)>1.6)assert.equal(after,before)
+  }
+  const [heights,colors]=mesh()
+  const middle=(colors.length-3)/2
+  assert(colors[middle]>colors[middle+1]&&colors[middle+1]>colors[middle+2])
+  const saved=validate(JSON.parse(JSON.stringify(w)))
+  land.ground(saved)
+  assert.deepEqual(mesh(),[heights,colors])
+  land.ground(w)
+  toggle(true)
+  land.ground(w,[[0,0]])
+  assert.deepEqual(mesh(),original)
+})
+
+test('Adjacent volcanoes keep separate bowls and a high connecting saddle',t=>{
+  const {w,land,paint}=plain(t,74)
+  for(let q=-2;q<=3;q++)paint(q,0)
+  land.ground(w)
+  const saddle=land.elevation(center(1,0)[0]/2,0)
+  for(const k of ['0,0','1,0'])paintCell(w,k,editCell(w,k,22))
+  land.ground(w,[[0,0],[1,0]])
+  assert(land.elevation(center(1,0)[0]/2,0)>=saddle)
+  for(const x of [0,center(1,0)[0]]){
+    const rim=Array.from({length:12},(_,i)=>land.elevation(x+.4*Math.cos(i),.4*Math.sin(i)))
+    assert(Math.max(...rim)>land.elevation(x,0)+.12)
+  }
+})

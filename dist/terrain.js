@@ -13,7 +13,7 @@ import * as T from './lib/three.module.min.js'
 import {center,hex,key,span,root,noise,rand,localSeed,mix,clamp} from './world.js'
 import {floodWeight,carve,drainage,drawRivers,rivers} from './rivers.js'
 import {roadNetwork,roadPlanner,drawRoads} from './roads.js?v=20'
-import {rangeBins,rangeHeight} from './ranges.js'
+import {rangeBins,rangeHeight,peakHeight} from './ranges.js'
 import {coastPlan,coastBins,binAt} from './coast.js'
 import {planBridges,onBridge} from './bridges.js'
 import {populate} from './scenery.js'
@@ -22,7 +22,7 @@ import {planPlaces,drawStreets,chooseSites,enoughLots} from './settlements.js'
 const N=320, stride=N+1, step=span/N
 const C=h=>new T.Color(h)
 const palette=surfaces.map(b=>C(b.tint))
-const basalt=C('#4c3c42'),cinder=C('#852e22'),lava=C('#ff591a'),magma=C('#ffba37')
+const basalt=C('#54515b'),cinder=C('#852e22'),lava=C('#ff591a'),magma=C('#ffba37')
 const fertile=C('#61ac42')
 const abyss=C('#103469'),reef=C('#22b7ae'),oasis=C('#35bdd0'),bank=C('#9ac556'),slate=C('#686a78')
 const sand=C('#ffdc93'), foam=C('#caf9e9'),shallows=C('#46d7cf'),sea=C('#237baa'),deep=C('#17588a'),rock=C('#837e87'),snow=C('#f6ffff')
@@ -78,7 +78,8 @@ export function terrain(scene){
     const form=f?.volcano?3:f?.relief??baseId
     const shape=surfaces[form]
     const dry=[4,9,14].includes(baseId)
-    const mountain=b===3&&!f?.volcano
+    const mountain=b===3
+    const rim=f?.volcano ? .69+peakHeight(x,z,q,r,world.seed,seed)+.48 : 0
     const c=palette[baseId===3?0:baseId].clone()
     if(f?.relief===2)c.lerp(palette[dry?9:2],baseId===5?.07:.53)
     if(f?.forest)c.lerp(palette[baseId===5?10:1],dry?.48:.86)
@@ -89,7 +90,7 @@ export function terrain(scene){
       c.lerp(palette[11],jungle*.92).lerp(palette[12],cold*(baseId===5?.12:.88))
     }
     cells[idx(q,r)]={x,z,b,variant:world.variants?.[k]?seed:null,h:mountain?.69:shape.level,relief:shape.relief,
-      water,c,dry,volcano:f?.volcano,forest:wooded(world,k),rain,cold:baseId===5||b===10||b===12,
+      water,c,dry,rim,forest:wooded(world,k),rain,cold:baseId===5||b===10||b===12,
       dx:(rand(q,r,seed+3)-.5)*.69,dz:(rand(q,r,seed+2)-.5)*.72,peak:1.1+rand(q,r,seed)*1.65}
   }
   const col=C(0)
@@ -100,7 +101,7 @@ export function terrain(scene){
     const u=x+.48*m+.17*rough,v=z+.47*(noise(.66*x,.66*z,seed+16)-.5)+.17*detail
     const r=Math.round(v/1.5)
     let h=0,rr=0,g=0,b=0,sum=0,peaks=0,stone=0,relief=0,land=0
-    let vent=Infinity,forest=0,rain=0
+    let vent=Infinity,cap=0,forest=0,rain=0
     let cliffs=0,shore=0,desert=0,coral=0,pool=0,cold=0
     for(let y=r-1;y<=r+1;y++){
       const q=Math.round(u/root-y/2)
@@ -133,12 +134,13 @@ export function terrain(scene){
         if(cell.relief){
           relief+=f
           if(cell.b===3)stone+=f
-          if(cell.volcano){
-            const d=Math.hypot(x-cell.x-cell.dx*.45,z-cell.z-cell.dz*.45)
+          if(cell.rim){
+            // Restrict the bowl to the summit. Outer flanks can only add
+            // height, so multiple vents share the ridgeline between them.
+            const d=Math.hypot(x-cell.x-cell.dx*.23,z-cell.z-cell.dz*.23)
             vent=Math.min(vent,d)
-            const flank=clamp((1.32-d)/.94)
-            const crater=.53*clamp((.38-d)/.18)
-            peaks=Math.max(peaks,(1.25+.28*cell.peak)*flank-crater)
+            const slope=cell.rim-2.05*Math.max(0,d-.38)+.23*rough+.12*detail
+            cap=Math.max(cap,slope)
           }else if(cell.b!==3){
             const dist=Math.hypot(dx-cell.dx,dz-cell.dz)
             peaks=Math.max(peaks,(1-dist*.7)*cell.peak*cell.relief)
@@ -147,9 +149,9 @@ export function terrain(scene){
       }
     }
     const ridge=ranges.get(binAt(x,z))
-    if(ridge&&land&&vent>1){
-      // Keep cliffs at the waterline and leave craters and pools intact.
-      const weight=clamp((land/sum-.38)*2.1)*clamp((vent-1)*2.5)
+    if(ridge&&land){
+      // Keep cliffs at the waterline and leave pools intact.
+      const weight=clamp((land/sum-.38)*2.1)
       const rise=rangeHeight(ridge.items,x,z,seed,rough)*weight
       peaks=Math.max(peaks,rise)+.25*Math.min(peaks,rise)
       stone=Math.max(stone,rise*.24)
@@ -196,6 +198,12 @@ export function terrain(scene){
     }
     h+=rise*face
     if(summit>0)h=Math.max(h,summit)
+    if(vent<1.2){
+      const apron=clamp((1.2-vent)*2.25)*clamp((land/sum-.42)*2.4)
+      const crest=mix(h,Math.max(h,cap),apron)
+      const bowl=clamp((.39-vent)/.21)
+      h=mix(crest,cap-.39*bowl,clamp((.48-vent)*10))
+    }
     let light=1+m*.26+rough*.09+detail*.055
     if(h<=0){
       col.copy(sea).lerp(shallows,clamp((h+.45)*2.8)**1.5).lerp(foam,clamp((h+.063)*13))
@@ -215,17 +223,18 @@ export function terrain(scene){
         const {cold:polar}=climateAt(world,x,z)
         col.lerp(snow,polar*clamp(.17+(h-.47)*.93+rough*.46))
       }
-      if(vent<1.12){
-        col.lerp(basalt,clamp((1.12-vent)*2.25))
-        col.lerp(cinder,clamp((.47-vent)*6)).lerp(lava,clamp((.36-vent)*10))
-        col.lerp(magma,clamp((.23-vent)*8))
-      }
       if(cliffs)col.lerp(slate,clamp(cliffs/sum*4)).lerp(palette[8],clamp((h-1.27)*6)*.7)
       if(summit>0)col.copy(summitRock?rock:palette[17])
       const stoneCoast=Math.max(bedrock,clamp((cliffs+shore)*3/sum),summitRock?1:0)
       col.lerp(slate,face*.95)
       col.lerp(sand,clamp((.267-h)*9)*(1-stoneCoast)*(1-pool))
       col.lerp(slate,stoneCoast*clamp((.44-h)*4)).lerp(foam,clamp(1-h*23))
+      if(vent<1.1){
+        // Let snow and local stone break through the ash on the shoulders.
+        const ash=clamp((.88-vent+.33*rough+.13*detail)*2.25)
+        col.lerp(basalt,ash).lerp(cinder,clamp((.43-vent)*7))
+        col.lerp(lava,clamp((.34-vent)*11)).lerp(magma,clamp((.23-vent)*8))
+      }
     }
     col.multiplyScalar(light)
     base[k]=Math.max(0,h)
