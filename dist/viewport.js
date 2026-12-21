@@ -41,7 +41,15 @@ export function viewport(session,canvas,overlay,pen,clear){
   const mobile=matchMedia('(max-width:770px),(max-height:555px)')
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
   const wind=windLayer(renderer,scene,cam)
-  let windTimer,shoreTimer
+  const gl=renderer.getContext()
+  let windTimer,shoreTimer,frame
+  // Do not queue animation behind an unfinished GPU frame. Camera,
+  // painting and export renders always take priority and never wait.
+  function stopAnimation(){
+    clearTimeout(windTimer)
+    if(frame)gl.deleteSync(frame)
+    frame=null
+  }
   function growShore(){
     if(document.hidden||!land.growing)return
     if(!session.drag&&land.advance(Date.now()))redraw(true)
@@ -50,7 +58,7 @@ export function viewport(session,canvas,overlay,pen,clear){
   function render(){
     if(queued!==null)cancelAnimationFrame(queued)
     queued=null
-    clearTimeout(windTimer)
+    stopAnimation()
     clearTimeout(shoreTimer)
     if(land.growing&&!document.hidden)shoreTimer=setTimeout(growShore,1200)
     land.detail(cam,H)
@@ -60,15 +68,25 @@ export function viewport(session,canvas,overlay,pen,clear){
       const animate=!reducedMotion.matches&&!document.hidden
       if(animate)wind.capture()
       wind.draw(motion,animate?performance.now()/1000:0,false)
-      function tick(){
-        if(queued!==null||motion!==land.motion||document.hidden||reducedMotion.matches)return
-        wind.draw(motion,performance.now()/1000,true)
+      function schedule(){
+        frame=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
         windTimer=setTimeout(tick,42)
       }
-      if(animate)windTimer=setTimeout(tick,42)
+      function tick(){
+        if(queued!==null||motion!==land.motion||document.hidden||reducedMotion.matches)return stopAnimation()
+        if(frame&&gl.clientWaitSync(frame,0,0)===gl.TIMEOUT_EXPIRED){
+          windTimer=setTimeout(tick,16)
+          return
+        }
+        stopAnimation()
+        if(gl.isContextLost())return
+        wind.draw(motion,performance.now()/1000,true)
+        schedule()
+      }
+      if(animate)schedule()
     }
   }
-  document.addEventListener('visibilitychange',()=>document.hidden?clearTimeout(windTimer):redraw())
+  document.addEventListener('visibilitychange',()=>document.hidden?stopAnimation():redraw())
   reducedMotion.addEventListener('change',()=>redraw())
   function redraw(shadows=false){
     // The completed worker result requests one shadow pass. Leave

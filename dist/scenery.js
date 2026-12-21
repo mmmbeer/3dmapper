@@ -92,19 +92,6 @@ function reeds(branches,w,height,reserved,trail,models,place){
   }
 }
 
-function seaGlints(w,height,trail,plan,place){
-  let serial=0,seed=w.seed
-  const rng=()=>rand(seed,serial++,155)
-  const choose=arr=>arr[Math.floor(rng()*arr.length)]
-  for(let i=0;i<4300;i++){
-    let x=rng()*60-30,z=rng()*60-30
-    if(height(x,z)>.001||trail(x,z)||plan.ports?.some(d=>Math.hypot(x-d.boat[0],z-d.boat[1])<.27))continue
-    const s=.045+rng()**2*.34
-    place('cube',choose(['#77d4ec','#6db5d8','#b7ffff','#68bad9']),x,.009,z,s,.006,.016+rng()*.021)
-    if(rng()<.16)place('cube','#bcf5ff',x+.1,.009,z+.067,s*.72,.005,.024)
-  }
-}
-
 export function populate(group,w,height,trail,bridges,branches,network,channels,plan,models,...extra){
   const data=buildScenery(w,height,trail,bridges,branches,network,channels,plan,models,...extra)
   return displayScenery(group,models,data)
@@ -127,6 +114,5 @@ export function buildScenery(w,height,trail,bridges,branches,network,channels,pl
   else buildPlaces(plan,height,place)
   const mills=[]
   details(plan,height,place,mills,models)
-  seaGlints(w,height,trail,plan,place)
   return {parts,mills}
 }

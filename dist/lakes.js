@@ -238,7 +238,7 @@ export function drawLakes(ctx,field,lakes){
       for(const v of [k-1,k-stride,k-1-stride])triangles.add(v*2+1)
     }
     const scale=Math.min(.095,depth)
-    for(const [f,tint] of [[0,'#88dbd1'],[.07,'#48c4ce'],[.21,'#32b3cf'],[.44,'#269fc9'],[.76,'#218ec1']]){
+    for(const [f,tint] of [[0,'#73c9bb'],[.07,'#41b6b9'],[.21,'#289fb0'],[.44,'#1685a3'],[.76,'#126e92']]){
       const h=surface-scale*f
       ctx.beginPath()
       for(const id of triangles){
@@ -263,15 +263,5 @@ export function drawLakes(ctx,field,lakes){
       ctx.fillStyle=tint
       ctx.fill()
     }
-    ctx.strokeStyle='#81d8eb'
-    ctx.lineWidth=.014
-    ctx.beginPath()
-    for(const k of cells){
-      if(k%13||surface-base[k]<.27*scale)continue
-      const [x,z]=point(k)
-      ctx.moveTo(x-.055,z)
-      ctx.lineTo(x+.035+.016*(k%7),z)
-    }
-    ctx.stroke()
   }
 }
