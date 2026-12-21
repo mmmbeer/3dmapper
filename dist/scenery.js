@@ -1,0 +1,280 @@
+import {placeBuildings} from './models.js'
+import * as T from './lib/three.module.min.js'
+import {surfaces,isWater,radiusOf} from './biomes.js'
+import {buildPlaces} from './settlements.js'
+import {center,rand,hex,key} from './world.js'
+const shapes={
+ pine:new T.ConeGeometry(1,1,7),
+ trunk:new T.CylinderGeometry(.72,1,1,6),
+ rock:new T.DodecahedronGeometry(1,0),
+ crag:new T.IcosahedronGeometry(1,0),
+ cube:new T.BoxGeometry(),
+ roof:new T.ConeGeometry(1,1,4).rotateY(Math.PI/4),
+}
+const material=new T.MeshPhongMaterial({flatShading:true,specular:0x000000})
+const detailed=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specular:0x000000,side:T.DoubleSide})
+const pines=['#1c6950','#28794a','#165d4a','#358a4e','#196954','#509944']
+const oak=['#88bb36','#bace45','#6ba93c','#669f2d','#e5ad39']
+const stones=['#858682','#a7a399','#73767c','#646970']
+export function populate(group,w,height,trail,bridges,branches,network,channels,plan,models){
+  const {junctions}=network
+  const parts={}, dummy=new T.Object3D(), color=new T.Color()
+  function place(shape,tint,x,y,z,sx,sy,sz,angle=0,tilt=0,rise=0){
+    dummy.position.set(x,y,z)
+    dummy.rotation.set(0,angle,tilt,'YXZ')
+    dummy.scale.set(sx,sy,sz)
+    dummy.updateMatrix()
+    // Transfer bank elevation differences to the deck along local Z.
+    dummy.matrix.elements[9]+=rise
+    ;(parts[shape]??=[]).push([dummy.matrix.clone(),color.set(tint).clone()])
+  }
+  let serial=0,seed=w.seed
+  const rng=()=>rand(seed,serial++,155)
+  const choose=arr=>arr[Math.floor(rng()*arr.length)]
+  function tree(x,y,z,size,conifer,ice){
+    if(models){
+      const name=ice?'snow':conifer?(rng()<.47?'pine':'fir'):'oak'
+      const width=size*(conifer?.57:.76)
+      const tint=conifer?choose([0xffffff,0xb2e3f2,0xedffc7]):choose([0xffffef,0xdeffc9,0xffccaf])
+      place(name,tint,x,y-size*.087,z,width,size*(conifer?1.14:1.02),width,rng()*6)
+      return
+    }
+    place('trunk',0x71452c,x,y+size*.18,z,size*.058,size*.59,size*.058)
+    if(conifer){
+      const shade=choose(pines)
+      for(let i=0;i<3;i++){
+        const wide=size*(.33-.058*i),tint=ice&&i>0?'#ebfaff':color.set(shade).multiplyScalar(.79+i*.21).getHex()
+        place('pine',tint,x,y+size*(.46+i*.205),z,wide,size*(.54-i*.045),wide,i*.55)
+      }
+    }else{
+      place('rock',choose(oak),x,y+size*.56,z,size*.355,size*.43,size*.365,rng()*6,rng()*.6)
+    }
+  }
+  function palm(x,y,z,size){
+    if(models){
+      const angle=rng()*6
+      place('palm',0xffffff,x,y-.052,z,size*.91,size*1.04,size*.66,angle)
+      place('palm',0xeeffce,x,y-.055,z,size*.73,size*.76,size*.69,angle+2.4)
+      place('fern',0xf4ffbf,x,y-.024,z,size*.51,size*.25,size*.48,angle)
+      return
+    }
+    place('trunk',0xa06b36,x,y+size*.27,z,.04*size,.73*size,.04*size)
+    for(let j=0;j<6;j++){
+      const a=j*Math.PI/3
+      place('rock',j%2?0x3a963e:0x83b839,x+Math.cos(a)*size*.155,y+size*.60,z+Math.sin(a)*size*.155,
+        .26*size,.048*size,.09*size,-a,(j%2?-.24:.28))
+    }
+  }
+  function reserved(x,z){
+    return w.villages.some(v=>Math.hypot(x-v[0],z-v[1])<radiusOf(v)+.18)||
+      plan.stops.some(([u,v])=>Math.hypot(x-u,z-v)<.55)
+  }
+  function allowed(x,z){
+    return !reserved(x,z)&&!trail(x,z)&&!trail(x+.12,z)&&!trail(x-.12,z)&&!trail(x,z+.12)&&!trail(x,z-.12)
+  }
+  // Use the actual channel banks for riparian palms, not a global moisture guess.
+  const palms=[]
+  for(const {samples} of channels){
+    const [a,b]=samples
+    if(!b||a.h<.1||a.h>.76)continue
+    const t=rand(Math.round(a.x*80),Math.round(a.z*80),w.seed)
+    if(t>.24)continue
+    const d=(.29+a.width*.78)*(t>.12?1:-1)/(Math.hypot(a.x-b.x,a.z-b.z)||1)
+    const x=a.x+(a.z-b.z)*d,z=a.z+(b.x-a.x)*d,y=height(x,z)
+    if(![4,9,13,14].includes(w.cells[key(...hex(x,z))])||y<.19||!allowed(x,z))continue
+    if(palms.some(([u,v])=>Math.hypot(x-u,z-v)<.63))continue
+    palms.push([x,z]);palm(x,y,z,.72+t)
+  }
+  for(const [k,id] of Object.entries(w.cells)){
+    if(isWater(id)&&id!==20)continue
+    const [q,r]=k.split(',').map(Number)
+    const [cx,cz]=center(q,r)
+    seed=rand(q,r,w.seed+24)*2**31|0;serial=0
+    if(id===20){
+      const start=rng()*6,amount=7+Math.floor(rng()*7)
+      for(let i=0;i<amount;i++){
+        const a=start+i*.42,r=.21+rng()*.58
+        const x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r
+        if(height(x,z)>.005||!allowed(x,z))continue
+        const tint=choose([0xfa745b,0xf8ad64,0xbf5c86,0xff897b,0xfbca88])
+        if(models){
+          // Fairway has no dedicated reef asset. Use the leafless branch
+          // silhouettes for coral fans and nest them in a low rock shelf.
+          place('rockpile',0x48a9a1,x,-.039,z,.31,.10,.26,a)
+          place('branch',tint,x,.013,z,.25,.19+rng()*.12,.24,rng()*6)
+          place('bush',tint,x-.036,.015,z,.115,.119,.134,a)
+          place('thorn',tint,x+.073,.013,z,.173,.162,.16,a)
+          continue
+        }
+        place('rock',0x3a9998,x,.01,z,.167,.061,.145,rng()*3)
+        for(let j=-1;j<=1;j++)place('trunk',tint,x+j*.054,.072,z,.032,.13+rng()*.1,.032,0,-j*.43)
+      }
+      continue
+    }
+    if(id===14||id===17){
+      for(let i=0;i<5;i++){
+        const a=i*1.257+.23*rng(),d=id===14?.59:.21
+        const x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d,y=height(x,z)
+        if(y>.105&&allowed(x,z))palm(x,y,z,.56+.31*rng())
+        if(id===17&&i===1)break
+      }
+      continue
+    }
+    const amount=surfaces[id].count
+    for(let i=0;i<amount;i++){
+      const x=cx+(rng()-.5)*1.87,z=cz+(rng()-.5)*1.65,y=height(x,z)
+      if(y<.12||!allowed(x,z))continue
+      const a=rng(),s=.41+rng()*.65
+      if(id===11||id===21){
+        if(id===11&&network.nearest([x,z],.5))continue
+        const jungle=id===11,tint=jungle?choose([0x19744a,0x399a43,0x136448,0x57ae48]):0x84952e
+        const tall=s*(jungle?.95:.82)
+        if(models){
+          const w=tall*(jungle?.93:1.12)
+          place('canopy',jungle?choose([0xcaffd7,0xe4fffa,0xffffff]):0xffdd95,x,y-.08,z,w,tall*(jungle?1.22:.88),w*.86,rng()*6)
+          if(jungle&&a<.33)place('fern',0xffffff,x+.06,y-.02,z,s*.63,s*.28,s*.63,rng()*6)
+          continue
+        }
+        place('trunk',0x76502f,x,y+tall*.32,z,.047,tall*.85,.047)
+        place('rock',tint,x,y+tall*.77,z,tall*.43,tall*(jungle?.38:.155),tall*.41,rng()*6)
+        if(jungle&&a<.3)palm(x+.07,y,z,s*.85)
+      }else if(id===13||id===12){
+        const green=id===13
+        if(green&&a<.22)palm(x,y,z,s)
+        else if(models){
+          if(green&&a>.86)place('willow',0xffffff,x,y-.27*s,z,.72*s,1.18*s,.75*s,rng()*6)
+          else place('bush',green?0x689332:choose([0xb9ad63,0x899365,0xab6946,0xcbd9d2]),x,y-.035,z,.39*s,.25*s,.34*s,rng()*6)
+        }
+        else place('rock',green?0x648e37:choose([0xb8ae73,0x748469,0xb2744d,0xdde5dd]),x,y+.025,z,.17*s,.112*s,.14*s)
+      }else if(id===15||id===16){
+        if(models){
+          if(id===15){
+            const dx=height(x+.18,z)-height(x-.18,z),dz=height(x,z+.18)-height(x,z-.18)
+            const rise=Math.hypot(dx,dz),angle=Math.atan2(dx,dz)
+            const h=s*(.5+Math.min(.87,rise))
+            place(a<.22?'pillar':'cliff',choose(stones),x,y-h*.64,z,s*.73,h,s*.39,angle)
+          }else place(a<.45?'cluster':'rockpile',choose(stones),x,y-.14*s,z,s*.67,s*.35,s*.53,rng()*6)
+          continue
+        }
+        const radius=s*(id===15?.265:.21)
+        place('crag',choose(stones),x,y,z,radius,radius*(id===15?1.7:.85),radius*.92,rng()*6,rng())
+      }else if(id===4||id===9){
+        if(a>.45)continue
+        if(models){
+          if(a<.17)place('thorn',0x8d592d,x,y-.04,z,.4*s,.54*s,.35*s,rng()*6)
+          else place('fern',0xffedb3,x,y-.032,z,.48*s,.35*s,.48*s,rng()*6)
+          continue
+        }
+        place('trunk',0x629446,x,y+.24*s,z,.074*s,.65*s,.074*s)
+        place('trunk',0x82ae47,x+.092*s,y+.26*s,z,.048*s,.29*s,.048*s,-.2,-.52)
+      }else if(id===3||a<.09){
+        const radius=s*(id===3?.35:.15)
+        if(models){
+          const snowy=y>2
+          place(snowy&&a<.29?'ice':'boulder',snowy?0xe6f4fc:choose(stones),x,y-radius*.94,z,radius*1.92,radius*1.65,radius*1.69,rng()*6)
+          continue
+        }
+        place('crag',y>2?'#f7fcff':choose(stones),x,y,z,radius,radius*.96,radius*.87,rng()*6,rng())
+      }else if(id===6){
+        if(models){
+          place('reeds',0xffffff,x,y-.04,z,.36*s,.6*s,.36*s,rng()*6)
+          continue
+        }
+        for(let m=-1;m<=1;m++)place('trunk',0x61722c,x+m*.06,y+.13*s,z,.023,s*.38,.023,0,m*-.23)
+      }else if(id!==0||a>.62){
+        tree(x,y,z,s*(id===1||id===8?1:.78),id===5||id===10||[1,8].includes(id)&&rng()>.16||id===2&&rng()>.54,id===5||id===10&&y>1.19)
+      }
+    }
+    for(let i=0;i<14;i++){
+      let x=cx+rng()*2-1,z=cz+rng()*2-1,y=height(x,z)
+      if(trail(x,z)||reserved(x,z))continue
+      if(y<.185){
+        if(rng()<(id===16||id===15?.84:.38)){
+          const s=.04+rng()**3*.29
+          if(models){
+            place(s>.19?'rockpile':'boulder',choose(stones),x,y-s*.47,z,s*2.1,s*(rng()+.97),s*1.7,rng()*6)
+            continue
+          }
+          place('crag',choose(stones),x,y,z,s,s*(rng()+.54),s*.8,rng()*6,rng())
+        }
+      }else if((id===0||id===2)&&rng()<.78){
+        const c=choose(['#f6eb8b','#ffe460','#fff9de','#86ac32','#679732'])
+        if(models){place('meadow',c,x,y-.023,z,.173,.13,.117,rng()*6);continue}
+        for(let j=0;j<3;j++)place('crag',c,x+j*.053,y+.038,z+rng()*.074,.032,.045,.032)
+      }
+    }
+  }
+  for(const {x,z,angle,width,len,kind} of bridges){
+    if(height(x,z)<.012)continue
+    const n=Math.ceil(len/.102),sn=Math.sin(angle),cs=Math.cos(angle)
+    const low=height(x-sn*len*.5,z-cs*len*.5),high=height(x+sn*len*.5,z+cs*len*.5)
+    if(models&&Number.isFinite(high+low)){
+      const stone=kind==='stone',h=Math.min(len*.45,stone?.52:.34)
+      const floor=Math.max((low+high)*.5,height(x,z)-h*.36)+.018
+      place(stone?'stonebridge':'bridge',0xffffff,x,floor-h*(stone?.54:.047),z,width+.13,h,len+.12,angle,0,(high-low)*(len+.12)/len)
+      continue
+    }
+    for(let i=0;i<n;i++){
+      const u=(i+.5)/n-.5,X=x+sn*u*len,Z=z+cs*u*len
+      const Y=Math.max(height(X,Z),low*(.5-u)+high*(.5+u))+.065+.09*(1-4*u*u)
+      place('cube',i%2?0xc48344:0xd79654,X,Y,Z,width+.11,.104,len/n*.94,angle)
+      for(const side of [-1,1]){
+        const dx=cs*width*.53*side,dz=-sn*width*.53*side
+        place('cube',0x794223,X+dx,Y+.1,Z+dz,.049,.066,len/n*1.06,angle)
+        if(i===0||i===n-1||i===Math.floor(n/2))place('cube',0x623c23,X+dx,Y+.055,Z+dz,.075,.35,.075,angle)
+      }
+    }
+  }
+  // Place a wooden direction post on the open shoulder of each fork.
+  const posts=[]
+  for(const {p:[x,z],angles,width} of junctions){
+    if(bridges.some(b=>Math.hypot(b.x-x,b.z-z)<b.len*.55))continue
+    const arms=angles.slice().sort((a,b)=>a-b)
+    const gaps=arms.map((a,i)=>({a,gap:(arms[i+1]??arms[0]+Math.PI*2)-a}))
+    for(const {a,gap} of gaps.sort((a,b)=>b.gap-a.gap)){
+      const d=width*.91+.23,t=a+gap/2
+      const X=x+d*Math.cos(t),Z=z+d*Math.sin(t),Y=height(X,Z)
+      if(!(Y>.13)||trail(X,Z)||posts.some(p=>Math.hypot(p[0]-X,p[1]-Z)<.82))continue
+      if(reserved(X,Z))continue
+      posts.push([X,Z])
+      if(models){place('sign',0xffffff,X,Y-.07,Z,.32,.65,.31,-a);break}
+      place('cube',0x674125,X,Y+.22,Z,.064,.54,.064)
+      for(let j=0;j<2;j++){
+        const u=a+gap*j
+        place('cube',j?0xd59447:0xf1c173,X+.09*Math.cos(u),Y+.41-j*.12,Z+.09*Math.sin(u),.32,.095,.052,-u)
+      }
+      break
+    }
+  }
+  // Small reed clumps on the flat land between distributaries.
+  for(const {samples} of branches){
+    for(let i=7;i<samples.length-2;i+=3){
+      const p=samples[i],q=samples[i+1],dx=q.x-p.x,dz=q.z-p.z
+      const side=(p.width*.73+.07)*(i%2?1:-1)/(Math.hypot(dx,dz)||1)
+      const x=p.x+dz*side,z=p.z-dx*side,y=height(x,z)
+      if(y<.07||y>.36||trail(x,z))continue
+      if(models){place('reeds',0xffffff,x,y-.025,z,.165,.24,.165,i);continue}
+      for(let m=-1;m<=1;m++){
+        const size=.095+.105*rand(i,m,w.seed)
+        place('trunk',m===1?0xa7b844:0x80983c,x+.04*m,y+.038,z,size*.12,size,size*.12,.5,m*-.38)
+      }
+    }
+  }
+  serial=0;seed=w.seed
+  if(models)placeBuildings(plan,height,place)
+  else buildPlaces(plan,height,place)
+  for(let i=0;i<4300;i++){
+    let x=rng()*60-30,z=rng()*60-30
+    if(height(x,z)>.001||trail(x,z))continue
+    const s=.045+rng()**2*.34
+    place('cube',choose(['#77d4ec','#6db5d8','#b7ffff','#68bad9']),x,.009,z,s,.006,.016+rng()*.021)
+    if(rng()<.16)place('cube','#bcf5ff',x+.1,.009,z+.067,s*.72,.005,.024)
+  }
+  for(const [name,mats] of Object.entries(parts)){
+    const model=models?.[name]
+    const m=new T.InstancedMesh(model??shapes[name],model?detailed:material,mats.length)
+    mats.forEach(([mat,c],i)=>{m.setMatrixAt(i,mat);m.setColorAt(i,c)})
+    m.castShadow=m.receiveShadow=true
+    group.add(m)
+  }
+}

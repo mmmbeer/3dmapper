@@ -1,0 +1,84 @@
+// Miniature isometric samples for the brush palette.
+const tiles=[
+ ['#93c950','#78ae42','#549432','#bf924e'],
+ ['#67a646','#4f8d34','#407639','#946334'],
+ ['#a5c348','#859e39','#668638','#ac7338'],
+ ['#8ca447','#64863e','#698345','#78624e'],
+ ['#f9c265','#eaaa4f','#da8d46','#ae6335'],
+ ['#eefbff','#d8e7fa','#bacfeb','#739abc'],
+ ['#5da89a','#539d92','#458582','#614e3a'],
+ ['#4ec3f6','#3baae2','#228ed4','#1466ae'],
+ ['#89b954','#579347','#387842','#875634'],
+ ['#edb465','#e89549','#c97b41','#a75a38'],
+ ['#99cbbe','#6ca392','#518074','#59605d'],
+ ['#43ac61','#368858','#21624a','#72452d'],
+ ['#bfcca8','#9bad86','#839986','#716456'],
+ ['#bfda69','#9abc53','#669841','#795534'],
+ ['#f5c96c','#dfab56','#c78745','#a66335'],
+ ['#9aab70','#819c63','#91929a','#585667'],
+ ['#94acb1','#7b929b','#576b7c','#3c526c'],
+ ['#51cdee','#2bb0dd','#228dca','#1466ae'],
+ ['#2365a7','#16458e','#133e82','#142d62'],
+ ['#89e8e1','#45cdbf','#27a6ad','#16739a'],
+ ['#55dbcf','#39b6b3','#2697a3','#206485'],
+ ['#e4cd66','#c6ba54','#97933c','#895c35']
+]
+function path(d,c){return '<path d="'+d+'" fill="'+c+'"/>'}
+function pine(x,y,h,ice=false){
+  const [a,b,c,d]=ice?['#acd5e6','#6798b4','#e9f9ff','#92c6df']:['#22834b','#105841','#55aa46','#187349']
+  return `<g transform="translate(${x} ${y}) scale(${h/40})">`+
+    path('M-3 0v-14h6V0z','#754328')+path('M0 -36L-13 -8L0 -4L13 -8Z',a)+path('M0 -36V-4L13 -8Z',b)+
+    path('M0 -43L-10 -19L0 -15L10 -19Z',c)+path('M0 -43V-15L10 -19Z',d)+'</g>'
+}
+function peak(x,y,h,ice=false){
+  return `<g transform="translate(${x} ${y}) scale(${h/48})">`+
+  path('M0 -48L-30 -6L-5 2L29 -6Z',ice?'#d5effe':'#9b9daf')+
+  path('M0 -48L-6 2L29 -6Z',ice?'#90b6de':'#555d71')+
+  path('M0 -48L-30 -6L-17 -4Z',ice?'#f5ffff':'#c5c4c9')+
+  path('M0 -48L-15 -27L-8 -29L-5 -22L1 -29L7 -25L12 -28Z','#fff')+
+  path('M0 -48L-2 -26L1 -29L7 -25L12 -28Z','#c3d7ed')+'</g>'
+}
+export function tile(i){
+  const [a,b,c,d]=tiles[i]
+  let body=path('M6 38L94 38V52L50 72L6 52Z',d)+path('M50 72V53L94 38V52Z','#0003')+
+    path('M6 37L50 17L94 37V45L50 65L6 45Z',c)+path('M50 65V55L94 37V45Z','#0002')+
+    path('M6 37L50 17L94 37L50 57Z',a)+path('M6 37L34 33L66 40L94 37L50 57Z',b)
+  const surf=path('M17 36l10 -4 8 1 -10 4ZM45 49L59 45L65 46L51 50ZM52 33L66 29L73 32L59 35Z','#d2ffff')
+  const palm=path('M55 43L63 17L66 18L60 44Z','#804627')+path('M63 18Q48 7 42 24L60 20Q47 22 51 34L63 21L76 33Q79 21 67 19L85 21Q82 10 63 16L70 6Q59 6 63 18','#197445')
+  const lagoon=path('M21 39L32 31L56 29L77 38L55 49L39 47Z','#a2bc3e')+path('M27 39L40 33L53 33L65 39L50 45L39 44Z','#33c7df')
+  const trees=path('M29 42V20H34V42ZM55 46V17H61V46Z','#75482c')+path('M12 24L22 12L42 15L47 27L31 33L17 31Z','#14754a')+path('M37 21L50 6L68 8L79 25L58 32L42 29Z','#2c9746')+path('M37 21L50 6L68 8L58 21Z','#70b644')
+  body+=[
+    path('M14 36L37 26L62 33L43 44Z','#a8d856')+path('M46 49l-6 -11 7 6 5 -12 -1 12 9 -5 -7 10M26 39l-5 -9 6 4 5 -10 -1 12 5 -3 -6 7','#51922b')+path('M61 39L68 31L76 33L80 39L74 42Z','#b8b6a0')+path('M68 31L74 42L80 39L76 33Z','#827c6b')+path('M38 30h4v3h-4M56 27h5v4h-5M61 45h4v4h-4','#fff8b3'),
+    pine(36,34,24)+pine(56,35,30)+pine(69,43,24)+pine(26,44,23)+pine(46,50,40),
+    path('M12 38L32 24L45 24L60 37L39 46Z','#bad55d')+path('M39 46L56 19L68 22L90 39L60 50Z','#97b940')+path('M56 19L64 39L90 39L68 22Z','#719732')+path('M23 43L40 31L52 30L72 46L50 54Z','#b3d94e')+path('M52 30L50 54L72 46Z','#8aaf39'),
+    peak(63,39,32)+peak(42,47,44)+peak(65,49,22),
+    path('M7 37L31 30L49 21L80 33L92 37L62 43L45 39L28 45Z','#ffdb82')+path('M49 21L45 39L62 43L92 37L80 33Z','#e99742')+path('M24 43L55 34L79 43L50 56Z','#ffcc70')+path('M55 34L50 56L79 43Z','#f4b04c')+path('M30 38v-8l-5 -1v-7h3v5h2v-11h4v8h3v-6h3v9h-6v11Z','#518747'),
+    peak(36,41,32,true)+peak(58,44,39,true)+pine(72,48,19,true)+pine(38,51,17,true),
+    path('M9 37L29 27L50 30L55 36L36 43L17 41ZM41 52L54 44L74 40L83 42L53 55Z','#94ad45')+path('M23 38l-3 -17h4l2 11 3 -16h3v15l7 -10 -5 17M57 48l-4 -19h4l5 11 5 -21h4l-3 18 9 -8 -7 18','#53792d')+path('M26 16h5v9h-5M64 17h5v9h-5M74 23h4v8h-4','#c77c3d'),
+    path('M15 37L31 35L42 38L53 35L65 38L84 37L65 44L54 41L40 45L31 41Z','#60dafa')+path('M27 30l10 -4 8 1 -10 4ZM45 49L59 45L65 46L51 50ZM52 33L66 29L73 32L59 35Z','#c1f7ff')
+    ,path('M13 37L40 18L70 36L43 48Z','#99c447')+pine(37,36,26)+pine(66,42,30)+pine(49,49,23),
+    path('M12 38L39 15L73 41L44 49ZM44 49L64 23L87 39L59 51Z','#ffcd70')+path('M39 15L44 49L54 36L73 41ZM64 23L59 51L87 39Z','#d67937'),
+    peak(46,40,37,true)+pine(28,44,26)+pine(64,44,33)+pine(47,51,25,true),
+    trees+palm,
+    path('M8 37L50 17L78 30L57 27L40 35L22 34ZM56 51L68 38L85 40Z','#e6f4fa')+path('M25 42l-4 -11 12 5 5 -5 -2 12ZM48 41l2 -10 10 -2 4 11Z','#94744c'),
+    path('M34 24L44 20L65 29L44 40L70 47L58 53L29 41L50 30Z','#4bbad9')+pine(24,40,17)+pine(74,40,19),
+    lagoon+palm,
+    path('M16 20L44 15L74 22L74 44L46 54L15 43Z','#a09ca0')+path('M46 30L74 22V44L46 54Z','#5c5a6a')+path('M16 20L45 10L74 22L46 32Z','#a1c653'),
+    surf+path('M13 39L25 26L46 33L54 15L69 18L82 38L52 46Z','#bdbaba')+path('M54 15L82 38L52 46L44 36Z','#6c7182'),
+    path('M16 39L29 29L58 26L81 38L54 50L32 48Z','#ffdb85')+path('M28 37L44 29L73 36L48 44Z','#94bb49')+palm,
+    surf,surf,
+    surf+path('M38 44V33H24V18H30V27H38V12H44V32H55V21H61V37H44V44ZM66 45V27H71V36H78V41H71V45Z','#ff735b'),
+    '<g transform="translate(0 16) scale(1 .61)">'+trees+'</g>'+path('M30 46V30H34V46ZM55 49V31H60V49Z','#825331')
+  ][i]
+  return '<svg class="tile" viewBox="0 0 100 76" aria-hidden="true">'+body+'</svg>'
+}
+export function placeTile(type){
+  const home=(x,y,s,c)=>`<g transform="translate(${x} ${y}) scale(${s})">`+
+    path('M-11 -17H11V0H-11Z','#ffe6b4')+path('M3 -17H11V0H3Z','#d69e64')+
+    path('M-15 -14L-5 -26H6L16 -14Z',c)+path('M-3 0V-9H2V0Z','#6e4135')+'</g>'
+  return '<svg class="tile" viewBox="0 0 100 76" aria-hidden="true">'+
+    path('M6 47L50 27L94 47V53L50 72L6 53Z','#81573c')+path('M6 47L50 27L94 47L50 66Z','#9db959')+
+    (type==='City'?home(35,38,.93,'#be5232')+home(69,42,1.2,'#ae3725')+path('M38 48V19H61V48Z','#e7dbb8')+path('M33 22L49 1L67 22Z','#5879a3'):
+    type==='Town'?home(45,43,1.46,'#758597')+home(73,45,.74,'#dd9354'):'')+
+    home(29,51,.91,'#bc5033')+home(60,54,1.03,'#e36d43')+'</svg>'
+}

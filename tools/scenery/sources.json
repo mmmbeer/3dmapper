@@ -1,0 +1,106 @@
+{
+  "models": {
+    "cottage": 691,
+    "house": 693,
+    "manor": 703,
+    "inn": 736,
+    "hall": 687,
+    "stall": 1855,
+    "wall": 6147,
+    "round": 5613,
+    "bridge": 6554,
+    "snow": 3174,
+    "canopy": 6927,
+    "reeds": 6399,
+    "ice": 2622,
+    "base": 734,
+    "steps": 737,
+    "spire": 5858,
+    "branch": 6435,
+    "thorn": 6868,
+    "rockpile": 6361,
+    "walltop": 6128,
+    "hut": 726,
+    "barn": 731,
+    "keep": 739,
+    "post": 1865,
+    "tower": 5756,
+    "sign": 1696,
+    "stonebridge": 829,
+    "palm": 6448,
+    "pine": 6518,
+    "fir": 6591,
+    "oak": 6910,
+    "bush": 6371,
+    "fern": 6653,
+    "boulder": 6420,
+    "cluster": 6313,
+    "cliff": 6836,
+    "pillar": 6437,
+    "willow": 6512,
+    "wares": 1856,
+    "goods": 1866,
+    "parapet": 5797,
+    "battlements": 5968,
+    "meadow": 6809
+  },
+  "parts": {
+    "inn": [
+      "base",
+      "steps"
+    ],
+    "stall": [
+      "wares"
+    ],
+    "post": [
+      "goods"
+    ],
+    "tower": [
+      "battlements"
+    ],
+    "round": [
+      "parapet"
+    ],
+    "wall": [
+      "walltop"
+    ]
+  },
+  "budgets": {
+    "house": 2350,
+    "cottage": 2400,
+    "hut": 1650,
+    "manor": 2800,
+    "hall": 3800,
+    "barn": 2250,
+    "inn": 5200,
+    "keep": 4900,
+    "bridge": 960,
+    "stonebridge": 780,
+    "stall": 1420,
+    "post": 1220,
+    "sign": 330,
+    "tower": 700,
+    "round": 416,
+    "wall": 300,
+    "spire": 215,
+    "pine": 146,
+    "fir": 172,
+    "snow": 225,
+    "oak": 194,
+    "canopy": 220,
+    "palm": 300,
+    "boulder": 94,
+    "cluster": 230,
+    "rockpile": 175,
+    "cliff": 230,
+    "pillar": 210,
+    "fern": 88,
+    "bush": 94,
+    "ice": 132,
+    "reeds": 92,
+    "branch": 138,
+    "thorn": 82,
+    "willow": 360,
+    "meadow": 98
+  }
+}

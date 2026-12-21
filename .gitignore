@@ -1,0 +1,27 @@
+# Private 3D assets and intermediate geometry
+*.[bB][iI][nN]
+*.[fF][bB][xX]
+*.[gG][lL][bB]
+*.[gG][lL][tT][fF]
+*.[oO][bB][jJ]
+*.mtl
+*.blend*
+*.dae
+*.stl
+*.ply
+*.usdz
+*.unitypackage
+*.raw
+*.zip
+models/
+textures/
+exports/
+# Local settings and caches
+.openai/
+.env
+.env.*
+node_modules/
+__pycache__/
+.ruff_cache/
+.venv/
+.DS_Store

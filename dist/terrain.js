@@ -1,0 +1,277 @@
+import * as T from './lib/three.module.min.js'
+import {center,key,span,root,noise,rand,mix,clamp} from './world.js'
+import {carve,drainage,drawRivers,rivers} from './rivers.js'
+import {roadNetwork,roadPlanner,drawRoads} from './roads.js'
+import {populate} from './scenery.js'
+import {surfaces,isWater,defaultRiver} from './biomes.js'
+import {planPlaces,drawStreets,chooseSites} from './settlements.js'
+const N=320, stride=N+1, step=span/N
+const C=h=>new T.Color(h)
+const palette=surfaces.map(b=>C(b.tint))
+const abyss=C('#103469'),reef=C('#22b7ae'),oasis=C('#35bdd0'),bank=C('#9ac556'),slate=C('#686a78')
+const sand=C('#ffdc93'), foam=C('#caf9e9'),shallows=C('#46d7cf'),sea=C('#237baa'),deep=C('#17588a'),rock=C('#837e87'),snow=C('#f6ffff')
+export function terrain(scene){
+  const geometry=new T.PlaneGeometry(span,span,N,N).rotateX(-Math.PI/2)
+  const pos=geometry.attributes.position
+  const base=new Float32Array(pos.count),field={getY:i=>base[i]}
+  let basin,channels=[]
+  const color=new T.BufferAttribute(new Float32Array(pos.count*3),3)
+  geometry.setAttribute('color',color)
+  const dryColors=new Float32Array(color.array.length),arid=new Float32Array(pos.count)
+  const atlas=document.createElement('canvas')
+  atlas.width=atlas.height=3072
+  const ctx=atlas.getContext('2d',{willReadFrequently:true})
+  const tex=new T.CanvasTexture(atlas)
+  tex.colorSpace=T.SRGBColorSpace
+  tex.anisotropy=4
+  const mat=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specular:0x000000})
+  const grid={value:1}, routes={value:tex}
+  mat.onBeforeCompile=s=>{
+    s.uniforms.grid=grid;s.uniforms.routes=routes
+    s.vertexShader='varying vec3 land;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nland=position;')
+    s.fragmentShader='varying vec3 land; uniform sampler2D routes;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    vec2 p=land.xz;
+    vec4 trail=texture2D(routes,vec2(p.x,-p.y)/64.+.5);
+    if(trail.b>trail.r)trail.a*=smoothstep(.0,.067,land.y);
+    diffuseColor.rgb=mix(diffuseColor.rgb,trail.rgb,trail.a);
+    vec2 period=vec2(1.73205081,3.);
+    vec2 a=mod(p+period*.5,period)-period*.5;
+    vec2 b=mod(p,period)-period*.5;
+    vec2 d=abs(dot(a,a)<dot(b,b)?a:b);
+    float edge=.8660254-max(dot(d,vec2(.5,.8660254)),d.x);
+    float line=1.-smoothstep(.0,.8*max(length(fwidth(p)),.002),edge);
+    float fade=1.-smoothstep(29.,31.,max(abs(p.x),abs(p.y)));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.85,1.,.93),line*grid*fade*(land.y>.02?.19:.105));
+    `)
+  }
+  const mesh=new T.Mesh(geometry,mat)
+  mesh.receiveShadow=mesh.castShadow=true
+  scene.add(mesh)
+  const ocean=new T.Mesh(new T.PlaneGeometry(600,600).rotateX(-Math.PI/2),new T.MeshLambertMaterial({color:deep}))
+  ocean.position.y=-.02;scene.add(ocean)
+  let cells=[],seed,world
+  const idx=(q,r)=>(r+25)*96+q+48
+  function setCell(q,r,b){
+    const [x,z]=center(q,r)
+    cells[idx(q,r)]={x,z,b,h:surfaces[b].level,relief:surfaces[b].relief,water:isWater(b)||b===17,c:palette[b],dx:(rand(q,r,seed+3)-.5)*.69,dz:(rand(q,r,seed+2)-.5)*.72,peak:1.1+rand(q,r,seed)*1.65}
+  }
+  const col=C(0)
+  function compute(i,j){
+    const k=j*stride+i,x=pos.getX(k),z=pos.getZ(k)
+    const rough=noise(x*2.4,z*2.4,seed)-.5,detail=rand(i,j,seed)-.5
+    const m=noise(.56*x,.56*z,seed+30)-.5
+    const u=x+.48*m+.17*rough,v=z+.47*(noise(.66*x,.66*z,seed+16)-.5)+.17*detail
+    const r=Math.round(v/1.5)
+    let h=0,rr=0,g=0,b=0,sum=0,peaks=0,stone=0,relief=0,land=0
+    let cliffs=0,shore=0,desert=0,coral=0,isle=0,pool=0,cold=0
+    for(let y=r-1;y<=r+1;y++){
+      const q=Math.round(u/root-y/2)
+      for(let a=q-1;a<=q+1;a++){
+        const cell=cells[idx(a,y)],dx=u-cell.x,dz=v-cell.z
+        let f=1-(dx*dx+dz*dz)/4.25
+        if(f<=0)continue
+        f=f*f*f
+        sum+=f;h+=cell.h*f
+        if(!cell.water){
+          land+=f;rr+=cell.c.r*f;g+=cell.c.g*f;b+=cell.c.b*f
+        }
+        if(cell.b===15)cliffs+=f
+        if(cell.b===16)shore+=f
+        if(cell.b===20)coral+=f
+        if(cell.b===4||cell.b===9||cell.b===14)desert+=f
+        if(cell.b===10||cell.b===12)cold+=f
+        if(cell.b===14||cell.b===17){
+          // Keep tiny features anchored even when the surrounding sea or sand changes.
+          const t=Math.hypot((x-cell.x+.13*m)*.87,z-cell.z+.08*rough)
+          if(cell.b===17)isle=Math.max(isle,clamp((.92-t)*1.9))
+          else pool=Math.max(pool,clamp((.84-t)*2.52))
+        }
+        if(cell.relief){
+          const dist=Math.hypot(dx-cell.dx,dz-cell.dz)
+          relief+=f
+          if(cell.b===3)stone+=f
+          peaks=Math.max(peaks,(1-dist*(cell.b===3?.64:.7))*cell.peak*cell.relief)
+        }
+      }
+    }
+    h=h/sum+.13*m+.067*rough+.02*detail+peaks+(rough*.19+detail*.11)*relief/sum
+    arid[k]=desert/sum
+    const cliff=clamp((cliffs/sum-.29)*5)
+    h+=cliff*(.94+.17*rough+.085*detail)
+    if(isle)h=mix(h,.36+.13*rough,isle)
+    if(pool)h=mix(h,-.085,pool**3)
+    let light=1+m*.26+rough*.09+detail*.055
+    if(h<=0){
+      col.copy(sea).lerp(shallows,clamp((h+.45)*2.8)**1.5).lerp(foam,clamp((h+.063)*13))
+      col.lerp(abyss,clamp((-.39-h)*4.6))
+      if(coral)col.lerp(reef,clamp(coral/sum*1.2)*(.72+rough*.46))
+      if(pool)col.lerp(oasis,.88)
+      col.lerp(deep,clamp((Math.max(Math.abs(x),Math.abs(z))-19)/12))
+      light=1+.17*(noise(x*.31,z*.31,seed+51)-.5)+.065*m+.06*detail
+    }else{
+      if(land)col.setRGB(rr/land,g/land,b/land)
+      else col.copy(palette[17])
+      if(pool)col.lerp(bank,clamp(pool*2.5))
+      if(stone>0)col.lerp(rock,clamp((h-1)*2)*clamp(stone*5))
+      col.lerp(snow,clamp((h-2.17+.4*rough+.19*detail)*6))
+      if(cold)col.lerp(snow,clamp(cold/sum)*clamp((h-1.5+rough*.68)*3))
+      if(cliffs)col.lerp(slate,clamp(cliffs/sum*4)).lerp(palette[8],clamp((h-1.27)*6)*.7)
+      const stoneCoast=clamp((cliffs+shore)*3/sum)
+      col.lerp(sand,clamp((.267-h)*9)*(1-stoneCoast)*(1-pool))
+      col.lerp(slate,stoneCoast*clamp((.44-h)*4)).lerp(foam,clamp(1-h*23))
+    }
+    col.multiplyScalar(light)
+    base[k]=Math.max(0,h)
+    pos.setY(k,base[k])
+    color.setXYZ(k,col.r,col.g,col.b)
+    col.toArray(dryColors,k*3)
+  }
+  function elevation(x,z,field=pos){
+    let a=(x+32)/step,b=(z+32)/step,i=Math.floor(a),j=Math.floor(b),k=j*stride+i
+    a-=i;b-=j
+    return a+b<=1 ? field.getY(k)*(1-a-b)+field.getY(k+1)*a+field.getY(k+stride)*b :
+     field.getY(k+1)*(1-b)+field.getY(k+stride)*(1-a)+field.getY(k+stride+1)*(a+b-1)
+  }
+  function ground(w,changes){
+    basin=null
+    if(!changes){
+      world=w;seed=w.seed
+      for(let r=-23;r<=23;r++)for(let q=-34;q<=34;q++)setCell(q,r,w.cells[key(q,r)]??7)
+      for(let j=0;j<=N;j++)for(let i=0;i<=N;i++)compute(i,j)
+    }else{
+      for(let [q,r] of changes)setCell(q,r,w.cells[key(q,r)]??7)
+      for(let [q,r] of changes){
+        const [x,z]=center(q,r)
+        for(let j=Math.max(0,Math.floor((z+29.3)/step));j<=Math.min(N,(z+34.7)/step);j++)
+        for(let i=Math.max(0,Math.floor((x+29.3)/step));i<=Math.min(N,(x+34.7)/step);i++)compute(i,j)
+      }
+    }
+    pos.needsUpdate=color.needsUpdate=true
+    geometry.computeBoundingSphere()
+  }
+  const scale=atlas.width/span
+  let bridges=[],network,planner,models
+  function roads(){return planner??=roadPlanner(world,(x,z)=>elevation(x,z,field),channels,network)}
+  function hydrology(){return basin??=drainage(field.getY,N)}
+  function trace(point){return hydrology().trace(point,channels)}
+  // New islands start with a few well-separated headwaters. Commit them
+  // as editable paths only once, so deleting a river survives reloads.
+  function seedRivers(w){
+    ground(w)
+    const peaks=[]
+    for(const id of Object.keys(w.cells)){
+      const [x,z]=center(...id.split(',').map(Number))
+      const h=elevation(x,z,field)
+      if(h>.7)peaks.push({x,z,h})
+    }
+    const chosen=[]
+    let draws=[]
+    // Favor peaks with room for a long valley over isolated coastal peaks.
+    const sources=peaks.sort((a,b)=>b.h-a.h).slice(0,18)
+    for(const p of sources){
+      const path=hydrology().trace([p.x,p.z])
+      p.score=p.h+Math.min(48,path?.length||0)*.075
+    }
+    for(const p of sources.sort((a,b)=>b.score-a.score)){
+      if(chosen.length===4)break
+      if(chosen.some(a=>Math.hypot(a.x-p.x,a.z-p.z)<3.4))continue
+      const points=hydrology().trace([p.x,p.z],draws)
+      if(!points||points.length<12)continue
+      w.paths.push({type:'River',points,width:chosen.length ? .28 : defaultRiver})
+      chosen.push(p)
+      draws=rivers(w.paths,(x,z)=>elevation(x,z,field),hydrology().ocean,w.seed)
+    }
+  }
+  function paths(list){
+    for(let k=0;k<pos.count;k++)pos.setY(k,base[k])
+    channels=rivers(list,(x,z)=>elevation(x,z,field),hydrology().ocean,world.seed,world.villages)
+    carve(channels,base,pos,N)
+    // Keep this layer reversible. Moving or erasing a channel restores the
+    // original dune colors and never modifies the saved biome decisions.
+    color.array.set(dryColors)
+    const wet=new Float32Array(base.length)
+    for(const {samples} of channels)for(const p of samples){
+      if(p.h<.02||p.h>.76)continue
+      const reach=.55+p.width*1.28
+      const u=(p.x+32)/step,v=(p.z+32)/step,d=reach/step
+      for(let j=Math.max(0,Math.ceil(v-d));j<=Math.min(N,v+d);j++)
+      for(let i=Math.max(0,Math.ceil(u-d));i<=Math.min(N,u+d);i++){
+        const k=j*stride+i
+        if(arid[k]===0||base[k]<.1||base[k]>p.h+.24)continue
+        const f=clamp((1-Math.hypot(i-u,j-v)/d)*1.9)*clamp(arid[k]*2)
+        if(f<=wet[k])continue
+        wet[k]=f
+        col.fromArray(dryColors,k*3).lerp(bank,f*.95)
+        color.setXYZ(k,col.r,col.g,col.b)
+      }
+    }
+    color.needsUpdate=true
+    pos.needsUpdate=true
+    geometry.computeBoundingSphere()
+    ctx.setTransform(scale,0,0,scale,atlas.width/2,atlas.width/2)
+    ctx.clearRect(-32,-32,64,64)
+    ctx.lineCap=ctx.lineJoin='round'
+    planner=null
+    network=roadNetwork(list)
+    const {strokes}=network
+    drawRivers(ctx,channels)
+    drawRoads(ctx,network)
+    // Index river segments by map square, then intersect local road segments.
+    const bins=new Map()
+    function segments(type,visit){
+      for(const path of type==='River'?channels:strokes){
+        const {samples,width}=path
+        for(let i=1;i<samples.length;i++){
+          const a=samples[i-1],b=samples[i]
+          for(let j=Math.floor(Math.min(a.x,b.x));j<=Math.max(a.x,b.x);j++)
+          for(let k=Math.floor(Math.min(a.z,b.z));k<=Math.max(a.z,b.z);k++)visit(j+128*k,a,b,width??(a.width+b.width)/2,path.kind)
+        }
+      }
+    }
+    bridges=[]
+    segments('River',(id,a,b,w)=>{
+      if(!bins.has(id))bins.set(id,[])
+      bins.get(id).push([a,b,w])
+    })
+    segments('Road',(id,a,b,w,kind)=>{
+      if(!bins.has(id))return
+      const dx=b.x-a.x,dz=b.z-a.z
+      for(const [c,d,width] of bins.get(id)){
+        const ux=d.x-c.x,uz=d.z-c.z,det=dx*uz-ux*dz
+        if(Math.abs(det)<1e-8)continue
+        const f=((c.x-a.x)*uz-(c.z-a.z)*ux)/det,g=((c.x-a.x)*dz-(c.z-a.z)*dx)/det
+        if(f<0||f>1||g<0||g>1)continue
+        const x=a.x+f*dx,z=a.z+f*dz
+        if(bridges.some(v=>Math.hypot(v.x-x,v.z-z)<.55))continue
+        const crossing=Math.abs(det)/(Math.hypot(dx,dz)*Math.hypot(ux,uz))
+        bridges.push({x,z,kind,angle:Math.atan2(dx,dz),width:w*1.36,len:width*1.28/Math.max(.45,crossing)+.43})
+      }
+    })
+    mask=ctx.getImageData(0,0,atlas.width,atlas.height).data
+    plan=planPlaces(world,network,elevation,nearPath,onRiver)
+    drawStreets(ctx,plan)
+    tex.needsUpdate=true
+  }
+  const objects=new T.Group()
+  scene.add(objects)
+  let mask,plan
+  const pixel=(x,z)=>4*(Math.floor((x+32)*scale)+atlas.width*Math.floor((z+32)*scale))
+  const nearPath=(x,z)=>mask[pixel(x,z)+3]>15
+  const onRiver=(x,z)=>{
+    const i=pixel(x,z)
+    return mask[i+3]>20&&mask[i+2]>mask[i]
+  }
+  function scenery(){
+    objects.children.forEach(m=>m.dispose?.());objects.clear()
+    populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models)
+  }
+  function canBuild(site){
+    const sample=planPlaces({...world,villages:[site]}, {...network,strokes:[]},elevation,nearPath,onRiver)
+    return sample.lots.length>=({Village:2,Town:5,City:10})[site[2]]
+  }
+  function rebuild(w){ground(w);paths(w.paths);scenery()}
+  const suggestSites=walls=>chooseSites(world,network,elevation,onRiver,canBuild,walls)
+  function setModels(data){models=data;scenery()}
+  return {setModels,roads,canBuild,suggestSites,get network(){return network},trace,seedRivers,get channels(){return channels},snapshot:()=>pos.clone(),mesh,grid,elevation,ground,paths,scenery,rebuild}
+}
