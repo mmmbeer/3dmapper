@@ -1,3 +1,4 @@
+import {orchardGround} from './habitat.js'
 import {landform} from './layers.js'
 import {inSite} from './outlines.js'
 import {roadAccess,detour} from './access.js'
@@ -87,6 +88,7 @@ export function ruralProposal(item,plan,w,net,height,occupied,river,prior=plan.r
   if(!clear(p)||sites.some(v=>inSite(v,p,.035)))return fail('Choose land outside town')
   if(occupied(...p))return fail('Move off the road or river')
   if(plots.some(f=>inside(p,f.poly,.022)))return fail('Already planted here')
+  if(kind==='Orchard'&&!orchardGround(w,p))return fail('Choose fertile, unfrozen land for fruit trees')
   const arable=farmland(w)
   if(kind!=='Windmill'&&!arable(p))return fail('Choose open land outside the forest')
   const vergeClear=verge([...lanes,...plots.flatMap(f=>f.tracks)],net.strokes,p,.93)
@@ -105,7 +107,7 @@ export function ruralProposal(item,plan,w,net,height,occupied,river,prior=plan.r
   let best
   const heights=mill?.042:farm?.081:.112
   const free=q=>!sites.some(v=>v[5]&&inSite(v,q,.045))&&Math.abs(height(...q)-y)<heights&&clear(q)&&!occupied(...q)&&vergeClear(q)&&
-    (mill||arable(q))&&!plots.some(f=>distance(q,f.p)<f.r+.03&&inside(q,f.poly,.028))
+    (mill||arable(q))&&(!orchard||orchardGround(w,q))&&!plots.some(f=>distance(q,f.p)<f.r+.03&&inside(q,f.poly,.028))
   if(!mill&&!farm){
     // A painted seed can claim extra ground up to a bank or roadside.
     // In tight corners try the alternate bearings and favor usable area.
@@ -190,7 +192,7 @@ export function ruralProposal(item,plan,w,net,height,occupied,river,prior=plan.r
       const cols=best.size<.8?3:4,rows=best.size<.8?3:4
       for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
         const tree=at((i+.44+.12*roll())/cols,(j+.42+.16*roll())/rows)
-        field.trees.push({p:tree,size:.058+.018*roll(),tint:roll()})
+        if(orchardGround(w,tree))field.trees.push({p:tree,size:.058+.018*roll(),tint:roll()})
       }
     }
     result.fields.push(field)

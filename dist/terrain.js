@@ -1,3 +1,4 @@
+import {coverSamplers} from './climate.js'
 import {waterSurface} from './water-surface.js'
 import {routeMask} from './route-mask.js'
 import {kit} from './optional-kit.js'
@@ -40,7 +41,7 @@ export function terrain(scene,events){
   const color=new T.BufferAttribute(new Float32Array(pos.count*3),3)
   geometry.setAttribute('color',color)
 
-  const {update,adopt,fields,base,depthBelow,arid,treeCover,rainCover}=heightfield(pos,color)
+  const {update,adopt,fields,base,depthBelow}=heightfield(pos,color)
   const field={getY:i=>base[i]}
   let world,coast,awaitingGround=false
   // Fixed 64 by 64 map. Allow an additional half-span for peaks. Picking
@@ -306,7 +307,7 @@ export function terrain(scene,events){
     const field={getY:i=>data[i]}
     return (x,z)=>elevation(x,z,field)
   }
-  const cover={trees:sampleField(treeCover),rain:sampleField(rainCover),dry:sampleField(arid)}
+  const cover=coverSamplers(fields,sampleField)
   function scenery(data){
     if(client.pending||!plan)return
     objects.children.forEach(m=>m.dispose?.());objects.clear()
