@@ -87,7 +87,7 @@ const melt=new T.ShaderMaterial({
     uniform float seconds;
     varying vec2 flow;
     void main(){
-      float d=flow.x-seconds*.36;
+      float d=flow.x-seconds*.072;
       float wave=.5+.5*sin(d*14.+sin(d*8.+flow.y)*1.3);
       float hot=smoothstep(.26,.95,wave);
       float edge=1.-smoothstep(.45,1.,abs(flow.y));
