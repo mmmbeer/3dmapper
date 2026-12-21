@@ -1,3 +1,6 @@
+import {placement} from './dist/placement.js'
+import {proposeTown} from './dist/town-region.js'
+import {editCell,paintCell} from './dist/layers.js'
 import {farmCache} from './dist/farm-cache.js'
 import {distance} from './dist/landmarks.js'
 import test from 'node:test'
@@ -70,7 +73,7 @@ function setup(t){
     constructor(url){
       const source=`
         import {parentPort} from 'node:worker_threads'
-        globalThis.self={postMessage:value=>parentPort.postMessage(value)}
+        globalThis.self={postMessage:(value,transfer)=>parentPort.postMessage(value,transfer)}
         await import(${JSON.stringify(url.href)})
         parentPort.on('message',data=>self.onmessage({data}))`
       this.thread=new NodeWorker(new URL('data:text/javascript,'+encodeURIComponent(source)))
@@ -98,6 +101,13 @@ function setup(t){
   return {land,run,sent}
 }
 
+function instances(land){
+  const arrays=[]
+  land.mesh.parent.traverse(node=>{
+    if(node.isInstancedMesh)arrays.push([node.count,node.instanceMatrix.array,node.instanceColor?.array])
+  })
+  return arrays
+}
 function compare(land,world){
   const reference=terrain(new Scene())
   reference.rebuild(world)
@@ -107,6 +117,8 @@ function compare(land,world){
   assert.deepEqual(land.lakes,reference.lakes)
   assert.deepEqual(land.bridges,reference.bridges)
   assert.deepEqual(land.plan,reference.plan)
+  assert.deepEqual(land.flows,reference.flows)
+  assert.deepEqual(instances(land),instances(reference))
   for(const c of land.channels)assert(world.paths.includes(c.path))
   for(const r of land.network.strokes)assert(world.paths.includes(r.path))
   for(const f of land.plan.rural)assert(world.rural.includes(f.item))
@@ -196,4 +208,78 @@ test('An immediate export finishes the current edit and ignores the superseded j
   latest.cells['0,0']=0
   await run(()=>land.replay(latest,historyChange(map,latest)))
   compare(land,latest)
+})
+
+test('Volcanic ground, deposits, lava routes and scenery match across worker transfers',async t=>{
+  const {land,run,sent}=setup(t)
+  const map=generate()
+  paintCell(map,'0,0',editCell(map,'0,0',22,false,'Features'))
+  await run(()=>land.rebuild(map))
+  assert(land.flows.length)
+  compare(land,map)
+  const other=structuredClone(map)
+  other.cells['2,0']=3
+  await run(()=>land.replay(other,historyChange(map,other)))
+  compare(land,other)
+  assert.deepEqual(sent.map(s=>s[0]),['routes','places','routes','places'])
+})
+
+test('Drawing previews reuse the surface, reconnect editable towns and defer to edits',{timeout:30000},async t=>{
+  const {land,run,sent}=setup(t)
+  const map=generate(931,'blank')
+  for(const c of brush(0,0,5))map.cells[key(...c)]=0
+  map.cells['0,-2']=3
+  map.villages=[[0,0,'Village',false]]
+  await run(()=>{
+    land.rebuild(map)
+    assert.equal(land.preview({kind:'valley'},assert.fail),false)
+  })
+  const ask=request=>new Promise(resolve=>assert(land.preview(request,resolve)))
+  const guide=[[-2,0],[-2,1],[-2,2]]
+  const p=[0,-3],width=.32
+  assert.deepEqual(await ask({kind:'spring',p,width}),land.previewSpring(p,width))
+  assert.deepEqual(await ask({kind:'valley',guide}),land.follow(guide)??[])
+  assert.deepEqual(await ask({kind:'road',guide,style:'dirt'}),land.roads().guidedRoute(guide,'dirt')??[])
+  const farm=[-2,2,'Field']
+  assert.deepEqual(await ask({kind:'farm',item:farm}),land.previewRural(farm))
+  const item=[1,1,'Field',[[.1,.1],[2,.1],[2,2],[.1,2]]]
+  assert.deepEqual(await ask({kind:'fields',item}),land.previewRegion(item))
+  const options=['Village',false,true]
+  const site=await ask({kind:'town',p:[0,0],options})
+  const manual=placement(map,land,[0,0],...options)
+  assert.equal(site.old,map.villages[0])
+  assert.deepEqual(site.site,manual.site)
+  assert.deepEqual(site.plan.lots,manual.plan.lots)
+  assert.equal(site.plan.previewHeight?.(0,0),manual.plan.previewHeight?.(0,0))
+  const district=await ask({kind:'district',item,options})
+  const expected=proposeTown(map,land,item[3],...options)
+  assert.deepEqual(district.site,expected.site)
+  assert.deepEqual(district.plan?.lots,expected.plan?.lots)
+  assert.equal(district.joined?.[0],map.villages[0])
+  assert(sent.slice(2).every(([type,base,surface])=>type==='preview'&&!base&&!surface))
+  let stale=false
+  assert(land.preview({kind:'road',guide,style:'dirt'},()=>{stale=true}))
+  await run(()=>land.refreshPlaces())
+  assert(!stale)
+})
+
+test('A coalesced terrain stroke includes missed vertices and matches a fresh rebuild',{timeout:30000},async t=>{
+  const {land,run,sent}=setup(t)
+  const map=generate(817,'blank')
+  await run(()=>land.rebuild(map))
+  const start=land.elevation(0,0)
+  let stale=false
+  map.cells['0,0']=3
+  land.brushGround(map,()=>{stale=true})
+  map.cells['3,0']=2
+  await new Promise(resolve=>assert(land.brushGround(map,resolve)))
+  assert.equal(stale,false)
+  assert(land.elevation(0,0)>start+.5)
+  assert(land.elevation(3*Math.sqrt(3),0)>0)
+  assert.equal(sent.filter(([type])=>type==='brush').length,2)
+  await run(()=>land.paths(map.paths))
+  compare(land,map)
+  const restored=generate(817,'blank')
+  await run(()=>land.replay(restored,historyChange(map,restored)))
+  compare(land,restored)
 })

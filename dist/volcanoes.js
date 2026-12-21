@@ -102,6 +102,12 @@ export function lavaFlows(vent,height,blocked,river=()=>false,ocean=()=>false){
 // Paint into the terrain's own UVs so even the thin hot seam follows
 // every facet. Leave a longer, dark tongue where the melt cools.
 export function drawLava(ctx,vents,height,blocked,river,ocean){
+  const paths=planLava(vents,height,blocked,river,ocean)
+  paintLava(ctx,paths)
+  return paths
+}
+
+export function planLava(vents,height,blocked,river,ocean){
   const paths=[]
   for(const vent of vents)for(const flow of lavaFlows(vent,height,blocked,river,ocean)){
     const a=flow[0],size=vent.radius/.38
@@ -119,6 +125,10 @@ export function drawLava(ctx,vents,height,blocked,river,ocean){
     }
     paths.push(path)
   }
+  return paths
+}
+
+export function paintLava(ctx,paths){
   ctx.save()
   ctx.lineCap='round'
   // Paint behind the existing route mask, hottest veins first.
@@ -136,7 +146,6 @@ export function drawLava(ctx,vents,height,blocked,river,ocean){
     }
   }
   ctx.restore()
-  return paths
 }
 
 const puff=new T.IcosahedronGeometry(1,0)

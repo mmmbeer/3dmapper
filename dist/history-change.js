@@ -1,7 +1,7 @@
 // Saved snapshots contain plain JSON. Preserve references for unchanged
 // layers, since erasing and selecting use identity in the rendered graph.
 const equal=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b)
-export function historyChange(previous,next){
+export function groundChange(previous,next){
   if(previous.seed!==next.seed||!equal(previous.climate,next.climate))return {layer:'world'}
   const changed=new Set()
   for(const layer of ['cells','features','variants']){
@@ -14,6 +14,10 @@ export function historyChange(previous,next){
     }
   }
   if(changed.size)return {layer:'ground',cells:[...changed].map(k=>k.split(',').map(Number))}
+}
+export function historyChange(previous,next){
+  const terrain=groundChange(previous,next)
+  if(terrain)return terrain
   if(!equal(previous.paths,next.paths)||!equal(previous.villages,next.villages))return {layer:'routes'}
   next.paths=previous.paths
   next.villages=previous.villages

@@ -6,7 +6,7 @@ import {details} from './details.js'
 import {placeBuildings} from './models.js'
 import {buildPlaces} from './settlements.js'
 import {rand} from './world.js'
-import {instanceBatch} from './instances.js'
+import {instanceBatch,attachInstances} from './instances.js'
 import {vegetation} from './vegetation.js'
 import {placeBridges,signposts} from './road-furniture.js'
 
@@ -105,8 +105,18 @@ function seaGlints(w,height,trail,plan,place){
   }
 }
 
-export function populate(group,w,height,trail,bridges,branches,network,channels,plan,models,coast,roadClearance=[],wetAt=()=>0,cover){
-  const {place,flush}=instanceBatch(group,models)
+export function populate(group,w,height,trail,bridges,branches,network,channels,plan,models,...extra){
+  const data=buildScenery(w,height,trail,bridges,branches,network,channels,plan,models,...extra)
+  return displayScenery(group,models,data)
+}
+
+export function displayScenery(group,models,{parts,mills}){
+  attachInstances(group,models,parts)
+  return windmills(group,mills)
+}
+
+export function buildScenery(w,height,trail,bridges,branches,network,channels,plan,models,coast,roadClearance=[],wetAt=()=>0,cover){
+  const {place,parts}=instanceBatch()
   const {reserved,allowed}=clearance(w,plan,trail,roadClearance)
   farmland(plan,height,place)
   vegetation({w,height,trail,models,place,reserved,allowed,wetAt,cover,channels,coast,network})
@@ -118,6 +128,5 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
   const mills=[]
   details(plan,height,place,mills,models)
   seaGlints(w,height,trail,plan,place)
-  flush()
-  return windmills(group,mills)
+  return {parts,mills}
 }

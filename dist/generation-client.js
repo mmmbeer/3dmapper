@@ -1,9 +1,9 @@
 import {startGeneration} from './generation-queue.js'
 
-// Coordinate the two sides of the canvas pass. Ground and derived meshes
-// stay owned by the renderer. Transfer only freshly packed height samples.
+// Two worker phases share a single renderer-owned route atlas. No WebGL
+// resources or model files cross the boundary.
 export function generationClient(events,fallback){
-  let pending=false,groundReady=false,placesReady=false,stage
+  let pending=false,groundReady=false,placesReady=false,stage,models
   let queue
   queue=events&&startGeneration(error=>{
     queue=undefined
@@ -20,22 +20,20 @@ export function generationClient(events,fallback){
     groundReady=placesReady=false
     status(false)
   }
-  // A dependent edit or image export needs the current result immediately.
-  // Ignore late replies. Ordinary painting, navigation and undo never wait.
   function finish(){
     if(!pending)return
     invalidate()
     fallback(stage)
     events.ready()
   }
-  function routes({world,base,n,vents,basin,field},accept){
+  function routes({world,ground,full,n,basin,field},accept){
     placesReady=false
-    if(!queue||vents.length)return false
+    if(!queue)return false
     status(true)
     stage='routes'
-    const data={type:'routes',n,world,vents,needSea:!basin,needFlood:!field}
+    const data={type:'routes',n,world,full,needSea:!basin,needFlood:!field}
     if(!groundReady){
-      data.base=base
+      data.base=full?true:ground
       data.sea=basin?.sea
       data.flood=field?.snapshot()
     }
@@ -45,27 +43,52 @@ export function generationClient(events,fallback){
     })
     return true
   }
-  function places(world,accept,mesh){
-    if(!queue||!mesh&&!placesReady)return false
-    status(true)
-    stage=mesh?'layout':'places'
-    const data={type:'places',rural:world.rural,moves:world.moves}
-    const transfer=[]
-    if(mesh){
-      const {pos,mask,surface,bridges}=mesh
-      const heights=new Float32Array(pos.count)
-      for(let i=0;i<heights.length;i++)heights[i]=pos.getY(i)
-      data.surface={heights,pixels:mask.pixels,patch:surface?.patch,bridges}
-      transfer.push(heights.buffer)
+  function complete(result,requested,accept){
+    // A model pack can finish loading while the worker plans the map.
+    // Refresh only instance buffers in that case.
+    if(models!==requested){
+      const current=models
+      queue.run({type:'scenery',models:current},({scenery})=>{
+        complete({...result,scenery},current,accept)
+      })
+      return
     }
-    queue.run(data,plan=>{
-      for(const f of plan.rural)f.item=world.rural[f.item]
-      placesReady=true
-      status(false)
-      accept(plan)
-      events.ready()
-    },transfer)
+    placesReady=true
+    status(false)
+    accept(result)
+    events.ready()
+  }
+  function places(world,accept,mask){
+    if(!queue||!mask&&!placesReady)return false
+    status(true)
+    stage=mask?'layout':'places'
+    const data={type:'places',rural:world.rural,moves:world.moves,models}
+    if(mask)data.surface={pixels:mask.pixels,now:Date.now()}
+    queue.run(data,result=>{
+      result.plan.rural.forEach((f,i)=>{f.item=world.rural[result.items[i]]})
+      complete(result,data.models,accept)
+    })
     return true
   }
-  return {routes,places,finish,invalidate,get pending(){return pending}}
+  function setModels(pack,accept){
+    models={gate:!!pack.gate,wall:!!pack.wall}
+    if(pending)return true
+    if(!queue||!placesReady)return false
+    status(true)
+    stage='scenery'
+    const requested=models
+    queue.run({type:'scenery',models},data=>complete(data,requested,accept))
+    return true
+  }
+  function brush(world,accept){
+    invalidate()
+    if(accept)queue.run({type:'brush',world},accept)
+  }
+  function preview(request,accept){
+    // A speculative result may replace another preview, never an edit.
+    if(!queue||pending||!placesReady)return false
+    queue.run({type:'preview',request,now:Date.now()},accept)
+    return true
+  }
+  return {brush,preview,routes,places,setModels,finish,invalidate,get available(){return !!queue},get pending(){return pending}}
 }

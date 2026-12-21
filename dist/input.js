@@ -22,7 +22,7 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
     if(session.drag)return
     const action=e.button===2||e.altKey?'orbit':space||e.button===1||e.shiftKey?'pan':mode.tool==='Move'?(e.pointerType==='touch'?'orbit':'pan'):'edit'
     const paints=mode.tool==='Terrain'||mode.tool==='Erase'&&mode.erasing==='Terrain'
-    if(action==='edit'&&!paints)view.land.finishPending()
+    if(action==='edit'&&(!paints||view.land.loadingGround))view.land.finishPending()
     session.drag={x,y,down:[x,y],id:e.pointerId,mode:action}
     if(action==='edit'){
       overlay.clear()

@@ -23,7 +23,7 @@ The baseline is Site version 33, commit `1481a10`. Reproduce the checks with Nod
 | rivers.js | 622 | 416 | Drainage, common river geometry and priority queue |
 | roads.js | 519 | 312 | Road network, drawing styles and stroke geometry |
 
-Scenery now has separate modules for instance batching, vegetation and roadside structures. The largest first-party script in version 35 is overlay.js at 469 lines. The module graph test guards against dead imports, duplicate version keys and files over 500 lines.
+Scenery now has separate modules for instance batching, vegetation and roadside structures. The largest first-party script in version 36 is overlay.js at 434 lines. Region drawing now has its own module. The module graph test guards against dead imports, duplicate version keys and files over 500 lines.
 
 ## Evidence and limits
 
@@ -41,9 +41,29 @@ Place edits reuse the worker's district layouts and compare nearby landmarks, tr
 
 A separate Node 24 comparison alternated adding and removing a field at the origin on Emerald Reach. It used the test canvas in generation.test.mjs, two warmups and nine measured passes, alternating the run order of versions 34 and 35. The median main-thread CPU time fell from 136 ms to 39 ms. Median elapsed time fell from 143 ms to 52 ms. Every resulting place plan matched. This measures one edit on a shared host with synthetic pixels and excludes GPU rendering. The CPU numbers exclude the worker thread and are not directly comparable with the earlier process-wide measurement.
 
+## Background generation in version 36
+
+The worker owns the terrain cache. It compares each input with the last one it processed so a skipped pointer move cannot lose a map edit. Live brush replies transfer the indices, heights and colors of vertices touched since the last commit. The saved map remains the source of truth. The worker also calculates river cuts, wet banks, settlement valleys, bridges and road grading. It uses the browser's cropped route mask to compute lava paths, place scenery and pack instance transforms and colors. The renderer binds the instance arrays directly. A model pack that arrives during generation only requires another scenery pass.
+
+Guided road and valley searches, spring previews, plot proposals and painted settlement layouts reuse the completed worker surface. Only the latest queued preview survives. Committed jobs take priority. Pointer release reuses a matching preview or resolves the final stroke synchronously. A terrain brush that might submerge a settlement checks the elevation before saving. WebGL rendering, canvas drawing, picking, smoke, currents and timed shoreline animation remain on the main thread.
+
+### Measurements
+
+On Node 24, alternate versions 35 and 36 in both orders using the generation.test.mjs canvas fixture. Rebuild Emerald Reach, toggle a field at the origin, then rebuild a copy with a volcano at the origin. Each version uses its own persistent worker. Discard two warmup cycles and take the median of seven more. CPU time uses process.threadCpuUsage on the main thread. Elapsed time runs through the ready callback.
+
+| Operation | Main-thread CPU v35 | Main-thread CPU v36 | Elapsed v35 | Elapsed v36 |
+| --- | ---: | ---: | ---: | ---: |
+| Return to the original terrain | 378 ms | 79 ms | 641 ms | 351 ms |
+| Toggle the field | 68 ms | 7 ms | 76 ms | 48 ms |
+| Switch to the volcanic terrain | 887 ms | 61 ms | 887 ms | 337 ms |
+
+These warm edits reuse the same map seed. An earlier implementation that rebuilt the full worker heightfield for every change increased elapsed time. Comparing actual terrain changes fixed that regression in this fixture. Host load varied substantially. The experiment uses synthetic mask pixels and excludes browser painting, model downloads, GPU rendering and cold starts. It does not establish frame rates on user devices.
+
+Regression tests compare terrain heights and colors, rivers, lakes, bridges, place plans, lava paths, instance transforms and colors against synchronous generation. They exercise real worker messages, transferred buffers, coalesced brush samples, late replies, undo, town identity and final route endpoints.
+
 ## Remaining work by estimated impact
 
-1. **Large terrain and route changes.** Watershed connections, bridges and towns can change far from a stroke. Those edits still rebuild the relevant map-wide plans. Mesh grading, texture drawing and scenery assembly still run on the main thread. New island spring seeding and maps with volcanoes use synchronous work. Exports and dependent edits that arrive before completion can finish pending work synchronously. The same fallback covers unsupported, failed or stalled workers.
-2. **Large painted regions and long guided routes.** Exact polygon operations, field layout and path searches can stall a preview. Record preview latency on dense imports. Move cancellable calculations off the input thread if needed.
-3. **High-resolution graphics.** The route canvas still uploads a full texture after changes. Visible animation restores a full framebuffer and a shadow refresh renders a 2,048-square map. Measure GPU time on integrated and mobile devices before changing visual quality.
-4. **Large saved histories.** The browser still synchronously writes the map and bounded history. Consider asynchronous history storage with a durable last-edit checkpoint.
+1. **Large edits and cold starts.** A global route or terrain change can still trigger map-wide hydrology, grading and settlement work. A running job must finish before the worker takes the newest queued edit. Some large arrays are copied to keep both the worker and renderer able to sample the terrain. Profile interruption latency and peak memory on dense imports.
+2. **Graphics and animation.** The browser still paints and uploads a full route texture, draws detailed paving and refreshes a 2,048-square shadow map. Visible effects restore a full framebuffer. Measure GPU time and texture transfer on integrated and mobile devices before changing visual quality.
+3. **Immediate edits and exports.** New island spring seeding, early release of an unfinished route or region, nearby settlement checks and dependent actions during generation can run synchronous work. A failed, unavailable or stalled worker also falls back to local generation. Measure these cases separately from warm edits.
+4. **Large saved histories.** The browser synchronously writes the map and bounded history. Consider asynchronous history storage with a durable last-edit checkpoint.
