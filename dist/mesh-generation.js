@@ -1,0 +1,98 @@
+import * as T from './lib/three.module.min.js'
+import {carve,floodWeight} from './rivers.js'
+import {noise,rand,clamp} from './world.js'
+import {sampleGrid} from './generation-core.js'
+import {heightfield,resolution} from './heightfield.js'
+import {valleyPatch} from './valleys.js'
+import {planBridges} from './bridges.js'
+
+const C=h=>new T.Color(h)
+const fertile=C('#61ac42'),bank=C('#9ac556'),sand=C('#ffdc93'),shallows=C('#46d7cf')
+
+// Worker-side lattice with the same rounded coordinates as PlaneGeometry.
+export function lattice(heights,n){
+  const stride=n+1,step=64/n
+  return {
+    count:heights.length,
+    getX:k=>Math.fround((k%stride)*step-32),
+    getZ:k=>Math.fround(Math.floor(k/stride)*step-32),
+    getY:k=>heights[k],setY:(k,v)=>{heights[k]=v}
+  }
+}
+
+export function groundField(){
+  const count=(resolution+1)**2
+  return heightfield(lattice(new Float32Array(count),resolution),
+    new T.BufferAttribute(new Float32Array(count*3),3))
+}
+
+export function townValley(site,world,natural,protectedBank,n){
+  const step=64/n,field={getY:i=>natural[i]}
+  return valleyPatch(site,world,(x,z)=>sampleGrid(x,z,field,n),
+    (x,z)=>protectedBank[Math.round((z+32)/step)*(n+1)+Math.round((x+32)/step)],step)
+}
+
+// All height and color inputs are read-only. This pass can run identically
+// on a worker or during an immediate synchronous export.
+export function shapeMesh(world,{base,dryColors,arid},{channels,network,water},N){
+  const stride=N+1,step=64/N
+  const heights=base.slice(),pos=lattice(heights,N)
+  const color=new T.BufferAttribute(dryColors.slice(),3),col=C(0)
+  const wet=new Float32Array(pos.count),natural=new Float32Array(pos.count)
+  const protectedBank=new Uint8Array(pos.count)
+  carve(channels,base,pos,N)
+  colorBanks()
+  levelTowns()
+  const crossing=planBridges(network,channels,(x,z)=>sampleGrid(x,z,pos,N))
+  return {heights,colors:color.array,wet,natural,protectedBank,bridges:crossing.bridges,strokes:crossing.network.strokes}
+
+  function colorBanks(){
+    // Keep this layer reversible. Moving or erasing a channel restores the
+    // original dune colors and never modifies the saved biome decisions.
+    water?.fill(pos,protectedBank,wet)
+    // Color the permanently wet soil too. It shows at the margins of
+    // the water texture and greens the exposed edges of desert lakes.
+    if(water?.lakes.size)for(let k=0;k<pos.count;k++){
+      if(!protectedBank[k])continue
+      if(wet[k]&&arid[k])col.fromArray(dryColors,k*3).lerp(bank,.88*arid[k])
+      else if(!wet[k])col.copy(shallows)
+      else continue
+      color.setXYZ(k,col.r,col.g,col.b)
+    }
+    for(let k=0;k<pos.count;k++)natural[k]=pos.getY(k)
+    for(const {samples} of channels)for(const p of samples){
+      if(p.h<.002)continue
+      const reach=1.21+p.width*1.3+.43*(p.bend??0)
+      const u=(p.x+32)/step,v=(p.z+32)/step,d=reach/step
+      for(let j=Math.max(0,Math.ceil(v-d));j<=Math.min(N,v+d);j++)
+      for(let i=Math.max(0,Math.ceil(u-d));i<=Math.min(N,u+d);i++){
+        const k=j*stride+i
+        const distance=Math.hypot(i-u,j-v)*step
+        if(distance<p.width*.7+.19)protectedBank[k]=1
+        if(!arid[k]||distance>reach)continue
+        const f=floodWeight(p,distance,base[k],arid[k],noise(i*.37,j*.37,world.seed+412)-.5)
+        if(f<=wet[k])continue
+        wet[k]=f
+        col.fromArray(dryColors,k*3).lerp(bank,clamp(f*1.8)).lerp(fertile,f*f)
+        color.setXYZ(k,col.r,col.g,col.b)
+      }
+    }
+  }
+  function levelTowns(){
+    const occupied=new Map()
+    const meadow=C('#a2b969'),scree=C('#90857c')
+    for(const site of world.villages){
+      if(!site[6]?.valley)continue
+      const patch=townValley(site,world,natural,protectedBank,N)
+      if(!patch)continue
+      for(const [k,{h,weight}] of patch.changes){
+        if(weight<=(occupied.get(k)??0))continue
+        occupied.set(k,weight)
+        pos.setY(k,h)
+        col.fromArray(dryColors,k*3).lerp(weight>.91?(arid[k]>.4?sand:meadow):scree,weight*.86)
+        col.multiplyScalar(.92+.15*rand(k,0,world.seed))
+        color.setXYZ(k,col.r,col.g,col.b)
+      }
+    }
+  }
+}

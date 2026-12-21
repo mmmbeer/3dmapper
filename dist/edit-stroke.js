@@ -11,6 +11,22 @@ import {radiusOf} from './biomes.js'
 import {applyTown} from './expansion.js'
 
 export function createStroke(session,mode,view,overlay,store,canvas,select){
+  function solveStroke(request,count,end,final,solve){
+    const drag=session.drag
+    const id=drag.request=(drag.request??0)+1
+    drag.previewAt=performance.now()
+    function accept(points){
+      if(session.drag!==drag||drag.request!==id)return
+      drag.previewCount=count
+      drag.previewEnd=end
+      drag.path.points=points??[]
+    }
+    if(final||drag.reused||!view.land.preview?.(request,points=>{
+      if(session.drag!==drag||drag.request!==id)return
+      accept(points)
+      overlay.cursor(drag.last)
+    }))accept(solve())
+  }
   function planRoad(p,final=false){
     if(!session.drag.start){
       session.drag.start=view.land.network.snap(p)||p
@@ -27,8 +43,6 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     }
     if(!final&&performance.now()-session.drag.previewAt<65)return
     if(final&&session.drag.previewCount===session.drag.samples.length&&distance(p,session.drag.previewEnd)===0)return
-    session.drag.previewEnd=p
-    session.drag.previewCount=session.drag.samples.length
     const target=view.land.network.snap(p)||p
     // Snapped endpoints on the same road normally mean a retrace. Allow
     // a deliberately drawn detour that leaves and rejoins that same road.
@@ -37,15 +51,14 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     const guide=session.drag.samples.slice()
     if(guide.length>1&&distance(guide.at(-1),p)<.065)guide.pop()
     guide.push(target)
-    session.drag.path.points=session.drag.reused?[]:view.land.roads().guidedRoute(guide,mode.roadKind)||[]
-    session.drag.previewAt=performance.now()
+    solveStroke({kind:'road',guide,style:mode.roadKind},session.drag.samples.length,p,final,
+      ()=>session.drag.reused?[]:view.land.roads().guidedRoute(guide,mode.roadKind))
   }
   function planValley(final=false){
     if(!final&&performance.now()-session.drag.previewAt<65)return
     if(session.drag.previewCount===session.drag.riverGuide.length)return
-    session.drag.previewCount=session.drag.riverGuide.length
-    session.drag.path.points=view.land.follow(session.drag.riverGuide)??[]
-    session.drag.previewAt=performance.now()
+    const guide=session.drag.riverGuide
+    solveStroke({kind:'valley',guide:guide.slice()},guide.length,null,final,()=>view.land.follow(guide))
   }
   function stroke(p){
     if(!p)return
@@ -168,25 +181,32 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     drag.frame=requestAnimationFrame(()=>{
       drag.frame=null
       if(session.drag!==drag)return
-      flushGround(drag)
-      view.redraw(true)
+      flushGround(drag,true)
       // Regenerate the expensive vegetation preview only on a pause.
       drag.sceneryTimer=setTimeout(()=>{
         if(session.drag!==drag)return
-        view.land.scenery()
+        if(view.land.background){
+          view.land.paths(session.map.paths)
+          drag.regenerated=true
+        }else view.land.scenery()
         view.redraw(true)
       },180)
     })
   }
-  function flushGround(drag){
+  function flushGround(drag,live=false){
     const changes=drag.dirty
     if(!changes?.length)return
     drag.dirty=[]
+    drag.regenerated=false
+    // A nearby unpainted settlement may have to be removed before saving
+    // the stroke. Only that edit requires an immediate elevation sample.
+    const affected=v=>!v[5]&&changes.some(c=>distance(center(...c),v)<2.7)
+    const check=!mode.segmentMode()&&session.map.villages.some(affected)
+    const redraw=()=>view.redraw(true)
+    if(!check&&view.land.brushGround?.(session.map,live?redraw:null))return
     view.land.ground(session.map,changes)
-    if(!mode.segmentMode()){
-      session.map.villages=session.map.villages.filter(v=>v[5]||
-        !changes.some(c=>distance(center(...c),v)<2.7)||view.land.elevation(v[0],v[1])>.18)
-    }
+    if(check)session.map.villages=session.map.villages.filter(v=>!affected(v)||view.land.elevation(v[0],v[1])>.18)
+    if(live)redraw()
   }
   function commitRegion(drag){
     const item=overlay.regionItem()
@@ -204,7 +224,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     reroll(session.map,key(...drag.repeat))
     const f=session.map.features?.[key(...drag.repeat)]
     if(f?.volcano)f.erupted=Date.now()
-    view.land.ground(session.map,[drag.repeat])
+    if(!view.land.brushGround?.(session.map))view.land.ground(session.map,[drag.repeat])
   }
   function moveMarker(drag){
     const p=drag.destination,id=drag.marker.id
@@ -231,7 +251,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     if(current===drag.before)return
     if(mode.farming()||mode.moving()||mode.tool==='Erase'&&mode.erasing==='Farmland'){
       view.land.refreshPlaces()
-    }else{
+    }else if(!drag.regenerated){
       view.land.paths(session.map.paths)
       view.land.scenery()
     }

@@ -15,7 +15,7 @@ const detailed=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specu
 
 // Collect directly into packed instance buffers. Only the final meshes
 // survive the pass. Avoid cloning a Matrix4 and Color for every tree.
-export function instanceBatch(group,models){
+export function instanceBatch(){
   const parts=new Map(),dummy=new T.Object3D(),color=new T.Color()
   function grow(array){
     const next=new Float32Array(array.length*2)
@@ -42,16 +42,18 @@ export function instanceBatch(group,models){
     color.set(tint).toArray(part.colors,part.count*3)
     part.count++
   }
-  function flush(){
-    for(const [name,{count,matrices,colors}] of parts){
-      const model=models?.[name]
-      const mesh=new T.InstancedMesh(model??shapes[name],model?detailed:material,count)
-      mesh.instanceMatrix.array.set(matrices.subarray(0,count*16))
-      mesh.instanceColor=new T.InstancedBufferAttribute(colors.slice(0,count*3),3)
-      mesh.castShadow=mesh.receiveShadow=true
-      group.add(mesh)
-    }
-    parts.clear()
+  return {place,parts}
+}
+
+// The worker transfers these buffers. Bind the active ranges directly.
+export function attachInstances(group,models,parts){
+  for(const [name,{count,matrices,colors}] of parts){
+    const model=models?.[name]
+    const mesh=new T.InstancedMesh(model??shapes[name],model?detailed:material,0)
+    mesh.instanceMatrix=new T.InstancedBufferAttribute(matrices.subarray(0,count*16),16)
+    mesh.instanceColor=new T.InstancedBufferAttribute(colors.subarray(0,count*3),3)
+    mesh.count=count
+    mesh.castShadow=mesh.receiveShadow=true
+    group.add(mesh)
   }
-  return {place,flush}
 }

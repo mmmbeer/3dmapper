@@ -263,15 +263,17 @@ export function heightfield(pos,color){
     col.toArray(dryColors,k*3)
   }
 
-  function update(w,changes){
+  function update(w,changes,edited){
     world=w
     seed=w.seed
     const previous=bins,previousRanges=ranges
     ranges=rangeBins(w)
     coast=coastPlan(w)
     bins=coastBins(coast)
-    if(!changes){
+    if(!changes||!cells.length){
       for(let r=-23;r<=23;r++)for(let q=-34;q<=34;q++)setCell(q,r,w.cells[key(q,r)]??7)
+    }
+    if(!changes){
       for(let j=0;j<=N;j++)for(let i=0;i<=N;i++)compute(i,j)
     }else{
       const affected=new Map()
@@ -297,11 +299,24 @@ export function heightfield(pos,color){
           if(prev?.length!==bin.signatures.length||bin.signatures.some((s,i)=>s!==prev[i]))mark(bin.x,bin.z,2)
         }
       }
-      for(const k of dirty)compute(k%stride,Math.floor(k/stride))
+      for(const k of dirty){
+        compute(k%stride,Math.floor(k/stride))
+        edited?.add(k)
+      }
     }
 
     pos.needsUpdate=color.needsUpdate=true
     return {coast,vents:cells.filter(cell=>cell?.vent).map(cell=>cell.vent)}
   }
-  return {update,base,dryColors,arid,treeCover,rainCover}
+  const fields={base,dryColors,arid,treeCover,rainCover}
+  // Do not recompute the worker's vertices. Keep the original spatial
+  // dependencies so the first incremental edit can remove an old ridge.
+  function adopt(w,data){
+    for(const [name,array] of Object.entries(fields))array.set(data[name])
+    cells=[]
+    coast=data.coast
+    ranges=rangeBins(w)
+    bins=coastBins(coast)
+  }
+  return {update,adopt,fields,...fields}
 }

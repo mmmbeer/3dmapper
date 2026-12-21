@@ -5,9 +5,8 @@ import {ruralLimit,clamp,center,hex,brush,key} from './world.js'
 import * as T from './lib/three.module.min.js'
 import {roadWeight,riverWeight} from './scale.js'
 import {pathPicker} from './picking.js'
-import {regionGesture} from './gesture.js'
+import {regionOverlay} from './region-overlay.js'
 import {sketch} from './preview.js'
-import {proposeTown} from './town-region.js'
 import {segmentAt,segments} from './segments.js'
 import {editCell} from './layers.js'
 import {styles} from './roads.js'
@@ -18,8 +17,9 @@ import {inSite} from './outlines.js'
 
 export function createOverlay(session,mode,view,canvas,pen){
   const hint=$('paintHint')
-  let pendingHover
+  let pendingHover,hoverId=0
   function clear(){
+    hoverId++
     if(pendingHover){cancelAnimationFrame(pendingHover);pendingHover=null}
     hint.hidden=true
     pen.clearRect(0,0,view.W,view.H)
@@ -170,60 +170,25 @@ export function createOverlay(session,mode,view,canvas,pen){
   function hover(x,y){
     const p=view.hit(x,y)
     if(!p){clear();badge([x,y],'','Outside the map');return}
+    const drag=session.drag
+    const id=++hoverId
+    if(!mode.regionMode()&&view.land.preview){
+      const request=hoverRequest(p)
+      if(request&&view.land.preview(request,value=>{
+        if(id===hoverId&&drag===session.drag)cursor(p,[x,y],{value})
+      }))return
+    }
     cursor(p,[x,y])
   }
-  function regionItem(){
-    const hits=session.drag.hits??=new WeakMap()
-    return regionGesture(session.drag.samples,mode.towns()?mode.settlement:mode.ruralKind,point=>{
-      if(!hits.has(point))hits.set(point,view.hit(...point))
-      return hits.get(point)
-    },mode.towns())
+  function hoverRequest(p){
+    if(mode.farming())return {kind:'farm',item:[...p,mode.ruralKind]}
+    if(mode.tool==='Places')return {kind:'town',p,options:[mode.settlement,mode.walls,mode.carveValley]}
+    if(mode.tool==='River'&&mode.spring)return {kind:'spring',p,width:mode.widths.River}
+    if(mode.tool==='Road'&&mode.routing&&!mode.resurfacing)
+      return {kind:'accessible',p:view.land.network.snap(p)||p}
   }
-  function tracePointer(x,y){
-    const samples=session.drag.samples
-    if(samples.length&&distance(samples.at(-1),[x,y])<1.5)return
-    samples.push([x,y])
-    session.drag.preview=null
-  }
-  function drawRegion(){
-    const item=regionItem(),path=item?.[3]
-    const outlinePoints=path?path.map(q=>project(...q)):session.drag.samples
-    pen.save()
-    pen.beginPath()
-    for(const q of outlinePoints)pen.lineTo(...q)
-    pen.fillStyle=mode.towns()?'#ff9c6244':mode.ruralKind==='Field'?'#ffb94844':'#7ace5a50'
-    pen.fill('evenodd')
-    pen.lineWidth=2.5;pen.strokeStyle='#fff6d6';pen.lineJoin='round'
-    pen.stroke()
-    pen.setLineDash([6,5]);pen.beginPath();pen.moveTo(...outlinePoints.at(-1));pen.lineTo(...outlinePoints[0]);pen.stroke()
-    pen.beginPath();pen.arc(...outlinePoints[0],5,0,2*Math.PI);pen.fillStyle='#ffb059';pen.fill()
-    pen.restore()
-    const end=session.drag.samples.at(-1)
-    clearTimeout(session.drag.previewTimer)
-    if(!item){badge(end,'Trace around the area');return}
-    badge(end,mode.towns()?'Release to build a '+mode.settlement.toLowerCase():'Release to plant '+(mode.ruralKind==='Field'?'fields':'orchards'))
-    const current=session.drag
-    session.drag.previewTimer=setTimeout(()=>{
-      if(current!==session.drag)return
-      const sample=regionSample(item)
-      current.preview=sample
-      if(sample.reason){badge(end,'',sample.reason);return}
-      const [x,z]=path[0]
-      sketch(pen,sample.plan??sample,projector(sample.plan),distance(project(x,z),project(x+1,z)))
-      outline(sample.site?.[5]??path,'#b0ffd4')
-      badge(end,regionLabel(sample))
-    },180)
-  }
-  function regionLabel({fields,farms,plan,site,joined}){
-    if(plan)return (joined.length?'Expanded ':'')+site[2]+' · '+plan.lots.length+' buildings'+(site[6]?.valley?' · Valley':'')+(site[3]?' · Walled':'')
-    const noun=mode.ruralKind.toLowerCase()
-    return fields.length+' '+noun+(fields.length===1?'':'s')+(farms.length?' · '+farms.length+' farmhouse'+(farms.length===1?'':'s'):'')
-  }
-  function regionSample(item){
-    if(mode.towns())return proposeTown(session.map,view.land,item[3],mode.settlement,mode.walls,mode.carveValley)
-    if((session.map.rural?.length??0)>=ruralLimit)return {reason:'Farm brush limit reached'}
-    return view.land.previewRegion(item)
-  }
+  const {drawRegion,tracePointer,regionItem,regionSample,regionLabel}=
+    regionOverlay(session,mode,view,pen,{project,projector,badge,outline})
   function roadAt(p){
     const hit=view.land.network.nearest(p,.19)
     return hit&&hit.d<.07+hit.road.width*.6?hit.road:null
@@ -265,7 +230,7 @@ export function createOverlay(session,mode,view,canvas,pen){
     pen.lineWidth=2;pen.strokeStyle=color;pen.stroke()
     pen.restore()
   }
-  function cursor(p,mouse){
+  function cursor(p,mouse,answer){
     clear()
     pen.shadowBlur=0
     if(mode.tool==='Erase')showErasure()
@@ -315,7 +280,7 @@ export function createOverlay(session,mode,view,canvas,pen){
       pen.fillStyle='#ffb059';pen.strokeStyle='#352416';pen.lineWidth=2
       pen.beginPath();pen.arc(x,y,5,0,2*Math.PI);pen.fill();pen.stroke()
     }
-    if(mouse&&describePoint(p,mouse,snapped))return
+    if(mouse&&describePoint(p,mouse,snapped,answer))return
     drawBrush(p,mouse,snapped)
   }
   function drawBrush(p,mouse,snapped){
@@ -350,12 +315,12 @@ export function createOverlay(session,mode,view,canvas,pen){
       pen.closePath();pen.fill();pen.stroke()
     }
   }
-  function describePoint(p,mouse,snapped){
+  function describePoint(p,mouse,snapped,answer){
     let reason,label,art='',pad=session.drag?.positioning?78:26,proposal,trace
     const [u,v]=p
     const scale=Math.max(distance(project(u-.5,v),project(u+.5,v)),distance(project(u,v-.5),project(u,v+.5)))
     if(mode.farming()){
-      const plot=proposeFarm(p)
+      const plot=answer?answer.value:proposeFarm(p)
       if(!plot.reason){
         sketch(pen,plot,project,scale)
         outline(plot.poly,'#94ffbf')
@@ -365,7 +330,7 @@ export function createOverlay(session,mode,view,canvas,pen){
       }
       reason=plot.reason
     }else if(mode.tool==='Places'){
-      proposal=placement(session.map,view.land,p,mode.settlement,mode.walls,mode.carveValley)
+      proposal=answer?answer.value:placement(session.map,view.land,p,mode.settlement,mode.walls,mode.carveValley)
       p=proposal.center
       reason=proposal.reason
       if(!reason){
@@ -389,11 +354,11 @@ export function createOverlay(session,mode,view,canvas,pen){
       if(!reason&&mode.tool==='Terrain')art=tile(id,mode.category==='Features')
       pad+=Math.min(115,scale*.72)
     }else if(mode.tool==='River'&&mode.spring){
-      trace=view.land.previewSpring(p,mode.widths.River)
+      trace=answer?answer.value:view.land.previewSpring(p,mode.widths.River)
       if(!trace)reason='Choose higher ground away from water'
       label='Place spring'
     }else if(mode.tool==='Road'||mode.tool==='River'){
-      if(mode.tool==='Road'&&mode.routing&&!view.land.roads().accessible(p))reason='Start on connected land'
+      if(mode.tool==='Road'&&mode.routing&&!(answer?answer.value:view.land.roads().accessible(p)))reason='Start on connected land'
       label=mode.tool==='Road'?(snapped?'Join road':styles[mode.roadKind].name):'Draw river'
       const ink=mode.tool==='Road'?styles[mode.roadKind].colors[2]:'#42bce0'
       art='<svg viewBox="0 0 42 32"><path d="M3 24 C12 -2 29 35 39 7" fill="none" stroke="'+ink+'" stroke-width="'+clamp(strokeWeight()*47,2,11)+'" stroke-linecap="round"/></svg>'

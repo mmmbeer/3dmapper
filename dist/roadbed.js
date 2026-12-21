@@ -48,6 +48,11 @@ export function profile(road,height){
 // Replace only quads touched by a cut. Original triangles outside the
 // corridor retain their exact height and color, including at tile seams.
 export function roadSurface(scene,geometry,material,network,height,wet,villages,n){
+  const patch=gradeRoads(geometry.attributes.color.array,network,height,wet,villages,n)
+  return attachRoads(scene,geometry,material,patch)
+}
+
+export function gradeRoads(color,network,height,wet,villages,n){
   const step=64/n,stride=n+1,tiles=new Map(),clearance=[]
   const inTown=(x,z)=>villages.some(v=>inSite(v,[x,z],.14))
   for(const road of network.strokes){
@@ -84,14 +89,10 @@ export function roadSurface(scene,geometry,material,network,height,wet,villages,
   const side=div+1,count=tiles.size*side*side
   const xyz=new Float32Array(count*3),rgb=new Float32Array(count*3)
   const index=new Uint32Array(tiles.size*div*div*6)
-  const original=geometry.index.array,color=geometry.attributes.color.array
-  const cache=new Map(),removed=new Uint32Array(tiles.size*6)
-  let offset=0,face=0,at=0
+  const cache=new Map()
+  let offset=0,face=0
   for(const [id,segments] of tiles){
     const row=Math.floor(id/n),col=id%n,k=row*stride+col
-    removed.set(original.subarray(id*6,id*6+6),at)
-    original.fill(0,id*6,id*6+6)
-    at+=6
     cache.set(id,offset)
     for(let j=0;j<=div;j++)for(let i=0;i<=div;i++){
       const u=i/div,v=j/div,x=(col+u)*step-32,z=(row+v)*step-32
@@ -130,6 +131,19 @@ export function roadSurface(scene,geometry,material,network,height,wet,villages,
       }
       offset++
     }
+  }
+  return {cache,xyz,div,n,index,rgb,clearance}
+}
+
+export function attachRoads(scene,geometry,material,data){
+  if(!data)return
+  const {cache,xyz,div,n,index,rgb,clearance}=data
+  const original=geometry.index.array,removed=new Uint32Array(cache.size*6)
+  let at=0
+  for(const id of cache.keys()){
+    removed.set(original.subarray(id*6,id*6+6),at)
+    original.fill(0,id*6,id*6+6)
+    at+=6
   }
   geometry.index.needsUpdate=true
   const refined=new T.BufferGeometry()

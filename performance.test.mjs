@@ -172,3 +172,21 @@ test('Every app module has one cache key, is reachable and fits the script budge
   assert.deepEqual(seen,new Set(files))
   assert.deepEqual(seen,new Set(['./editor.js',entry,...Object.keys(imports)]))
 })
+
+test('Guided roads use the completed worker preview and ignore replies after release',()=>{
+  for(const ready of [true,false]){
+    let accept,draws=0,solves=0
+    const e=editing(generate(4,'blank'),{tool:'Road',routing:true},{cursor(){draws++}})
+    e.land.network=roadNetwork([])
+    e.land.preview=(req,done)=>{assert.equal(req.kind,'road');accept=done;return true}
+    e.land.roads=()=>({guidedRoute(guide){solves++;return guide}})
+    e.stroke([0,0]);e.stroke([2,0])
+    const preview=[[0,0],[1,.1],[2,0]]
+    if(ready)accept(preview)
+    e.finish()
+    if(!ready)accept(preview)
+    assert.equal(solves,ready?0:1)
+    assert.equal(draws,ready?1:0)
+    assert.deepEqual(e.calls[0][1][0].points,ready?preview:[[0,0],[2,0]])
+  }
+})
