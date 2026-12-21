@@ -1,3 +1,4 @@
+import {masks,segmentFields,validSegments,changeSegment,localSegment,woods} from './segments.js'
 import {groups, isWater} from './biomes.js'
 
 // Old maps store combined brushes. Decode them only when edited so simply
@@ -19,10 +20,10 @@ export function validFeatures(base,f){
     delete f.erupted
   }
   if(groups.Coast.includes(base))return f.volcano===true&&Object.keys(f).length===1
-  if(!groups.Land.includes(base))return false
+  if(!groups.Land.includes(base)||!validSegments(base,f))return false
   return Object.keys(f).length>0&&Object.entries(f).every(([name,v])=>
-    name==='relief'?[2,3].includes(v):v===true&&(
-      name==='forest'||name==='volcano'||name==='oasis'&&base===4&&!f.relief&&!f.volcano))
+    masks.includes(name)||(name==='relief'?[2,3].includes(v):v===true&&(
+      name==='forest'||name==='volcano'||name==='oasis'&&base===4&&!f.relief&&!f.volcano)))
 }
 function store(w,k,base,f){
   w.cells[k]=base
@@ -37,28 +38,36 @@ export function splitGenerated(w){
 }
 // A single elevation layer, independent tree cover, and a removable crater.
 // A volcano raises its own cone but remembers the relief under it.
-export function editCell(w,k,id,remove=false,category){
+export function editCell(w,k,id,remove=false,category,index){
   const [base,old]=layers(w,k),f={...old}
   if(category==='Land'||!groups.Features.includes(id)){
     if(!groups.Land.includes(id))return {base:id,f:{},same:!old.volcano&&(w.cells[k]??7)===id}
-    if(id!==4)delete f.oasis
+    if(id!==4){delete f.oasis;delete f.pools}
     return {base:id,f,same:base===id&&![11,12,13].includes(w.cells[k])}
   }
   if(!groups.Land.includes(base)&&!(id===22&&groups.Coast.includes(base)))return {reason:'Paint land first'}
+  if(index!==undefined)return changeSegment(base,f,id,remove,index)
+  const field=segmentFields[id]
+  const partial=!!(f[field]||id===1&&f.gaps)
   const name=({1:'forest',2:'relief',3:'relief',14:'oasis',22:'volcano'})[id]
   const value=name==='relief'?id:true
   const same=old[name]===value
   if(remove){
-    if(!same)return {reason:'Feature absent'}
-    delete f[name]
+    if(!same&&!partial)return {reason:'Feature absent'}
+    if(same)delete f[name]
+    if(field)delete f[field]
+    if(id===1)delete f.gaps
     if(id===22)delete f.erupted
   }else{
-    if(id===14&&(base!==4||f.relief||f.volcano))return {reason:'Choose flat desert'}
-    if(f.oasis&&[2,3,22].includes(id))return {reason:'Remove the oasis first'}
+    if(id===14&&(base!==4||f.relief||f.volcano||f.hills||f.peaks))return {reason:'Choose flat desert'}
+    if((f.oasis||f.pools)&&[2,3,22].includes(id))return {reason:'Remove the oasis first'}
     if(f.volcano&&name==='relief')return {reason:'Remove the volcano first'}
+    if(id===1){delete f.groves;delete f.gaps}
+    if(name==='relief'){delete f.hills;delete f.peaks}
+    if(id===14)delete f.pools
     f[name]=value
   }
-  return {base,f,same:!remove&&same}
+  return {base,f,same:!remove&&same&&!partial&&!(name==='relief'&&(old.hills||old.peaks))}
 }
 export function paintCell(w,k,edit,submerge=false){
   if(edit.reason||edit.same&&!submerge)return false
@@ -76,13 +85,28 @@ export function landform(w,k,x,z){
   const base=w.cells[k]
   // Point queries can use the clear ground around an isolated feature.
   // Whole-hex tools still query the dominant form at the center.
+  let forest=f.forest,relief=f.relief
   if(x!==undefined&&(f.relief||f.volcano)){
     const [q,r]=k.split(',').map(Number)
-    if(Math.hypot(x-Math.sqrt(3)*(q+r/2),z-1.5*r)>.72)return base
+    if(Math.hypot(x-Math.sqrt(3)*(q+r/2),z-1.5*r)>.72){
+      if(f.volcano||!(f.groves||f.gaps||f.hills||f.peaks))return base
+      relief=undefined
+    }
   }
-  if(base===3||f.volcano||f.relief===3)return 3
+  if(x!==undefined&&(f.groves||f.gaps||f.hills||f.peaks||f.pools)){
+    const bit=1<<localSegment(k,x,z)
+    forest=woods(f)&bit
+    if(f.pools&bit)return 14
+    if(f.peaks&bit)relief=3
+    if(f.hills&bit)relief=2
+  }
+  if(base===3||f.volcano||relief===3)return 3
   if(f.oasis)return 14
-  if(base===2||f.relief===2)return base===4?9:f.forest?8:2
-  return f.forest?(base===5?10:1):base
+  if(base===2||relief===2)return base===4?9:forest?8:2
+  return forest?(base===5?10:1):base
 }
-export const wooded=(w,k)=>!!w.features?.[k]?.forest||[1,8,10,11].includes(w.cells?.[k])
+export function wooded(w,k,x,z){
+  const f=w.features?.[k]
+  if(x!==undefined&&(f?.groves||f?.gaps))return !!(woods(f)&(1<<localSegment(k,x,z)))
+  return !!f?.forest||[1,8,10,11].includes(w.cells?.[k])
+}

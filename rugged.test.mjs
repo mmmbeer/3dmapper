@@ -3,14 +3,13 @@ import assert from 'node:assert/strict'
 import {existsSync,readFileSync} from 'node:fs'
 import * as T from './dist/lib/three.module.min.js'
 import {populate} from './dist/scenery.js'
-import {planPlaces} from './dist/settlements.js'
 import {terrain} from './dist/terrain.js'
 import {unpackModels} from './dist/models.js'
 import {generate,validate,brush,key} from './dist/world.js'
 import {placement} from './dist/placement.js'
 import {proposeTown} from './dist/town-region.js'
 import {applyTown} from './dist/expansion.js'
-import {roadNetwork,roadPlanner} from './dist/roads.js'
+import {roadNetwork,roadPlanner,styles} from './dist/roads.js'
 import {roadSurface} from './dist/roadbed.js'
 import {valleyPatch} from './dist/valleys.js'
 import {editHistory} from './dist/history.js'
@@ -102,24 +101,28 @@ test('Route uses a longer switchback on a sustained grade, with a shorter path f
 test('Fine road geometry cuts the uphill side, fills downhill and restores the original mesh',()=>{
   const n=320,scene=new T.Scene(),g=new T.PlaneGeometry(64,64,n,n)
   g.setAttribute('color',new T.BufferAttribute(new Float32Array(g.attributes.position.count*3),3))
-  const start=g.index.array.slice(),height=(x,z)=>2+z
+  const start=g.index.array.slice(),height=(x,z)=>Math.max(.3,2+z)
   const w=generate(8,'blank')
-  const pack=new URL('./dist/landscape.bin',import.meta.url)
-  const bytes=existsSync(pack)?readFileSync(pack):null
+  const packPath=new URL('./dist/landscape.bin',import.meta.url)
+  const bytes=existsSync(packPath)?readFileSync(packPath):null
   const models=bytes?unpackModels(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length)):null
-  for(const kind of ['stone','cart','trail','dirt']){
-    const path={type:'Road',kind,linear:true,width:kind==='trail'?.1:.23,points:[[-2,0],[2,0]]}
+  for(const [kind,{width}] of Object.entries(styles)){
+    const path={type:'Road',kind,linear:true,width,points:[[-2,0],[2,0]]}
     const net=roadNetwork([path])
     const fine=roadSurface(scene,g,null,net,height,clear,[],n)
     const high=fine.sample(.17,.025),low=fine.sample(.17,-.025)
     assert(high<2.014&&low>1.986)
-    assert(fine.details.length>0)
+    assert(fine.clearance.length>0)
     assert.equal(fine.sample(0,.9),undefined)
     assert(scene.children[0].geometry.attributes.position.array.every(Number.isFinite))
-    const group=new T.Group(),plan=planPlaces(w,net,height,clear,clear)
-    populate(group,w,(x,z)=>fine.sample(x,z)??height(x,z),clear,[],[],net,[],plan,models,null,fine.details)
-    if(models)assert(group.children.some(m=>m.geometry===models.cliff||m.geometry===models.rockpile))
-    assert(group.children.every(m=>m.instanceMatrix.array.every(Number.isFinite)))
+    // A bare, dry slope has no scenery of its own. Grading must never
+    // spawn isolated wall blocks, posts or cliff props along the path.
+    const plan={lots:[],stops:[],walls:[]}
+    for(const pack of models?[models,null]:[null]){
+      const group=new T.Group()
+      populate(group,w,(x,z)=>fine.sample(x,z)??height(x,z),clear,[],[],net,[],plan,pack,null,fine.clearance)
+      assert.equal(group.children.length,0,kind+' should leave both shoulders clear')
+    }
     fine.dispose()
     assert.equal(scene.children.length,0)
     assert.deepEqual(g.index.array,start)

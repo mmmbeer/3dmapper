@@ -1,10 +1,11 @@
+import {anchors,segmentAt} from './segments.js'
 import {coverAt,climateAt} from './climate.js'
 import {landform,wooded} from './layers.js'
 import {kit} from './optional-kit.js'
 import {castleGate} from './models.js'
 import {valleyPatch,setValley} from './valleys.js'
 import {paving,defaultScale} from './paving.js?v=20'
-import {roadSurface} from './roadbed.js'
+import {roadSurface} from './roadbed.js?v=33'
 import {regionProposal} from './regions.js'
 import {ruralProposal} from './rural.js'
 import {canMove} from './landmarks.js'
@@ -20,7 +21,7 @@ import {coastPlan,coastBins,binAt} from './coast.js'
 import {planBridges,onBridge} from './bridges.js'
 import {deposits,volcanicEffects} from './basalt.js'
 import {drawLava,smoke} from './volcanoes.js'
-import {populate} from './scenery.js'
+import {populate} from './scenery.js?v=33'
 import {surfaces,isWater,defaultRiver} from './biomes.js'
 import {planPlaces,drawStreets,chooseSites,enoughLots} from './settlements.js'
 const N=320, stride=N+1, step=span/N
@@ -104,7 +105,18 @@ export function terrain(scene){
     }
     const dx=(rand(q,r,seed+3)-.5)*.69,dz=(rand(q,r,seed+2)-.5)*.72
     const vent=rim?{x:x+dx*.15,z:z+dz*.15,seed,since:f.erupted,radius:mountain?.38:.24}:null
-    cells[idx(q,r)]={x,z,b,vent,variant:world.variants?.[k]?seed:null,h:mountain?.69:shape.level,relief:shape.relief,
+    // Store the small landforms once per edited cell, outside the mesh loop.
+    const patches=[]
+    const mask=f?.hills|f?.peaks|f?.pools
+    if(mask)anchors.forEach(([u,v],i)=>{
+      const bit=1<<i
+      if(!(mask&bit))return
+      // Anchor small pools to a vertex so even the smallest has visible water.
+      const pool=!!(f.pools&bit)
+      patches.push({x:pool?Math.round((x+u)/step)*step:x+u,
+        z:pool?Math.round((z+v)/step)*step:z+v,pool,peak:!!(f.peaks&bit)})
+    })
+    cells[idx(q,r)]={x,z,b,vent,patches,groves:f?.groves,gaps:f?.gaps,baseId,variant:world.variants?.[k]?seed:null,h:mountain?.69:shape.level,relief:shape.relief,
       water,c,dry,rim,island,local:f?.relief,forest:wooded(world,k),rain,cold:baseId===5||b===10||b===12,
       dx,dz,peak:1.1+rand(q,r,seed)*1.65}
   }
@@ -117,7 +129,7 @@ export function terrain(scene){
     const r=Math.round(v/1.5)
     let h=0,rr=0,g=0,b=0,sum=0,peaks=0,stone=0,relief=0,land=0
     let vent=Infinity,cap=0,forest=0,rain=0,feature,facet=0
-    let cliffs=0,shore=0,desert=0,coral=0,pool=0,cold=0,support=0,weightSum=0
+    let tint,cliffs=0,shore=0,desert=0,coral=0,pool=0,cold=0,support=0,weightSum=0
     for(let y=r-1;y<=r+1;y++){
       const q=Math.round(u/root-y/2)
       for(let a=q-1;a<=q+1;a++){
@@ -145,6 +157,24 @@ export function terrain(scene){
           const ripple=noise(x*2.1,z*2.1,cell.variant)-.5
           h+=f*ripple*(cell.water?.065:.15)
           if(cell.water)coral+=f*(ripple+.5)*.24
+        }
+        if(cell.groves||cell.gaps){
+          const dx=x-cell.x,dz=z-cell.z
+          if(Math.max(Math.abs(dx),Math.abs(dx)*.5+Math.abs(dz)*root/2)<=root/2){
+            const bit=1<<segmentAt(dx,dz)
+            if(cell.groves&bit)tint=palette[cell.cold?10:1]
+            if(cell.gaps&bit)tint=palette[cell.baseId===3?0:cell.baseId]
+          }
+        }
+        for(const patch of cell.patches){
+          const d=Math.hypot(x-patch.x,z-patch.z)
+          if(d>.42)continue
+          if(patch.pool)pool=Math.max(pool,clamp((.34-d)*6))
+          else if(!cell.vent){
+            const t=clamp(1-d/(.37+.06*rough+.04*detail))
+            const height=patch.peak?.59*t**1.12:.205*t*t*(3-2*t)
+            facet=Math.max(facet,height*(.89+.073*cell.peak))
+          }
         }
         if(cell.b===14){
           // Keep tiny features anchored even when the surrounding sea or sand changes.
@@ -256,6 +286,7 @@ export function terrain(scene){
     }else{
       if(land)col.setRGB(rr/land,g/land,b/land)
       else col.copy(palette[17])
+      if(tint)col.lerp(tint,.82)
       if(pool)col.lerp(bank,clamp(pool*2.5))
       if(facet>.18)col.lerp(rock,clamp((facet-.18)*3.45))
       if(stone>0)col.lerp(rock,clamp((h-1-forest/sum*.6)*2)*clamp(stone*5))
@@ -541,7 +572,7 @@ export function terrain(scene){
   const wetAt=sampleField(wet)
   function scenery(){
     objects.children.forEach(m=>m.dispose?.());objects.clear()
-    const mills=populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.details,wetAt,cover)
+    const mills=populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.clearance,wetAt,cover)
     const plume=smoke(objects,vents,elevation)
     motion={
       visible:camera=>mills?.visible(camera)||plume?.visible(camera)||heat?.visible(camera)||current?.visible(camera),

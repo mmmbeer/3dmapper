@@ -1,3 +1,4 @@
+import {anchors,localSegment} from './segments.js'
 import {coverAt,climateAt} from './climate.js'
 import {landform,wooded} from './layers.js'
 import {inSite} from './outlines.js'
@@ -25,7 +26,7 @@ const detailed=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specu
 const pines=['#1c6950','#28794a','#165d4a','#358a4e','#196954','#509944']
 const oak=['#88bb36','#bace45','#6ba93c','#669f2d','#e5ad39']
 const stones=['#858682','#a7a399','#73767c','#646970']
-export function populate(group,w,height,trail,bridges,branches,network,channels,plan,models,coast,roadCuts=[],wetAt=()=>0,cover){
+export function populate(group,w,height,trail,bridges,branches,network,channels,plan,models,coast,roadClearance=[],wetAt=()=>0,cover){
   const {junctions}=network
   const parts={}, dummy=new T.Object3D(), color=new T.Color()
   function place(shape,tint,x,y,z,sx,sy,sz,angle=0,tilt=0,rise=0){
@@ -127,33 +128,9 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
   }
   // Keep the full roadside clear of overhanging boulders and trees.
   const roadside=new Set()
-  for(const {x,z,half} of roadCuts){
+  for(const {x,z,half} of roadClearance){
     for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
       if(Math.hypot(i,j)/7<=half+.265)roadside.add(bucket(x+i/7,z+j/7))
-    }
-  }
-  // Fit short, sheared courses of masonry to the downhill shoulder.
-  // Exposed cut faces get Fairway cliff fragments and talus instead.
-  for(const {x,z,nx,nz,half,drop,cut,kind,run} of roadCuts){
-    const angle=Math.atan2(-nz,nx),trailPath=kind==='trail'
-    const u=x+nx*half,v=z+nz*half
-    if(reserved(u,v)||trail(u,v))continue
-    const y=height(u,v),roll=rand(Math.floor(run*12),Math.round(x*30),w.seed)
-    const rise=height(u-nz*.078,v+nx*.078)-height(u+nz*.078,v-nx*.078)
-    if(drop>.105&&y>.18&&!trailPath&&Math.abs(rise)<.19){
-      const h=Math.min(.29,drop+.026),stone=kind==='stone'||kind==='snow'
-      place('cube',stone?0x766e65:0x876e58,u,y-h*.5,v,.035,h+.01,.171,angle,0,rise)
-      place('cube',roll<.5?0xc3b49a:0xb9a789,u,y+.012,v,.043,.018,.169,angle,0,rise)
-      if(roll<.24)place('cube',stone?0xb6ac9d:0x74543c,u,y+.031,v,.034,.092,.034,angle)
-    }
-    if(!models)continue
-    const X=x-nx*(half+.066),Z=z-nz*(half+.066)
-    if(cut>.09&&roll<.57&&!reserved(X,Z)&&!trail(X,Z)){
-      const h=Math.min(.32,cut*.95)
-      place(cut>.185?'cliff':'rockpile',roll<.3?0xa29c94:0x8c8a89,
-        X,height(X,Z)-h*.67,Z,.164,h,.098,Math.atan2(nx,nz))
-    }else if(trailPath&&drop>.093&&roll<.18){
-      place('rockpile',0xb4a694,u,y-.018,v,.066,.069,.047,angle)
     }
   }
   // Use the actual channel banks for riparian palms, not a global moisture guess.
@@ -169,6 +146,14 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
     if(wetAt(x,z)<.16||climateAt(w,x,z).cold>.48)continue
     if(palms.some(([u,v])=>Math.hypot(x-u,z-v)<.63))continue
     palms.push([x,z]);palm(x,y,z,.33+t*.38)
+  }
+  const clipped=Object.values(w.features??{}).some(f=>f.gaps||f.groves)
+  // Candidates from adjacent cells can cross the boundary. Test the trunk
+  // against the actual patch, including holes in a full-size forest.
+  function customCover(x,z){
+    if(!clipped)return false
+    const k=key(...hex(x,z)),f=w.features?.[k]
+    return (f?.gaps||f?.groves)&&(f.gaps|f.groves)&(1<<localSegment(k,x,z))
   }
   for(const k of Object.keys(w.cells)){
     const feature=w.features?.[k],forest=wooded(w,k),volcano=feature?.volcano
@@ -200,6 +185,31 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
     }
     if(id===17)continue
     const {jungle:rain,cold}=coverAt(w,k,cx,cz)
+    if(feature?.groves||feature?.pools){
+      const original=seed
+      for(const [i,[dx,dz]] of anchors.entries()){
+        const bit=1<<i,pool=feature.pools&bit
+        if(!pool&&!(feature.groves&bit))continue
+        // Independent seeds keep every other patch fixed during a stroke.
+        seed=original;serial=1100+i*100
+        const phase=rng()*6
+        let planted=0
+        for(let j=0;j<12&&planted<3;j++){
+          const a=phase+j*2.4,d=pool?.29+.06*rng():.15+.068*rng()
+          const x=cx+dx+Math.cos(a)*d,z=cz+dz+Math.sin(a)*d,y=height(x,z)
+          if(y<.12||y>2.08||!allowed(x,z))continue
+          if(volcano&&Math.hypot(x-cx,z-cz)<(id===3?.82:.57))continue
+          if(feature.peaks&bit&&d<.18)continue
+          if(pool&&cold<.5)palm(x,y,z,.28+.08*rng())
+          else{
+            const snowy=w.cells[k]===5||cold>.56
+            tree(x,y,z,.34+.12*rng(),snowy||y>1.17||rng()<.18,snowy)
+          }
+          planted++
+        }
+      }
+      seed=original;serial=0
+    }
     if(id===14){
       for(let i=0;i<5;i++){
         const a=i*1.257+.23*rng(),d=.59
@@ -239,7 +249,7 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
         if([0,2,4,9].includes(id))species=rng()<dry?4:0
       }else continue
       if(mountain&&(y>1.96||a<.18))species=3
-      if(!allowed(x,z))continue
+      if(!allowed(x,z)||customCover(x,z))continue
       const size=.55+rng()*.24
       const s=[1,10,11].includes(species)?size*(.69+.31*Math.max(trees,tropical))*(.78+.22*high):size
       if(species===11||species===21){

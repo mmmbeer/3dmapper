@@ -1,3 +1,4 @@
+import {segmentAt,woods} from './segments.js'
 import {landform,wooded} from './layers.js'
 import {distance,closest} from './landmarks.js'
 import {mix,hex,key,noise,clamp} from './world.js'
@@ -34,13 +35,15 @@ export function farmland(w){
       const f=w.features?.[k]
       const local=f?.volcano||f?.relief===3
       const id=local?w.cells[k]:landform(w,k)
-      const edges=[]
+      const edges=[],xCenter=Math.sqrt(3)*(q+r/2),zCenter=r*1.5
       for(const [a,b] of [[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]]){
-        if(wooded(w,key(q+a,r+b)))edges.push([a+b/2,b*.8660254])
+        if(wooded(w,key(q+a,r+b),xCenter+.9*(a+b/2),zCenter+.9*b*.8660254))edges.push([a+b/2,b*.8660254])
       }
-      cell={local,open:!excluded.has(id)&&!wooded(w,k),edges,x:Math.sqrt(3)*(q+r/2),z:r*1.5}
+      const blocked=woods(f)|f?.peaks|f?.pools
+      cell={local,blocked,open:!excluded.has(id)&&(!!f||!wooded(w,k)),edges,x:xCenter,z:zCenter}
       cache.set(k,cell)
     }
+    if(cell.blocked&(1<<segmentAt(x-cell.x,z-cell.z)))return false
     if(!cell.open||cell.local&&Math.hypot(x-cell.x,z-cell.z)<.72)return false
     for(const [u,v] of cell.edges){
       const gap=.8660254-(x-cell.x)*u-(z-cell.z)*v

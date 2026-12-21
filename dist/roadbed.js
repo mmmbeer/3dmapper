@@ -48,7 +48,7 @@ export function profile(road,height){
 // Replace only quads touched by a cut. Original triangles outside the
 // corridor retain their exact height and color, including at tile seams.
 export function roadSurface(scene,geometry,material,network,height,wet,villages,n){
-  const step=64/n,stride=n+1,tiles=new Map(),details=[]
+  const step=64/n,stride=n+1,tiles=new Map(),clearance=[]
   const inTown=(x,z)=>villages.some(v=>inSite(v,[x,z],.14))
   for(const road of network.strokes){
     const {kind,width}=road,trail=kind==='trail'
@@ -72,11 +72,10 @@ export function roadSurface(scene,geometry,material,network,height,wet,villages,
         if(!tiles.has(key))tiles.set(key,[])
         tiles.get(key).push(seg)
       }
-      if(strength<.65||a.run-last<.115||details.length>12000)continue
+      if(strength<.65||a.run-last<.115||clearance.length>12000)continue
       last=a.run
-      const low=left<right?-1:1
-      details.push({x,z,nx:nx*low,nz:nz*low,half,kind,width,run:a.run,
-        drop:(a.bed+b.bed)/2-Math.min(left,right),cut:Math.max(left,right)-(a.bed+b.bed)/2})
+      // Leave room for the graded banks without placing any props on them.
+      clearance.push({x,z,half})
     }
   }
   if(!tiles.size)return
@@ -117,7 +116,7 @@ export function roadSurface(scene,geometry,material,network,height,wet,villages,
       const y=mix(base,target,weight),p=3*offset
       xyz[p]=x;xyz[p+1]=y;xyz[p+2]=z
       // Expose soil on the embankment and weathered rock in the backslope.
-      const tint=bed<0?clamp(Math.abs(y-base)*8)*.83:0
+      const tint=ease(clamp(-bed/.06))*clamp(Math.abs(y-base)*6)*.62
       const shade=y>base?[.36,.226,.116]:[.245,.208,.174]
       for(let c=0;c<3;c++){
         const a=3*k+c,b=a+stride*3
@@ -160,5 +159,5 @@ export function roadSurface(scene,geometry,material,network,height,wet,villages,
     }
     geometry.index.needsUpdate=true
   }
-  return {sample,dispose,details}
+  return {sample,dispose,clearance}
 }

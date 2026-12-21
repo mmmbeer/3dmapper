@@ -219,7 +219,7 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
     grades[i]=h
     if(h>.022){
       const b=landform(world,key(...hex(x,z)),x,z)??7
-      rough[i]=surfaces[b].cost+(b===3&&wooded(world,key(...hex(x,z)))?.4:0)
+      rough[i]=surfaces[b].cost+(b===3&&wooded(world,key(...hex(x,z)),x,z)?.4:0)
       variation[i]=noise(x*.52,z*.52,world.seed+318)**2
       // Sample beyond individual mesh facets. Favor notches with high
       // shoulders and two descending approaches over exposed ridge tops.

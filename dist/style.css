@@ -264,3 +264,6 @@ dialog.panel{max-height:92dvh;overflow:auto}
   #options .reroll{font-size:12px}
   #options .feature-mode button{height:26px}
 }
+#options .scope button{gap:6px;white-space:nowrap}
+#options .scope [aria-pressed=true]{color:#ffc17c;background:#41392f;box-shadow:inset 0 0 0 1px #ffa45990}
+#options .scope button:disabled{opacity:.45;cursor:default}
