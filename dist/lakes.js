@@ -1,5 +1,6 @@
+import {defaultRiver} from './biomes.js'
 import {clamp,mix} from './world.js'
-import {Queue} from './rivers.js'
+import {Queue} from './priority-queue.js'
 
 // Priority flood from the sea. The first visit to a vertex gives the
 // lowest water level at which it has a connected escape to the ocean.
@@ -38,10 +39,11 @@ export function watershed(base,n,ocean){
     if(level[k]<=base[k]||labels[k]>=0)continue
     const cells=[k],surface=level[k],id=pools.length
     labels[k]=id
-    let depth=0,spill=-1
+    let depth=0,spill=-1,volume=0
     for(let i=0;i<cells.length;i++){
       const j=cells[i]
       depth=Math.max(depth,surface-base[j])
+      volume+=surface-base[j]
       if(base[next[j]]===surface&&spill<0)spill=next[j]
       adjacent(j,b=>{
         if(labels[b]<0&&level[b]===surface&&base[b]<surface){
@@ -50,16 +52,16 @@ export function watershed(base,n,ocean){
         }
       })
     }
-    pools.push({id,cells,depth,spill,surface,area:cells.length*step*step})
+    pools.push({id,cells,depth,spill,surface,meanDepth:volume/cells.length,area:cells.length*step*step})
   }
   return {pools,labels,next,point,index,level,step,stride,base}
 }
 
 // Re-evaluate river occupancy on every edit, reusing the terrain flood
 // until the ground changes. Don't drown existing roads or settlements.
-export function reservoirs(field,network,villages,vents){
+export function reservoirs(field,network,villages,vents,marsh=()=>false){
   const {pools,labels,base,point,index,next,level,step,stride}=field
-  const available=new Set(pools.filter(p=>p.spill>=0&&p.surface<.82&&p.depth>=.016&&p.area>=.32))
+  const available=new Set(pools.filter(p=>p.spill>=0&&p.surface<.82&&p.depth>=.04&&p.area>=.32))
   function reserve(x,z,r){
     const k=index(x,z),d=Math.ceil(r/step)
     for(let i=-d;i<=d;i++)for(let j=-d;j<=d;j++)available.delete(pools[labels[k+i+j*stride]])
@@ -70,18 +72,36 @@ export function reservoirs(field,network,villages,vents){
   const lakes=new Set()
   const poolAt=(x,z)=>pools[labels[index(x,z)]]
   const wet=(x,z)=>lakes.has(poolAt(x,z))
-  function basinAt(x,z,h){
+  // Limit flooded area in map hexes, using the same width-squared
+  // contribution as the flow graph. Deep bowls and painted marshes
+  // can hold more water than a shallow hollow on a plain.
+  const hexArea=1.5*Math.sqrt(3)
+  const marshes=new Map()
+  function capacity(pool,width=defaultRiver){
+    const strength=clamp((width/defaultRiver)**2,0,2)
+    const ordinary=.5+1.5*strength
+    if(pool.area<=ordinary*hexArea)return ordinary*hexArea
+    if(!marshes.has(pool))marshes.set(pool,pool.cells.some(k=>marsh(...point(k))))
+    const bonus=marshes.get(pool)?5:pool.meanDepth>=.14?3:0
+    return (ordinary+bonus*Math.min(1,strength))*hexArea
+  }
+  function eligible(pool,width){
+    return available.has(pool)&&pool.area<=capacity(pool,width)
+  }
+  // Grazing the damp rim should leave the user's downstream stroke intact.
+  const immersion=pool=>Math.max(.018,pool.depth*.1)
+  function basinAt(x,z,h,width){
     const pool=poolAt(x,z)
-    return available.has(pool)&&h<pool.surface-.001?pool:null
+    return eligible(pool,width)&&h<pool.surface-immersion(pool)?pool:null
   }
   // A spring can reach a low pond before the far coast. Aim inside
   // its rim so rounding the final bend cannot miss the water.
-  function targets(sinks,source){
+  function targets(sinks,source,width){
     const [x,z]=point(source)
     for(const pool of available){
-      if(pool.surface>base[source]-.028||pool.id===labels[source])continue
+      if(!eligible(pool,width)||pool.surface>base[source]-.028||pool.id===labels[source])continue
       for(const k of pool.cells){
-        if(sinks.has(k)||pool.surface-base[k]<.009)continue
+        if(sinks.has(k)||pool.surface-base[k]<=immersion(pool))continue
         const [u,v]=point(k)
         if(Math.hypot(u-x,v-z)>.9)sinks.set(k,{x:u,z:v})
       }
@@ -94,9 +114,9 @@ export function reservoirs(field,network,villages,vents){
     const reached=new Set(),kept=[],feeders=[]
     for(const a of nodes){
       if(a.up.length&&!reached.has(a))continue
-      const pool=basinAt(a.x,a.z,a.h)
+      const path=a.up[0]?.path??a.down[0]?.path
+      const pool=basinAt(a.x,a.z,a.h,path?.width)
       if(pool){
-        const path=a.up[0]?.path??a.down[0]?.path
         if(path)feeders.push({a,pool,path})
         continue
       }
@@ -124,7 +144,7 @@ export function reservoirs(field,network,villages,vents){
       const [x,z]=point(k),h=level[k]
       return {x,z,h,sea:next[k]<0,bed:h,up:[],down:[],flow:0,run:0}
     }
-    for(const {a,pool,path} of feeders){
+    for(const {a,pool,path,overflow=false} of feeders){
       // One invisible hydraulic connection per inlet carries discharge
       // across the flat surface, without drawing a line through the lake.
       a.h=a.bed=pool.surface
@@ -137,10 +157,12 @@ export function reservoirs(field,network,villages,vents){
       let prev=lip
       for(let k=next[pool.spill];k>=0;k=next[k]){
         const lower=pools[labels[k]]
-        if(available.has(lower)&&lower!==pool){
+        // Permit one downstream pond per feeder. Beyond it follow the
+        // drainage route to the sea without flooding every small dip.
+        if(lower!==pool&&eligible(lower,path.width)&&(!overflow||outlets.has(lower))){
           const bank=vertex(k)
           link(prev,bank,path)
-          feeders.push({a:bank,pool:lower,path})
+          feeders.push({a:bank,pool:lower,path,overflow:true})
           break
         }
         const join=drains.get(k)

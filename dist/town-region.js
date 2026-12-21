@@ -4,7 +4,7 @@ import {expansion} from './expansion.js'
 import {inside,inSite} from './outlines.js'
 import {between} from './parcels.js'
 import {subdivide} from './urban.js'
-import {Queue} from './rivers.js'
+import {Queue} from './priority-queue.js'
 import {rand,hex,key} from './world.js'
 
 const bounds=(poly,i)=>[Math.min(...poly.map(p=>p[i])),Math.max(...poly.map(p=>p[i]))]

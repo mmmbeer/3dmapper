@@ -1,7 +1,7 @@
 import {kit} from './optional-kit.js'
 import * as T from './lib/three.module.min.js'
 import {hex,key,rand,mix,clamp} from './world.js'
-import {catalog} from './path-models.js?v=20'
+import {catalog} from './path-models.js'
 import {onBridge} from './bridges.js'
 
 export const defaultScale=2.4
