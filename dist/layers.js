@@ -12,7 +12,9 @@ export function layers(w,k){
   return legacy[id]??[id,w.features?.[k]??{}]
 }
 export function validFeatures(base,f){
-  if(!groups.Land.includes(base)||!f||typeof f!=='object'||Array.isArray(f))return false
+  if(!f||typeof f!=='object'||Array.isArray(f))return false
+  if(groups.Coast.includes(base))return f.volcano===true&&Object.keys(f).length===1
+  if(!groups.Land.includes(base))return false
   return Object.keys(f).length>0&&Object.entries(f).every(([name,v])=>
     name==='relief'?[2,3].includes(v):v===true&&(
       name==='forest'||name==='volcano'||name==='oasis'&&base===4&&!f.relief&&!f.volcano))
@@ -33,11 +35,11 @@ export function splitGenerated(w){
 export function editCell(w,k,id,remove=false){
   const [base,old]=layers(w,k),f={...old}
   if(!groups.Features.includes(id)){
-    if(!groups.Land.includes(id))return {base:id,f:{},same:(w.cells[k]??7)===id}
+    if(!groups.Land.includes(id))return {base:id,f:{},same:!old.volcano&&(w.cells[k]??7)===id}
     if(id!==4)delete f.oasis
     return {base:id,f,same:base===id&&![11,12,13].includes(w.cells[k])}
   }
-  if(!groups.Land.includes(base))return {reason:'Paint land first'}
+  if(!groups.Land.includes(base)&&!(id===22&&groups.Coast.includes(base)))return {reason:'Paint land first'}
   const name=({1:'forest',2:'relief',3:'relief',14:'oasis',22:'volcano'})[id]
   const value=name==='relief'?id:true
   const same=old[name]===value
@@ -55,8 +57,8 @@ export function editCell(w,k,id,remove=false){
 export function paintCell(w,k,edit,submerge=false){
   if(edit.reason||edit.same&&!submerge)return false
   store(w,k,edit.base,edit.f)
-  if(edit.base===7&&!submerge)delete w.cells[k]
-  if(isWater(edit.base)&&w.variants)delete w.variants[k]
+  if(edit.base===7&&!edit.f.volcano&&!submerge)delete w.cells[k]
+  if(isWater(edit.base)&&!edit.f.volcano&&w.variants)delete w.variants[k]
   return true
 }
 

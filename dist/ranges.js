@@ -1,7 +1,15 @@
 import {center,key,clamp,rand,noise,mix,localSeed} from './world.js'
+import {groups} from './biomes.js'
 import {landform} from './layers.js'
 import {featureBins} from './coast.js'
 
+// Scale both the ridge and the crater above it from the underlying brush.
+export function coneScale(w,k){
+  const f=w.features?.[k]
+  if(!f?.volcano||f.relief===3)return 1
+  if(groups.Coast.includes(w.cells[k]))return .32
+  return f.relief===2 ? .74 : .55
+}
 export function peakHeight(x,z,q,r,seed,local){
   return 1.52+noise(x*.28,z*.28,seed+97)*.67+rand(q,r,local)*.56
 }
@@ -16,7 +24,7 @@ export function rangeBins(w){
   for(const k of Object.keys(w.cells)){
     if(landform(w,k)!==3)continue
     const [q,r]=k.split(',').map(Number),[x,z]=center(q,r),s=localSeed(w,k)
-    const h=peakHeight(x,z,q,r,w.seed,s)
+    const h=peakHeight(x,z,q,r,w.seed,s)*coneScale(w,k)
     nodes.set(k,{k,q,r,x:x+.42*(rand(q,r,s+3)-.5),z:z+.42*(rand(q,r,s+2)-.5),h})
   }
   for(const a of nodes.values()){

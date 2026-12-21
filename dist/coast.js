@@ -74,7 +74,9 @@ export function coastPlan(world){
     let nx=0,nz=0,water=0,backing=0
     const upland=high(id)
     const feature=world.features?.[k]
-    const loneCone=feature?.volcano&&feature.relief!==3&&!around.includes(3)
+    // Small volcanic islands already taper to sea level. A cliff ring
+    // would rise above their flanks and trap lava behind the shoreline.
+    if(feature?.volcano&&(isWater(world.cells[k])||world.cells[k]===17))continue
     for(const [i,d] of dirs.entries()){
       const other=around[i],wet=isWater(other)
       if(wet&&sea.has(key(q+d.q,r+d.r))){
@@ -88,7 +90,7 @@ export function coastPlan(world){
       if(!upland&&!bench)continue
       const drop=relief(id)-(wet?0:relief(other))
       // Ordinary inland mountain slopes descend through generated foothills.
-      if(!wet&&id===3&&!loneCone)continue
+      if(!wet&&id===3)continue
       if(!wet&&(drop<1.08||high(other)||[14,15,16,17].includes(other)))continue
       const u=x+d.x*root/2,v=z+d.z*root/2
       const fetch=wet&&isWater(at(d,2))?(isWater(at(d,3))?1:.5):0

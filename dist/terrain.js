@@ -13,9 +13,10 @@ import * as T from './lib/three.module.min.js'
 import {center,hex,key,span,root,noise,rand,localSeed,mix,clamp} from './world.js'
 import {floodWeight,carve,drainage,drawRivers,rivers} from './rivers.js'
 import {roadNetwork,roadPlanner,drawRoads} from './roads.js?v=20'
-import {rangeBins,rangeHeight,peakHeight} from './ranges.js'
+import {rangeBins,rangeHeight,peakHeight,coneScale} from './ranges.js'
 import {coastPlan,coastBins,binAt} from './coast.js'
 import {planBridges,onBridge} from './bridges.js'
+import {drawLava,smoke} from './volcanoes.js'
 import {populate} from './scenery.js'
 import {surfaces,isWater,defaultRiver} from './biomes.js'
 import {planPlaces,drawStreets,chooseSites,enoughLots} from './settlements.js'
@@ -54,6 +55,8 @@ export function terrain(scene){
     vec4 trail=texture2D(routes,vec2(p.x,-p.y)/64.+.5);
     if(trail.b>trail.r)trail.a*=smoothstep(.0,.067,land.y);
     diffuseColor.rgb=mix(diffuseColor.rgb,trail.rgb,trail.a);
+    float heat=smoothstep(.69,.95,trail.r)*(1.-smoothstep(.11,.22,trail.b))*trail.a;
+    totalEmissiveRadiance+=trail.rgb*heat*.64;
     vec2 period=vec2(1.73205081,3.);
     vec2 a=mod(p+period*.5,period)-period*.5;
     vec2 b=mod(p,period)-period*.5;
@@ -79,8 +82,10 @@ export function terrain(scene){
     const shape=surfaces[form]
     const dry=[4,9,14].includes(baseId)
     const mountain=b===3
-    const rim=f?.volcano ? .69+peakHeight(x,z,q,r,world.seed,seed)+.48 : 0
+    const size=coneScale(world,k)
+    const rim=f?.volcano ? .69+(peakHeight(x,z,q,r,world.seed,seed)+.48)*size : 0
     const c=palette[baseId===3?0:baseId].clone()
+    if(f?.volcano&&(isWater(baseId)||baseId===17))c.copy(rock)
     if(f?.relief===2)c.lerp(palette[dry?9:2],baseId===5?.07:.53)
     if(f?.forest)c.lerp(palette[baseId===5?10:1],dry?.48:.86)
     let rain=0
@@ -89,9 +94,11 @@ export function terrain(scene){
       rain=jungle
       c.lerp(palette[11],jungle*.92).lerp(palette[12],cold*(baseId===5?.12:.88))
     }
-    cells[idx(q,r)]={x,z,b,variant:world.variants?.[k]?seed:null,h:mountain?.69:shape.level,relief:shape.relief,
-      water,c,dry,rim,forest:wooded(world,k),rain,cold:baseId===5||b===10||b===12,
-      dx:(rand(q,r,seed+3)-.5)*.69,dz:(rand(q,r,seed+2)-.5)*.72,peak:1.1+rand(q,r,seed)*1.65}
+    const dx=(rand(q,r,seed+3)-.5)*.69,dz=(rand(q,r,seed+2)-.5)*.72
+    const vent=rim?{x:x+dx*.23,z:z+dz*.23,seed}:null
+    cells[idx(q,r)]={x,z,b,vent,variant:world.variants?.[k]?seed:null,h:mountain?.69:shape.level,relief:shape.relief,
+      water,c,dry,rim,size,forest:wooded(world,k),rain,cold:baseId===5||b===10||b===12,
+      dx,dz,peak:1.1+rand(q,r,seed)*1.65}
   }
   const col=C(0)
   function compute(i,j){
@@ -137,9 +144,9 @@ export function terrain(scene){
           if(cell.rim){
             // Restrict the bowl to the summit. Outer flanks can only add
             // height, so multiple vents share the ridgeline between them.
-            const d=Math.hypot(x-cell.x-cell.dx*.23,z-cell.z-cell.dz*.23)
+            const d=Math.hypot(x-cell.vent.x,z-cell.vent.z)
             vent=Math.min(vent,d)
-            const slope=cell.rim-2.05*Math.max(0,d-.38)+.23*rough+.12*detail
+            const slope=cell.rim-(.85+1.2*cell.size)*Math.max(0,d-.38)+.23*rough+.12*detail
             cap=Math.max(cap,slope)
           }else if(cell.b!==3){
             const dist=Math.hypot(dx-cell.dx,dz-cell.dz)
@@ -298,6 +305,7 @@ export function terrain(scene){
       }
       for(const k of dirty)compute(k%stride,Math.floor(k/stride))
     }
+    vents=cells.filter(cell=>cell?.vent).map(cell=>cell.vent)
     pos.needsUpdate=color.needsUpdate=true
     geometry.computeBoundingSphere()
   }
@@ -336,6 +344,9 @@ export function terrain(scene){
     }
   }
   const wet=new Float32Array(base.length)
+  let vents=[],flows=[]
+  const lavaCells=new Set()
+  const lavaKey=(x,z)=>Math.round(x*8)+512+1024*Math.round(z*8)
   function paths(list){
     clearSurface()
     lastTown=undefined
@@ -397,8 +408,16 @@ export function terrain(scene){
     drawRoads(ctx,clipped)
     drawRivers(ctx,channels)
     mask=ctx.getImageData(0,0,atlas.width,atlas.height).data
+    lavaCells.clear()
     surface=roadSurface(scene,geometry,mat,crossings.network,elevation,onRiver,world.villages,N)
     tiles=paving(scene,clipped,world,elevation,onRiver,bridges,tileScale)
+    // Route after channels and road cuts. Keep the water mask separate so
+    // the planner never mistakes lava for a river or a bridge crossing.
+    flows=vents.length?drawLava(ctx,vents,elevation,nearPath):[]
+    for(const path of flows)for(const p of path){
+      const k=lavaKey(p.x,p.z)
+      for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)lavaCells.add(k+i+j*1024)
+    }
     plan=planPlaces(world,network,elevation,nearPath,onRiver,{
       channels,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12)
     })
@@ -407,9 +426,9 @@ export function terrain(scene){
   }
   const objects=new T.Group()
   scene.add(objects)
-  let mask,plan,mills
+  let mask,plan,motion
   const pixel=(x,z)=>4*(Math.floor((x+32)*scale)+atlas.width*Math.floor((z+32)*scale))
-  const nearPath=(x,z)=>mask[pixel(x,z)+3]>15||onBridge(bridges,x,z,.08)
+  const nearPath=(x,z)=>mask[pixel(x,z)+3]>15||lavaCells.has(lavaKey(x,z))||onBridge(bridges,x,z,.08)
   const onRiver=(x,z)=>{
     const i=pixel(x,z)
     return mask[i+3]>20&&mask[i+2]>mask[i]
@@ -422,7 +441,12 @@ export function terrain(scene){
   const wetAt=sampleField(wet)
   function scenery(){
     objects.children.forEach(m=>m.dispose?.());objects.clear()
-    mills=populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.details,wetAt,cover)
+    const mills=populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.details,wetAt,cover)
+    const plume=smoke(objects,vents,elevation)
+    motion={
+      visible:camera=>mills?.visible(camera)||plume?.visible(camera),
+      update(seconds){mills?.rotate(seconds);plume?.update(seconds)}
+    }
   }
   // Moving the pointer within a painted region previews the same update.
   // Reuse it until a map redraw, a different site or a new tool option.
@@ -489,5 +513,5 @@ export function terrain(scene){
   const previewRural=(item,extra=[])=>ruralProposal(item,plan,world,network,elevation,nearPath,onRiver,[...plan.rural,...extra])
   const movable=(p,id)=>canMove(plan,world,elevation,nearPath,p,id)
   const previewRegion=item=>regionProposal(item,plan,world,network,elevation,nearPath,onRiver)
-  return {setPavingScale,detail:(cam,h)=>tiles?.update(cam,h),previewRegion,previewRural,get mills(){return mills},previewSite,onRiver,movable,get plan(){return plan},hasIslet,setModels,roads,canBuild,suggestSites,get bridges(){return bridges},get network(){return network},trace,follow,seedRivers,get channels(){return channels},snapshot:()=>Object.assign(pos.clone(),{surface}),mesh,grid,elevation,ground,paths,scenery,rebuild}
+  return {setPavingScale,detail:(cam,h)=>tiles?.update(cam,h),previewRegion,previewRural,get motion(){return motion},get flows(){return flows},previewSite,onRiver,movable,get plan(){return plan},hasIslet,setModels,roads,canBuild,suggestSites,get bridges(){return bridges},get network(){return network},trace,follow,seedRivers,get channels(){return channels},snapshot:()=>Object.assign(pos.clone(),{surface}),mesh,grid,elevation,ground,paths,scenery,rebuild}
 }

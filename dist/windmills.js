@@ -55,7 +55,7 @@ export function windmills(group,mills){
 }
 
 // Keep the depth of the static landscape for correct occlusion. While
-// the camera is still, restore its color and redraw only moving sails.
+// the camera is still, restore its color and redraw only moving sails and smoke.
 export function windLayer(renderer,scene,camera){
   const quadScene=new T.Scene(),quadCamera=new T.OrthographicCamera(-1,1,1,-1,0,1)
   const surface=new T.ShaderMaterial({
@@ -77,14 +77,14 @@ export function windLayer(renderer,scene,camera){
     }
     renderer.copyFramebufferToTexture(saved)
   }
-  function draw(mills,seconds,restore){
+  function draw(motion,seconds,restore){
     const bg=scene.background
     renderer.autoClear=false
     scene.background=null
     camera.layers.set(1)
     try{
       if(restore)renderer.render(quadScene,quadCamera)
-      mills.rotate(seconds)
+      motion.update(seconds)
       renderer.render(scene,camera)
     }finally{
       camera.layers.set(0)
