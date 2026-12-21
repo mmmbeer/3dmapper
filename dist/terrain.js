@@ -11,6 +11,7 @@ import {canMove} from './landmarks.js'
 import {riverWeight} from './scale.js'
 import * as T from './lib/three.module.min.js'
 import {brush,center,hex,key,span,root,noise,rand,localSeed,mix,clamp} from './world.js'
+import {currents} from './currents.js'
 import {floodWeight,carve,drainage,drawRivers,rivers} from './rivers.js'
 import {roadNetwork,roadPlanner,drawRoads} from './roads.js?v=20'
 import {rangeBins,rangeHeight,peakHeight} from './ranges.js'
@@ -115,11 +116,16 @@ export function terrain(scene){
     const r=Math.round(v/1.5)
     let h=0,rr=0,g=0,b=0,sum=0,peaks=0,stone=0,relief=0,land=0
     let vent=Infinity,cap=0,forest=0,rain=0,feature,facet=0
-    let cliffs=0,shore=0,desert=0,coral=0,pool=0,cold=0
+    let cliffs=0,shore=0,desert=0,coral=0,pool=0,cold=0,support=0,weightSum=0
     for(let y=r-1;y<=r+1;y++){
       const q=Math.round(u/root-y/2)
       for(let a=q-1;a<=q+1;a++){
         const cell=cells[idx(a,y)],dx=u-cell.x,dz=v-cell.z
+        // Use unwarped distance for broad coastal grades. Fine noise
+        // should move the waterline without pulling a whole ridge with it.
+        const radial=Math.max(0,1-((x-cell.x)**2+(z-cell.z)**2)/5.76)**2
+        weightSum+=radial
+        if(!cell.water)support+=radial
         let f=1-(dx*dx+dz*dz)/4.25
         if(f<=0)continue
         f=f*f*f
@@ -172,8 +178,10 @@ export function terrain(scene){
     }
     const ridge=ranges.get(binAt(x,z))
     if(ridge&&land){
-      // Keep cliffs at the waterline and leave pools intact.
-      const weight=clamp((land/sum-.38)*2.1)
+      // Taper exposed slopes from the crest down to the sea. A broad
+      // land shoulder carries more relief than an isolated headland.
+      const shoulder=clamp((support/weightSum-.16)/.84)
+      const weight=shoulder*clamp((land/sum-.21)*2)
       const rise=rangeHeight(ridge.items,x,z,seed,rough)*weight
       peaks=Math.max(peaks,rise)+.25*Math.min(peaks,rise)
       stone=Math.max(stone,rise*.24)
@@ -187,7 +195,7 @@ export function terrain(scene){
     if(pool)h=mix(h,-.085,pool**3)
     // Reshape only the shared face. Preserve the summit, vegetation and
     // neighboring valley. Use the strongest face where two edges meet.
-    let face=0,rise=0,bedrock=0,summit=0,summitRock=false
+    let face=0,rise=0,contribution=0,bedrock=0,summit=0,summitRock=false
     const local=bins.get(binAt(x,z))
     if(local)for(const part of local.items){
       const dx=x-part.x,dz=z-part.z
@@ -209,24 +217,26 @@ export function terrain(scene){
       if(mask<=0)continue
       if(part.wet)bedrock=Math.max(bedrock,mask)
       if(!part.cliff)continue
-      // A narrow, fractured break in grade, with a wave-cut toe.
-      const weight=mask*clamp((.59-Math.abs(along))*3.35)
-      if(weight>face){
-        face=weight
-        const crest=clamp((.16-along)*4.7)
-        rise=(crest-.5)*(.64+.55*part.strength)
-        if(rise<0)rise=Math.max(rise,Math.min(0,(part.wet?-.1:.15)-h))
-      }
+      // Adjacent faces share their grade at corners. Only the lower
+      // shoulder breaks into rock, with a gentler toe below it.
+      const weight=mask*clamp((.65-Math.abs(along))*2.4)
+      const crest=clamp((.27-along)*1.83)
+      const ledge=(crest*crest*(3-2*crest)-.5)*(.11+.26*part.strength)
+      face=Math.max(face,weight)
+      rise+=weight*ledge
+      contribution+=weight
     }
-    h+=rise*face
+    if(contribution)h+=face*rise/contribution
     if(summit>0)h=Math.max(h,summit)
-    h+=facet
+    // Keep detail on top of an existing flank from forming a second
+    // vertical step where two scales of relief overlap.
+    h+=facet*(1-.55*clamp((h-.62)*.95))
     if(feature&&feature.b!==3&&vent<.8){
       const rim=feature.rim+.105*rough+.054*detail
       const t=clamp((vent-.24)/(.48+.08*rough+.055*detail))
       const bowl=clamp((.25-vent)/.15)
       const depth=feature.island?.14:.22
-      const flank=mix(rim,Math.max(0,h),t*(1.35-.35*t))
+      const flank=mix(Math.max(rim,h),Math.max(0,h),t*(1.35-.35*t))
       h=mix(h,flank-depth*bowl,clamp((.77-vent)*10))
     }else if(feature?.b===3&&vent<1.2){
       const apron=clamp((1.2-vent)*2.25)*clamp((land/sum-.42)*2.4)
@@ -257,7 +267,7 @@ export function terrain(scene){
       if(cliffs)col.lerp(slate,clamp(cliffs/sum*4)).lerp(palette[8],clamp((h-1.27)*6)*.7)
       if(summit>0)col.copy(summitRock?rock:palette[17])
       const stoneCoast=Math.max(bedrock,clamp((cliffs+shore)*3/sum),summitRock?1:0)
-      col.lerp(slate,face*.95)
+      col.lerp(slate,face*.68)
       col.lerp(sand,clamp((.267-h)*9)*(1-stoneCoast)*(1-pool))
       col.lerp(slate,stoneCoast*clamp((.44-h)*4)).lerp(foam,clamp(1-h*23))
       if(feature&&feature.b!==3)vent*=1.55
@@ -274,7 +284,7 @@ export function terrain(scene){
     color.setXYZ(k,col.r,col.g,col.b)
     col.toArray(dryColors,k*3)
   }
-  let surface,tiles,tileScale=defaultScale,clipped
+  let current,surface,tiles,tileScale=defaultScale,clipped
   const natural=new Float32Array(pos.count),beforeTown={getY:k=>natural[k]}
   const protectedBank=new Uint8Array(pos.count)
   function valley(site){
@@ -293,6 +303,8 @@ export function terrain(scene){
      field.getY(k+1)*(1-b)+field.getY(k+stride)*(1-a)+field.getY(k+stride+1)*(a+b-1)
   }
   function clearSurface(){
+    current?.dispose()
+    current=undefined
     tiles?.dispose()
     tiles=undefined
     surface?.dispose()
@@ -473,6 +485,7 @@ export function terrain(scene){
     })
     drawStreets(ctx,plan)
     tex.needsUpdate=true
+    current=currents(scene,channels,elevation,tex)
   }
   const objects=new T.Group()
   scene.add(objects)
@@ -497,8 +510,8 @@ export function terrain(scene){
     const mills=populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.details,wetAt,cover)
     const plume=smoke(objects,vents,elevation)
     motion={
-      visible:camera=>mills?.visible(camera)||plume?.visible(camera)||heat?.visible(camera),
-      update(seconds){mills?.rotate(seconds);plume?.update(seconds);heat?.update(seconds)}
+      visible:camera=>mills?.visible(camera)||plume?.visible(camera)||heat?.visible(camera)||current?.visible(camera),
+      update(seconds){mills?.rotate(seconds);plume?.update(seconds);heat?.update(seconds);current?.update(seconds)}
     }
   }
   // Moving the pointer within a painted region previews the same update.

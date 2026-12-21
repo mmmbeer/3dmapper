@@ -506,18 +506,6 @@ export function drawRivers(ctx,channels){
       }
     }
   }
-  // Broken highlights suggest turbulence on steep sections without a
-  // continuous animation loop in the editor.
-  ctx.strokeStyle='#cdfaffab'
-  for(const {samples} of channels)for(let i=1;i<samples.length;i++){
-    const p=samples[i-1],q=samples[i],t=rand(Math.round(p.x*60),Math.round(p.z*60),79)
-    if(t>(p.h>.85 ? .42 : .095)||p.h<.04)continue
-    const dx=q.x-p.x,dz=q.z-p.z,l=Math.hypot(dx,dz)||1
-    const shift=(t*13%1-.5)*.66*p.width/l
-    const x=p.x-dz*shift,z=p.z+dx*shift
-    ctx.lineWidth=Math.min(.025,p.width*.14)
-    ctx.beginPath();ctx.moveTo(x,z);ctx.lineTo(x+dx*1.4,z+dz*1.4);ctx.stroke()
-  }
 }
 
 // Saturation runs farther into low ground at a meander. A rising bank
