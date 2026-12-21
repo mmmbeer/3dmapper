@@ -16,7 +16,7 @@ const detailed=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specu
 const pines=['#1c6950','#28794a','#165d4a','#358a4e','#196954','#509944']
 const oak=['#88bb36','#bace45','#6ba93c','#669f2d','#e5ad39']
 const stones=['#858682','#a7a399','#73767c','#646970']
-export function populate(group,w,height,trail,bridges,branches,network,channels,plan,models){
+export function populate(group,w,height,trail,bridges,branches,network,channels,plan,models,coast){
   const {junctions}=network
   const parts={}, dummy=new T.Object3D(), color=new T.Color()
   function place(shape,tint,x,y,z,sx,sy,sz,angle=0,tilt=0,rise=0){
@@ -203,6 +203,44 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
         for(let j=0;j<3;j++)place('crag',c,x+j*.053,y+.038,z+rng()*.074,.032,.045,.032)
       }
     }
+  }
+  // Align contiguous blocks to the exposed face. Probe the finished
+  // surface so the foot follows the waterline and clears river mouths.
+  for(const edge of coast?.edges??[]){
+    const {x,z,dx,dz,cliff,wet,strength}=edge
+    seed=rand(Math.round(x*32),Math.round(z*32),w.seed+401)*2**31|0;serial=0
+    const count=cliff?3:5
+    for(let j=0;j<count;j++){
+      const t=(j+.23+.54*rng())/count-.5
+      let u=x-t*dz,v=z+t*dx
+      if(wet&&!cliff){
+        // Find the last dry point along the shore normal.
+        let offset=-.48
+        while(offset<.72&&height(u+offset*dx,v+offset*dz)>.055)offset+=.08
+        if(offset>=.72||offset<=-.48)continue
+        u+=offset*dx;v+=offset*dz
+      }else{u+=dx*.09;v+=dz*.09}
+      if(!allowed(u,v))continue
+      const base=height(u+dx*.14,v+dz*.14)
+      const top=height(u-dx*.21,v-dz*.21)
+      if(cliff&&top-base<.29)continue
+      const size=cliff?.36+.19*rng():.14+(.16+.21*strength)*rng()
+      const h=cliff?Math.min(1.65,top-base+.07+.15*rng()):size*(.36+.35*rng())
+      const a=Math.atan2(dx,dz)+(rng()-.5)*.52
+      if(models){
+        const name=cliff?(rng()<.16?'pillar':'cliff'):(rng()<.54?'cluster':'rockpile')
+        place(name,choose(stones),u,base-.075,v,size,h,size*.79,a)
+      }else place('crag',choose(stones),u,base+h*.39,v,size*.55,h*.63,size*.44,a)
+    }
+  }
+  for(const {x,z,radius,angle,rocky} of coast?.islets??[]){
+    const y=height(x,z)
+    if(y<.06||!allowed(x,z))continue
+    seed=rand(Math.round(x*64),Math.round(z*64),w.seed+409)*2**31|0;serial=0
+    if(!rocky&&radius>.39){palm(x,y,z,radius*1.18);continue}
+    if(rocky&&radius>.43&&rng()<.42)tree(x,y,z,radius*1.09,true,false)
+    else if(models)place(rocky?'boulder':'rockpile',choose(stones),x,y-radius*.4,z,radius*1.12,radius*.77,radius*.73,-angle)
+    else place('crag',choose(stones),x,y,z,radius*.54,radius*.46,radius*.38,-angle)
   }
   for(const {x,z,angle,width,len,kind} of bridges){
     if(height(x,z)<.012)continue

@@ -76,7 +76,8 @@ export function generate(seed=931,mode='example'){
     }
     if(id!==7)world.cells[key(q,r)]=id
   }
-  // Resolve coast from a snapshot so the order of cells cannot grow land.
+  // Reserve a two-hex shelf for offshore ridges. Derive the coastline
+  // from a snapshot so earlier water decisions never grow new land.
   const land=new Set(Object.keys(world.cells))
   for(let r=-11;r<=11;r++)for(let q=-16;q<=16;q++){
     const [x,z]=center(q,r),k=key(q,r)
@@ -85,20 +86,16 @@ export function generate(seed=931,mode='example'){
     let id=world.cells[k]
     if(id===undefined){
       if(neighbors)id=z>1&&n(3,43)>.59?20:19
-      else if(Math.hypot(x,z)<(mode==='archipelago'?19:15)&&n(2.4,44)>.84)id=17
-      else if(Math.hypot(x,z)<21&&n(6,42)>.48)id=18
+      else if(Math.hypot(x,z)<21&&n(6,42)>.48&&!brush(q,r,2).some(p=>land.has(key(...p))))id=18
     }else if(mode==='example'){
       if(id===1)id=z>2.8?11:z< -4?10:n(3,8)>.56?8:1
       else if(id===4)id=x>10.7?9:4
       else if(id===2&&z< -6)id=12
-      if(neighbors<6&&x< -7&&z<1)id=15
-      else if(neighbors<6&&z>4&&x>5)id=16
     }else if(neighbors===1)id=17
-    else if(neighbors<6&&n(4,121)>.57)id=n(3,39)>.47?15:16
     if(id!==undefined)world.cells[k]=id
   }
   if(mode==='example'){
-    Object.assign(world.cells,{'7,-2':14,'-1,3':13,'-2,3':13,'4,4':16,'5,4':17,'6,4':20,'5,5':20,'-7,4':17,'2,-5':10})
+    Object.assign(world.cells,{'7,-2':14,'-1,3':13,'-2,3':13,'5,4':17,'6,4':20,'5,5':20,'-7,4':17,'2,-5':10})
     function add(type,width,...points){world.paths.push({type,width,points})}
     add('River',.36,[0,-4],[-.6,-2.5],[-.2,-1.7],[1,-.8],[.3,.5],[-.9,1.2],[-1,2.1],[.15,2.95],[1,3.55],[1,4.5],[.25,5.45],[.3,6.4],[.8,7.8],[.6,9])
     add('River',.22,[-4,-1],[-3.5,-.05],[-2,.23],[-1.6,.75],[-.9,1.2])

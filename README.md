@@ -14,6 +14,16 @@ Open [localhost:8000](http://localhost:8000) in a WebGL 2 browser. The editor sa
 
 The application uses vendored JavaScript and fonts. It runs without a build step. To host it, serve the contents of `dist/`.
 
+## Coastlines
+
+Paint hills or mountains next to water. Gradual slopes form rocky shores. Steep drops can form cliffs. Extend a ridge into open water to create a headland. Some headlands produce a chain of two to five small islands.
+
+Use **Coast → Tiny island** to place an island by hand. Paint **Water** over a generated island to submerge it. Deep water, coral reefs and enclosed lakes exclude new chains. Maps with older painted cliffs and rocky shores still load.
+
+The editor derives the coast from the map seed and neighboring hexes. It uses relief, open water distance and local coastline shape as approximations. It does not simulate erosion over time.
+
+The placement rules draw on [procedural rock modeling](https://perso.liris.cnrs.fr/apeytavi/website/publication/hal-04360946/), [graph-based archipelago generation](https://www.dangsch.at/2017/05/procedural-generation-of-3d-maps/) and [drowned coastal hills in Maine](https://www.nps.gov/articles/000/upload/TwHP-Lessons_16maineisland.pdf).
+
 ## Scenery
 
 The editor uses procedural scenery by default. The private 3D assets and compiled model pack are excluded from Git. The [scenery tools](tools/scenery/README.md) describe how to rebuild the optional pack with authorized access to the source assets. To load a local pack, put it in `dist/landscape.bin` and open [the editor with detailed scenery](http://localhost:8000/?models=1).

@@ -1,7 +1,8 @@
 import * as T from './lib/three.module.min.js'
-import {center,key,span,root,noise,rand,mix,clamp} from './world.js'
+import {center,hex,key,span,root,noise,rand,mix,clamp} from './world.js'
 import {carve,drainage,drawRivers,rivers} from './rivers.js'
 import {roadNetwork,roadPlanner,drawRoads} from './roads.js'
+import {coastPlan,coastBins,binAt} from './coast.js'
 import {populate} from './scenery.js'
 import {surfaces,isWater,defaultRiver} from './biomes.js'
 import {planPlaces,drawStreets,chooseSites} from './settlements.js'
@@ -50,7 +51,7 @@ export function terrain(scene){
   scene.add(mesh)
   const ocean=new T.Mesh(new T.PlaneGeometry(600,600).rotateX(-Math.PI/2),new T.MeshLambertMaterial({color:deep}))
   ocean.position.y=-.02;scene.add(ocean)
-  let cells=[],seed,world
+  let cells=[],seed,world,coast,bins
   const idx=(q,r)=>(r+25)*96+q+48
   function setCell(q,r,b){
     const [x,z]=center(q,r)
@@ -101,6 +102,41 @@ export function terrain(scene){
     h+=cliff*(.94+.17*rough+.085*detail)
     if(isle)h=mix(h,.36+.13*rough,isle)
     if(pool)h=mix(h,-.085,pool**3)
+    // Reshape only the shared face. Preserve the summit, vegetation and
+    // neighboring valley. Use the strongest face where two edges meet.
+    let face=0,rise=0,bedrock=0,summit=0,summitRock=false
+    const local=bins.get(binAt(x,z))
+    if(local)for(const part of local.items){
+      const dx=x-part.x,dz=z-part.z
+      if(part.radius){
+        const ca=Math.cos(part.angle),sa=Math.sin(part.angle)
+        const t=Math.hypot((dx*ca+dz*sa)/part.radius,(dz*ca-dx*sa)/part.width)
+        const d=Math.max(0,t+.19*rough+.12*detail)
+        if(d>2.05)continue
+        // Raised shoals connect below sea level, with open channels
+        // between the irregular emergent peaks.
+        h=Math.max(h,-.08-.28*Math.max(0,d-1))
+        const top=part.top*(1-d**(part.rocky?1.8:1.35))
+        if(top>summit){summit=top;summitRock=part.rocky}
+        continue
+      }
+      const along=dx*part.dx+dz*part.dz+.11*rough+.06*detail
+      const across=Math.abs(dx*part.dz-dz*part.dx)
+      const mask=clamp((.84-across)*3.1)*clamp((.73-Math.abs(along))*3.2)
+      if(mask<=0)continue
+      if(part.wet)bedrock=Math.max(bedrock,mask)
+      if(!part.cliff)continue
+      // A narrow, fractured break in grade, with a wave-cut toe.
+      const weight=mask*clamp((.59-Math.abs(along))*3.35)
+      if(weight>face){
+        face=weight
+        const crest=clamp((.16-along)*4.7)
+        rise=(crest-.5)*(.64+.55*part.strength)
+        if(rise<0)rise=Math.max(rise,Math.min(0,(part.wet?-.1:.15)-h))
+      }
+    }
+    h+=rise*face
+    if(summit>0)h=Math.max(h,summit)
     let light=1+m*.26+rough*.09+detail*.055
     if(h<=0){
       col.copy(sea).lerp(shallows,clamp((h+.45)*2.8)**1.5).lerp(foam,clamp((h+.063)*13))
@@ -117,7 +153,9 @@ export function terrain(scene){
       col.lerp(snow,clamp((h-2.17+.4*rough+.19*detail)*6))
       if(cold)col.lerp(snow,clamp(cold/sum)*clamp((h-1.5+rough*.68)*3))
       if(cliffs)col.lerp(slate,clamp(cliffs/sum*4)).lerp(palette[8],clamp((h-1.27)*6)*.7)
-      const stoneCoast=clamp((cliffs+shore)*3/sum)
+      if(summit>0)col.copy(summitRock?rock:palette[17])
+      const stoneCoast=Math.max(bedrock,clamp((cliffs+shore)*3/sum),summitRock?1:0)
+      col.lerp(slate,face*.95)
       col.lerp(sand,clamp((.267-h)*9)*(1-stoneCoast)*(1-pool))
       col.lerp(slate,stoneCoast*clamp((.44-h)*4)).lerp(foam,clamp(1-h*23))
     }
@@ -135,17 +173,27 @@ export function terrain(scene){
   }
   function ground(w,changes){
     basin=null
+    const previous=bins
+    coast=coastPlan(w)
+    bins=coastBins(coast)
     if(!changes){
       world=w;seed=w.seed
       for(let r=-23;r<=23;r++)for(let q=-34;q<=34;q++)setCell(q,r,w.cells[key(q,r)]??7)
       for(let j=0;j<=N;j++)for(let i=0;i<=N;i++)compute(i,j)
     }else{
       for(let [q,r] of changes)setCell(q,r,w.cells[key(q,r)]??7)
-      for(let [q,r] of changes){
-        const [x,z]=center(q,r)
-        for(let j=Math.max(0,Math.floor((z+29.3)/step));j<=Math.min(N,(z+34.7)/step);j++)
-        for(let i=Math.max(0,Math.floor((x+29.3)/step));i<=Math.min(N,(x+34.7)/step);i++)compute(i,j)
+      const dirty=new Set()
+      function mark(x,z,size){
+        for(let j=Math.max(0,Math.floor((z+32)/step));j<=Math.min(N,Math.ceil((z+32+size)/step));j++)
+        for(let i=Math.max(0,Math.floor((x+32)/step));i<=Math.min(N,Math.ceil((x+32+size)/step));i++)dirty.add(j*stride+i)
       }
+      for(const [q,r] of changes){
+        const [x,z]=center(q,r)
+        mark(x-2.7,z-2.7,5.4)
+      }
+      for(const [k,bin] of previous)if(!bins.has(k))mark(bin.x,bin.z,2)
+      for(const [k,bin] of bins)if(previous.get(k)?.signature!==bin.signature)mark(bin.x,bin.z,2)
+      for(const k of dirty)compute(k%stride,Math.floor(k/stride))
     }
     pos.needsUpdate=color.needsUpdate=true
     geometry.computeBoundingSphere()
@@ -264,7 +312,7 @@ export function terrain(scene){
   }
   function scenery(){
     objects.children.forEach(m=>m.dispose?.());objects.clear()
-    populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models)
+    populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast)
   }
   function canBuild(site){
     const sample=planPlaces({...world,villages:[site]}, {...network,strokes:[]},elevation,nearPath,onRiver)
@@ -273,5 +321,11 @@ export function terrain(scene){
   function rebuild(w){ground(w);paths(w.paths);scenery()}
   const suggestSites=walls=>chooseSites(world,network,elevation,onRiver,canBuild,walls)
   function setModels(data){models=data;scenery()}
-  return {setModels,roads,canBuild,suggestSites,get network(){return network},trace,seedRivers,get channels(){return channels},snapshot:()=>pos.clone(),mesh,grid,elevation,ground,paths,scenery,rebuild}
+  function hasIslet(q,r){
+    return coast.islets.some(p=>{
+      const [a,b]=hex(p.x,p.z)
+      return a===q&&b===r
+    })
+  }
+  return {hasIslet,setModels,roads,canBuild,suggestSites,get network(){return network},trace,seedRivers,get channels(){return channels},snapshot:()=>pos.clone(),mesh,grid,elevation,ground,paths,scenery,rebuild}
 }

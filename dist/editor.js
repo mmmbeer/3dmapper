@@ -259,6 +259,7 @@ function select(t){
       '<button data-group="'+g+'" aria-pressed="'+(g===category)+'">'+g+'</button>').join('')+'</div>'+
       '<div id="tiles">'+groups[category].map(i=>'<button data-biome="'+i+'">'+tile(i)+biomes[i]+icon('check')+'</button>').join('')+'</div>'
   }
+  if(t==='Terrain'&&category==='Coast')content+='<p>Hills and mountains form rocky shores and cliffs. Headlands can create island chains.</p>'
   if(t==='Erase')content=['Paths','Places','Terrain'].map(name=>'<button class="choice" aria-pressed="'+(erasing===name)+'">'+name+'</button>').join('')+'<p>'+(erasing==='Terrain'?'Replace painted terrain with water.':erasing==='Paths'?'Touch a road or river to remove the whole stroke.':'Touch a settlement to remove it.')+'</p>'
   if(t==='Places'){
     const subtitles={Village:'Cottages and a green',Town:'Market and town hall',City:'Districts and a keep'}
@@ -404,8 +405,10 @@ function stroke(p){
       const [q,r]=hex(prev[0]+(p[0]-prev[0])*i/n,prev[1]+(p[1]-prev[1])*i/n)
       for(const [a,b] of brush(q,r,radius)){
         let k=key(a,b)
-        if((map.cells[k]??7)===id)continue
-        if(id===7)delete map.cells[k];else map.cells[k]=id
+        // Explicit water over a derived island keeps it submerged on reload.
+        const submerge=id===7&&land.hasIslet(a,b)
+        if((map.cells[k]??7)===id&&!submerge)continue
+        if(id===7&&!submerge)delete map.cells[k];else map.cells[k]=id
         changes.push([a,b])
       }
     }
@@ -642,7 +645,7 @@ $('png').onclick=()=>{
   land.grid.value=old;redraw()
 }
 $('help').onclick=()=>modal('Editor controls',`
-<p>Drag to paint. Regions includes mixed forests, tundra and desert oases. Rivers green the low banks of deserts. Coast includes cliffs, islands, reefs and water depths.</p>
+<p>Drag to paint. Regions includes mixed forests, tundra and desert oases. Rivers green the low banks of deserts. Hills and mountains form rocky shores and cliffs where they meet water. Headlands can form chains of small islands. Use Coast → Tiny island to place one by hand, or paint Water over a chain to clear it.</p>
 <p>Use Places to build or resize a settlement. Choose its size and wall setting, then click the settlement to apply. Generate places looks for gentle slopes near roads and water. Roads leave gates in walls. Inns and trading posts appear automatically along long routes.</p>
 <p>In Road, choose a surface and drag from start to finish. Draw follows your stroke. Route uses your bends as waypoints and follows the terrain between them.</p>
 <p>A gold ring marks where a road will join another. Cross a road to make a junction or a river to add a bridge. Connect places adds links on the same landmass. Undo removes the batch.</p>

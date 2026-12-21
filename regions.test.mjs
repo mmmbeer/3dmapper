@@ -11,8 +11,9 @@ const dry=()=>.4,clear=()=>false
 const road={type:'Road',linear:true,kind:'dirt',width:.18,points:[[-14,0],[14,0]]}
 const plan=(villages=[],paths=[],height=dry,occupied=clear,river=clear)=>
   planPlaces({seed:931,villages},roadNetwork(paths),height,occupied,river)
-test('Each biome has a palette item, route cost and repeatable terrain',()=>{
-  assert.equal(new Set(Object.values(groups).flat()).size,22)
+test('Brushes and legacy shores have route costs and repeatable terrain',()=>{
+  const brushes=new Set(Object.values(groups).flat())
+  assert.deepEqual(surfaces.map((_,id)=>id).filter(id=>!brushes.has(id)),[15,16])
   for(const [id,surface] of surfaces.entries()){
     assert(!tile(id).includes('undefined'))
     assert(Number.isFinite(surface.cost))
@@ -27,7 +28,7 @@ test('Each biome has a palette item, route cost and repeatable terrain',()=>{
     assert.deepEqual(validate(w),generate(seed,'archipelago'))
     for(const id of Object.values(w.cells))all.add(id)
   }
-  for(let id=8;id<22;id++)assert(all.has(id),surfaces[id].name)
+  for(let id=8;id<22;id++)assert.equal(all.has(id),brushes.has(id),surfaces[id].name)
 })
 test('River and road defaults shrink without rescaling saved strokes',()=>{
   assert.equal(Math.round((defaultRiver/.48)**2*100),44)
