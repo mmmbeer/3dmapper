@@ -35,7 +35,7 @@ export class Queue {
 
 // Label sea-connected water before incision. A closed, zero-height lake
 // should never produce a coastal fan or outrank an actual ocean outlet.
-export function drainage(getHeight,n=320){
+export function drainage(getHeight,n=320,seed=931){
   const stride=n+1,size=stride*stride,step=64/n
   const point=i=>[i%stride*step-32,Math.floor(i/stride)*step-32]
   const index=(x,z)=>clamp(Math.round((x+32)/step),0,n)+stride*clamp(Math.round((z+32)/step),0,n)
@@ -99,6 +99,60 @@ export function drainage(getHeight,n=320){
     const path=search(start,new Map(),end,corridor)
     return reverse?path?.reverse():path
   }
+  // The drainage search pins the outlet and finds a safe valley. Pick
+  // a winding channel within it by comparing cross sections from bank
+  // to bank. Each candidate keeps its cheapest connected upstream path.
+  function meander(line,sinks){
+    const run=[0],last=line.length-1
+    for(let i=1;i<=last;i++)run.push(run[i-1]+Math.hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1]))
+    if(run[last]<.85)return line
+    const source=index(...line[0]),roll=i=>rand(source,i,seed+457)
+    let side=roll(0)<.5?-1:1,from=0,to=.48+.68*roll(1),start=0,end=side*(.39+.24*roll(2)),bend=3
+    let prev=[{point:line[0],h:sample(...line[0]),cost:0,offset:0}]
+    for(let i=1;i<=last;i++){
+      const [x,z]=line[i],h=sample(x,z),ds=run[i]-run[i-1]
+      // Alternating bars deflect flow on broad flats. Vary their spacing
+      // and strength with the map seed, fading out at the exact junction.
+      while(run[i]>to){
+        from=to
+        to+=.98+.98*roll(bend++)
+        start=end
+        side=-side
+        end=side*(.33+.31*roll(bend++))
+      }
+      const a=line[Math.max(0,i-2)],b=line[Math.min(last,i+2)]
+      const dx=b[0]-a[0],dz=b[1]-a[1],span=Math.hypot(dx,dz)||1
+      const grade=Math.max(0,sample(...a)-sample(...b))/span
+      const straight=span/(run[Math.min(last,i+2)]-run[Math.max(0,i-2)]||1)
+      const room=ease((straight-.66)/.32)/(1+2.7*grade)
+      const target=mix(start,end,ease((run[i]-from)/(to-from)))*room*ease((run[last]-run[i])/.91)
+      const next=[],base=sample(...line[i-1])
+      for(let j=-7;j<=7;j++){
+        const offset=j*.09
+        if(j&&(i===last||Math.abs(offset)>room*.66))continue
+        const point=j?[x-dz/span*offset,z+dx/span*offset]:line[i]
+        const y=sample(...point)
+        // Keep the banks below divides and out of other watercourses.
+        if(j&&(!inside(...point)||y<.01||y>h+.037||sinks.has(index(...point))))continue
+        let cost=Infinity,parent
+        for(const p of prev){
+          const length=Math.hypot(point[0]-p.point[0],point[1]-p.point[1])
+          if((j||p.offset)&&(length>ds*1.72||length<ds*.44))continue
+          const mid=sample((point[0]+p.point[0])*.5,(point[1]+p.point[1])*.5)
+          const rise=Math.max(0,mid-p.h)+Math.max(0,y-mid)
+          if((j||p.offset)&&(rise>Math.max(0,h-base)+.014||mid<.0001))continue
+          const value=p.cost+rise*21+.34*(offset-p.offset)**2+.08*(length-ds)**2
+          if(value<cost){cost=value;parent=p}
+        }
+        if(parent)next.push({point,h:y,offset,parent,
+          cost:cost+(offset-target)**2+6*Math.max(-.05,y-h)})
+      }
+      prev=next
+    }
+    const path=[]
+    for(let p=prev[0];p;p=p.parent)path.push(p.point)
+    return path.reverse()
+  }
   function trace(start,channels=[]){
     const source=index(...start),sinks=new Map()
     for(const c of channels)if(!c.delta)for(const p of c.samples){
@@ -119,7 +173,7 @@ export function drainage(getHeight,n=320){
       const y=getHeight(i)
       if(target?i===goal:y<=.0001||sinks.has(i)){
         const p=sinks.get(i),end=target??(p?[p.x,p.z]:point(i))
-        const line=[end]
+        let line=[end]
         for(let j=prev[i];j!==source;j=prev[j])line.push(point(j))
         line.push(start);line.reverse()
         if(!target&&line.length<4)return null
@@ -132,7 +186,8 @@ export function drainage(getHeight,n=320){
           if(target&&h>low+.34)return null
           low=Math.min(low,h)
         }
-        for(let pass=0;pass<3;pass++){
+        if(!target)line=meander(line,sinks)
+        for(let pass=0;pass<(target?3:2);pass++){
           const before=line.slice()
           for(let j=1;j<line.length-1;j++){
             const pt=before[j],mid=pt.map((a,k)=>(before[j-1][k]+2*a+before[j+1][k])/4)

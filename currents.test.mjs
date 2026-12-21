@@ -62,3 +62,50 @@ test('One overlay animates all reaches without rebuilding geometry or changing t
   layer.dispose()
   assert(!scene.getObjectByName('River currents'))
 })
+
+test('Steep grades produce rapids that fade back to calm without mist or falls',()=>{
+  const channels=rivers([reverse],profile,()=>false)
+  const [line]=currentLines(channels,profile)
+  assert(line.some(p=>p.z<2&&p.rapid>.9))
+  assert(line.filter(p=>p.z>4).every(p=>p.rapid===0))
+  assert(line.every(p=>!p.fall&&!p.foam))
+  const scene=new Scene(),layer=currents(scene,channels,profile,null)
+  assert(!scene.getObjectByName('Waterfall mist'))
+  layer.dispose()
+})
+
+test('A sharp drop creates one animated sheet, a foamy landing and mist at the downstream base',()=>{
+  const bed=(x,z)=>.37+Math.min(1,Math.max(0,(3-z)*2.5))
+  const channels=rivers([reverse],bed,()=>false)
+  const [line]=currentLines(channels,bed)
+  const falls=new Set(line.map(p=>p.fall).filter(Boolean))
+  assert.equal(falls.size,1)
+  const [fall]=falls
+  assert(fall.drop>.8&&Math.abs(fall.base.z-3)<.15)
+  assert(line.find(p=>p.run===fall.base.run).foam===1)
+  assert(line.filter(p=>p.z>3.6||p.z<2).every(p=>!p.foam&&!p.fall))
+  const scene=new Scene(),layer=currents(scene,channels,bed,null)
+  const mist=scene.getObjectByName('Waterfall mist')
+  assert(mist.isInstancedMesh&&mist.layers.isEnabled(1))
+  assert(Math.abs(mist.instanceMatrix.array[14]-fall.base.z)<.001)
+  const mesh=scene.getObjectByName('River currents')
+  const {position,whitewater}=mesh.geometry.attributes
+  assert(whitewater.array.every(Number.isFinite))
+  assert(whitewater.count===position.count)
+  assert(Array.from({length:position.count},(_,i)=>i).some(i=>
+    whitewater.getY(i)>.9&&position.getY(i)>bed(position.getX(i),position.getZ(i))+.09))
+  layer.update(7)
+  assert.equal(mist.material.uniforms.seconds.value,7)
+  layer.dispose()
+  assert.equal(scene.children.length,0)
+})
+
+test('A single small step cannot trigger a waterfall, and separated drops have distinct landings',()=>{
+  const step=(z,edge,size)=>Math.min(size,Math.max(0,(edge-z)*3))
+  for(const size of [.17,.8]){
+    const h=(x,z)=>.32+step(z,2,size)+step(z,5,size)
+    const [line]=currentLines(rivers([reverse],h,()=>false),h)
+    const bases=line.filter(p=>p.foam===1)
+    assert.equal(bases.length,size<.3?0:2)
+  }
+})

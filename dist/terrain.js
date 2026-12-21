@@ -355,7 +355,7 @@ export function terrain(scene){
   const scale=atlas.width/span
   let bridges=[],network,planner,models
   function roads(){return planner??=roadPlanner(world,elevation,channels,network)}
-  function hydrology(){return basin??=drainage(field.getY,N)}
+  function hydrology(){return basin??=drainage(field.getY,N,world.seed)}
   function follow(guide){return hydrology().follow(guide)}
   function trace(point){return hydrology().trace(point,channels)}
   // New islands start with a few well-separated headwaters. Commit them
