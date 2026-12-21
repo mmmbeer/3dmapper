@@ -1,3 +1,4 @@
+import {ripples} from './water-texture.js'
 import * as T from './lib/three.module.min.js'
 import {clamp,mix} from './world.js'
 
@@ -188,7 +189,7 @@ export function currents(scene,channels,height,atlas){
   geometry.setIndex(indices)
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,
-    uniforms:{seconds:{value:0},routes:{value:atlas}},
+    uniforms:{seconds:{value:0},routes:{value:atlas},ripples:{value:ripples()}},
     vertexShader:`
       attribute vec3 current;
       attribute vec4 whitewater;
@@ -204,6 +205,7 @@ export function currents(scene,channels,height,atlas){
     fragmentShader:`
       uniform float seconds;
       uniform sampler2D routes;
+      uniform sampler2D ripples;
       varying vec3 stream;
       varying vec4 water;
       varying vec2 coord;
@@ -212,13 +214,15 @@ export function currents(scene,channels,height,atlas){
         float wet=smoothstep(.015,.12,river.b-river.r)*river.a;
         float t=stream.x-seconds;
         float side=stream.y;
-        // Short, staggered glints with softer tails and a bowed front.
-        float lane=side-.32*sin(t*1.47);
-        float phase=t*1.62+.48*sin(t*.93)+.55*lane*lane;
-        float crest=smoothstep(.67,.985,cos(phase));
-        float fleck=smoothstep(.84,.995,cos(phase*1.73+2.1+side*.8));
-        float glint=crest*exp(-lane*lane*4.)+.54*fleck*exp(-pow(abs(side+.38),2.)*8.);
-        float alpha=wet*stream.z*(1.-smoothstep(.58,1.,abs(side)))*glint*.48;
+        // Travel time, not straight-line distance, carries the surface
+        // around bends. Curve the wavefront back towards both banks.
+        float wake=t+side*side*.48;
+        vec3 roll=texture2D(ripples,vec2(wake*.103,side*.163)).rgb-.5;
+        vec3 rill=texture2D(ripples,vec2(wake*.23-seconds*.018,side*.29+roll.z*.07)).rgb-.5;
+        float crest=roll.r+.48*rill.g+.36*roll.b;
+        float glint=smoothstep(.14,.39,crest);
+        float dark=smoothstep(.04,.31,-crest);
+        float alpha=wet*stream.z*(1.-smoothstep(.65,1.,abs(side)))*(.13+.47*glint+.29*dark);
         float rapid=water.x;
         float fall=water.y;
         float foam=water.z;
@@ -226,14 +230,16 @@ export function currents(scene,channels,height,atlas){
         // the sheet plunges, then break up into a foamy pool.
         float wave=t*7.4+side*1.8+1.3*sin(side*5.+t*3.);
         float churn=.5+.27*sin(wave)+.23*cos(t*13.1-side*4.);
-        float froth=smoothstep(.28,.79,churn);
+        float froth=smoothstep(.23,.84,churn+.35*roll.z+.31*rill.y);
         float ribbon=.5+.5*cos(side*9.+1.2*sin(water.w*9.-seconds*5.+side));
         float streak=.5+.5*sin(water.w*19.-seconds*10.+side*4.);
         float spray=max(foam*(.56+.39*froth),fall*(.43+.37*ribbon+.19*streak));
         float edge=1.-smoothstep(.72,1.,abs(side));
         float white=max(spray,wet*rapid*(.19+.72*froth)*stream.z)*edge;
         vec3 ink=mix(vec3(.71,.96,1.),vec3(.9,.99,1.),froth);
-        gl_FragColor=vec4(ink,max(alpha,white));
+        vec3 flow=mix(vec3(.025,.38,.47),vec3(.64,.96,1.),glint);
+        flow=mix(flow,vec3(.001,.061,.112),dark);
+        gl_FragColor=vec4(mix(flow,ink,smoothstep(.01,.34,white)),max(alpha,white));
         #include <colorspace_fragment>
       }`
   })

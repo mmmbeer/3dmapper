@@ -388,7 +388,7 @@ export function carve(channels,base,positions,n=320){
 
 export function drawRivers(ctx,channels){
   // One pass per layer across ALL branches avoids an outline at a join.
-  for(const [mult,color] of [[1.39,'#68956d'],[1.24,'#487f71'],[1.12,'#adede1'],[1,'#48c4dc'],[.74,'#259ccd'],[.43,'#228ec3']]){
+  for(const [mult,color] of [[1.39,'#68956d'],[1.24,'#487f71'],[1.12,'#79c2b7'],[1,'#36adbc'],[.74,'#188fa7'],[.43,'#107795']]){
     ctx.strokeStyle=color
     for(const c of channels){
       for(let i=1;i<c.samples.length;i++){
@@ -396,7 +396,7 @@ export function drawRivers(ctx,channels){
         if(a.h<=.001&&b.h<=.001)continue
         const width=(a.width+b.width)*.5
         if(mult===1.39)ctx.strokeStyle=(c.delta||c.mouth)?'#75ab88':a.h>1?'#7c888d':color
-        if(mult===.43)ctx.strokeStyle=a.h>1?'#89dff1':color
+        if(mult===.43)ctx.strokeStyle=a.h>1?'#4eb6ca':color
         ctx.lineWidth=mult*width
         ctx.beginPath();ctx.moveTo(a.x,a.z);ctx.lineTo(b.x,b.z);ctx.stroke()
       }

@@ -1,3 +1,4 @@
+import {waveExposure} from './wave-exposure.js'
 import {previewSolver} from './worker-previews.js'
 import {solveRoutes,routeSnapshot} from './generation-core.js'
 import {restoreWatershed} from './lakes.js'
@@ -24,6 +25,7 @@ function routesFor(data){
   routes=solveRoutes(world,ground.vents,ground.base,n,basin,routes?.field)
   mesh=shapeMesh(world,ground,routes,n)
   const result=routeSnapshot(routes,world,basin,data.needSea,data.needFlood)
+  if(result.sea)result.exposure=waveExposure(result.sea,n)
   return {...result,mesh,ground:data.full?ground:undefined}
 }
 
@@ -42,6 +44,7 @@ function placesFor(data){
 
 function send(result){
   const transfer=[]
+  if(result.exposure)transfer.push(result.exposure.buffer)
   for(const {matrices,colors} of result.scenery?.parts.values()??[]){
     transfer.push(matrices.buffer,colors.buffer)
   }

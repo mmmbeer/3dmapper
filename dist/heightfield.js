@@ -12,12 +12,12 @@ const C=h=>new T.Color(h)
 const palette=surfaces.map(b=>C(b.tint))
 const basalt=C('#54515b'),cinder=C('#852e22'),lava=C('#ff591a'),magma=C('#ffba37')
 const abyss=C('#103469'),reef=C('#22b7ae'),oasis=C('#35bdd0'),bank=C('#9ac556'),slate=C('#686a78')
-const sand=C('#ffdc93'), foam=C('#caf9e9'),shallows=C('#46d7cf'),sea=C('#237baa'),deep=C('#17588a'),rock=C('#837e87'),snow=C('#f6ffff')
+const sand=C('#ffdc93'), foam=C('#caf9e9'),shallows=C('#46d7cf'),sea=C('#176995'),deep=C('#17588a'),rock=C('#837e87'),snow=C('#f6ffff')
 
 // Only this layer owns the uncarved terrain. Later passes may change the
 // displayed mesh, but never write their cuts back into the source field.
 export function heightfield(pos,color){
-  const base=new Float32Array(pos.count)
+  const base=new Float32Array(pos.count),depthBelow=new Float32Array(pos.count)
   const dryColors=new Float32Array(color.array.length),arid=new Float32Array(pos.count)
   // Geometry, soil and tree cover share one warped neighborhood. Sampling
   // these fields at a tree's actual position also covers adjacent hexes.
@@ -223,8 +223,8 @@ export function heightfield(pos,color){
     }
     let light=1+m*.26+rough*.09+detail*.055
     if(h<=0){
-      col.copy(sea).lerp(shallows,clamp((h+.45)*2.8)**1.5).lerp(foam,clamp((h+.063)*13))
-      col.lerp(abyss,clamp((-.39-h)*4.6))
+      col.copy(sea).lerp(shallows,clamp((h+.42)*2.65)**2.2).lerp(foam,clamp((h+.063)*13))
+      col.lerp(abyss,clamp((-.44-h)*5.3))
       if(coral)col.lerp(reef,clamp(coral/sum*1.2)*(.72+rough*.46))
       if(pool)col.lerp(oasis,.88)
       col.lerp(deep,clamp((Math.max(Math.abs(x),Math.abs(z))-19)/12))
@@ -257,6 +257,7 @@ export function heightfield(pos,color){
       }
     }
     col.multiplyScalar(light)
+    depthBelow[k]=-h
     base[k]=Math.max(0,h)
     pos.setY(k,base[k])
     color.setXYZ(k,col.r,col.g,col.b)
@@ -308,7 +309,7 @@ export function heightfield(pos,color){
     pos.needsUpdate=color.needsUpdate=true
     return {coast,vents:cells.filter(cell=>cell?.vent).map(cell=>cell.vent)}
   }
-  const fields={base,dryColors,arid,treeCover,rainCover}
+  const fields={base,depthBelow,dryColors,arid,treeCover,rainCover}
   // Do not recompute the worker's vertices. Keep the original spatial
   // dependencies so the first incremental edit can remove an old ridge.
   function adopt(w,data){

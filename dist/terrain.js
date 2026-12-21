@@ -1,3 +1,4 @@
+import {waterSurface} from './water-surface.js'
 import {routeMask} from './route-mask.js'
 import {kit} from './optional-kit.js'
 import {castleGate} from './models.js'
@@ -39,7 +40,7 @@ export function terrain(scene,events){
   const color=new T.BufferAttribute(new Float32Array(pos.count*3),3)
   geometry.setAttribute('color',color)
 
-  const {update,adopt,fields,base,arid,treeCover,rainCover}=heightfield(pos,color)
+  const {update,adopt,fields,base,depthBelow,arid,treeCover,rainCover}=heightfield(pos,color)
   const field={getY:i=>base[i]}
   let world,coast,awaitingGround=false
   // Fixed 64 by 64 map. Allow an additional half-span for peaks. Picking
@@ -77,6 +78,7 @@ export function terrain(scene,events){
   const mesh=new T.Mesh(geometry,mat)
   mesh.receiveShadow=mesh.castShadow=true
   scene.add(mesh)
+  const waves=waterSurface(scene,geometry,depthBelow,tex,N)
   const ocean=new T.Mesh(new T.PlaneGeometry(600,600).rotateX(-Math.PI/2),new T.MeshLambertMaterial({color:deep}))
   ocean.position.y=-.02;scene.add(ocean)
   let current,surface,tiles,tileScale=defaultScale,clipped
@@ -90,6 +92,7 @@ export function terrain(scene,events){
     return sampleGrid(x,z,field,N)
   }
   function clearSurface(){
+    waves.hide()
     current?.dispose()
     current=undefined
     tiles?.dispose()
@@ -208,6 +211,7 @@ export function terrain(scene,events){
       }
       const result=restoreRoutes(data,world,vents,base,N,basin,fieldWater)
       basin=result.basin
+      if(data.sea)basin.exposure=data.exposure
       applyRoutes(result,data.mesh)
       client.places(world,finishLayout,mask)
     }))return
@@ -255,6 +259,7 @@ export function terrain(scene,events){
         markLava(lavaCells,flows)
       }
     }
+    waves.refresh(basin.sea,water?.lakes,basin.exposure)
     current=currents(scene,channels,elevation,tex)
   }
   function paintRoutes(){
@@ -308,8 +313,8 @@ export function terrain(scene,events){
     const mills=data?displayScenery(objects,models,data):populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.clearance,sampleField(wet),cover)
     const plume=smoke(objects,vents,elevation)
     motion={
-      visible:camera=>mills?.visible(camera)||plume?.visible(camera)||heat?.visible(camera)||current?.visible(camera),
-      update(seconds){mills?.rotate(seconds);plume?.update(seconds);heat?.update(seconds);current?.update(seconds)}
+      visible:camera=>waves.visible(camera)||mills?.visible(camera)||plume?.visible(camera)||heat?.visible(camera)||current?.visible(camera),
+      update(seconds){waves.update(seconds);mills?.rotate(seconds);plume?.update(seconds);heat?.update(seconds);current?.update(seconds)}
     }
   }
   // Moving the pointer within a painted region previews the same update.
