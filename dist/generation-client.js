@@ -90,5 +90,8 @@ export function generationClient(events,fallback){
     queue.run({type:'preview',request,now:Date.now()},accept)
     return true
   }
-  return {brush,preview,routes,places,setModels,finish,invalidate,get available(){return !!queue},get pending(){return pending}}
+  // The next route edit needs the new bed colors. The current layout,
+  // previews and placement queries depend only on dry ground.
+  function changedDepth(){groundReady=false}
+  return {brush,preview,routes,places,setModels,finish,invalidate,changedDepth,get available(){return !!queue},get pending(){return pending}}
 }

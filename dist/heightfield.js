@@ -28,7 +28,7 @@ const sand=C('#ffdc93'), foam=C('#caf9e9'),shallows=C('#46d7cf'),sea=C('#176995'
 // displayed mesh, but never write their cuts back into the source field.
 export function heightfield(pos,color){
   const base=new Float32Array(pos.count),depthBelow=new Float32Array(pos.count)
-  const shoreRock=new Uint8Array(pos.count)
+  const shoreRock=new Uint8Array(pos.count),shoreDepth=new Float32Array(pos.count)
   const dryColors=new Float32Array(color.array.length),arid=new Float32Array(pos.count)
   // Sample the blended soil, climate and canopy at each trunk position.
   const treeCover=new Float32Array(pos.count),rainCover=new Float32Array(pos.count)
@@ -42,7 +42,11 @@ export function heightfield(pos,color){
     // inside its own footprint, even on the last patch of dry land.
     const b=f?.relief||f?.volcano?baseId:landform(world,k)??7
     const water=isWater(b)||b===17
-    const shape=surfaces[baseId]
+    // Water depth only changes the submerged bed. Keep the reference
+    // grade stable so repainting a bay cannot move a beach or a pier.
+    const seaCell=isWater(baseId)&&!f?.volcano
+    const shape=surfaces[seaCell?7:baseId]
+    const depthScale=seaCell?surfaces[baseId].level/shape.level-1:0
     const dry=dryGround(baseId)
     const mountain=baseId===3
     const island=(f?.relief||f?.volcano)&&!mountain&&(water||!brush(q,r,1).some(([a,b])=>{
@@ -68,17 +72,17 @@ export function heightfield(pos,color){
         z:pool?Math.round((z+v)/step)*step:z+v,pool,peak:!!(f.peaks&bit)})
     })
     cells[idx(q,r)]={x,z,b,vent,patches,groves:f?.groves,gaps:f?.gaps,baseId,variant:world.variants?.[k]?seed:null,h:mountain?.69:shape.level,relief:shape.relief,
-      water,c,dry,rim,island,local:f?.relief,soil,shade,cold:frozenGround(baseId),
+      water,depthScale,c,dry,rim,island,local:f?.relief,soil,shade,cold:frozenGround(baseId),
       dx,dz,peak:1.1+rand(q,r,seed)*1.65}
   }
   const col=C(0)
-  function compute(i,j){
+  function compute(i,j,bedOnly=false){
     const k=j*stride+i,x=pos.getX(k),z=pos.getZ(k)
     const rough=noise(x*2.4,z*2.4,seed)-.5,detail=rand(i,j,seed)-.5
     const m=noise(.56*x,.56*z,seed+30)-.5
     const u=x+.48*m+.17*rough,v=z+.47*(noise(.66*x,.66*z,seed+16)-.5)+.17*detail
     const r=Math.round(v/1.5)
-    let h=0,rr=0,g=0,b=0,sum=0,peaks=0,stone=0,relief=0,land=0
+    let depthChange=0,h=0,rr=0,g=0,b=0,sum=0,peaks=0,stone=0,relief=0,land=0
     const forest=woods.density(x,z)
     let vent=Infinity,cap=0,rain=0,feature,facet=0
     let tint,tintWeight=0,woodChange=0,wetland=0,grass=0,cliffs=0,shore=0,desert=0,coral=0,pool=0,cold=0,support=0,weightSum=0
@@ -94,7 +98,7 @@ export function heightfield(pos,color){
         let f=1-(dx*dx+dz*dz)/4.25
         if(f<=0)continue
         f=f*f*f
-        sum+=f;h+=cell.h*f
+        sum+=f;h+=cell.h*f;depthChange+=cell.depthScale*f
         if(!cell.water){
           land+=f
           const cover=cell.dry?0:forest*(cell.cold?.54:.82)
@@ -257,7 +261,9 @@ export function heightfield(pos,color){
     rainCover[k]=jungle
     let light=1+m*.26+rough*.09+detail*.055
     shoreRock[k]=0
+    shoreDepth[k]=-h
     if(h<=0){
+      h*=1+depthChange/sum
       col.copy(sea).lerp(shallows,clamp((h+.42)*2.65)**2.2).lerp(foam,clamp((h+.063)*13))
       col.lerp(abyss,clamp((-.44-h)*5.3))
       if(coral)col.lerp(reef,clamp(coral/sum*1.2)*(.72+rough*.46))
@@ -300,20 +306,33 @@ export function heightfield(pos,color){
     col.multiplyScalar(light)
     depthBelow[k]=-h
     base[k]=Math.max(0,h)
-    pos.setY(k,base[k])
-    color.setXYZ(k,col.r,col.g,col.b)
+    if(!bedOnly)pos.setY(k,base[k])
+    // Keep any overlay already applied by a bank, lake or road.
+    const offset=3*k
+    if(!bedOnly||pos.getY(k)===0&&color.array[offset]===dryColors[offset]&&
+      color.array[offset+1]===dryColors[offset+1]&&color.array[offset+2]===dryColors[offset+2]){
+      color.setXYZ(k,col.r,col.g,col.b)
+    }
     col.toArray(dryColors,k*3)
   }
 
-  function update(w,changes,edited){
+  function update(w,changes,edited,bedOnly=false){
+    const nextCoast=coastPlan(w)
+    // Explicit Water can cover a procedurally placed islet, or cause
+    // one to move. That changes land and needs the regular rebuild.
+    if(bedOnly&&JSON.stringify(coast?.islets)!==JSON.stringify(nextCoast.islets))return false
     world=w
     seed=w.seed
-    woods=forestField(w)
-    joins=featureJoins(w)
     const previous=bins,previousRanges=ranges
-    ranges=rangeBins(w)
-    coast=coastPlan(w)
-    bins=coastBins(coast)
+    if(!bedOnly||!cells.length){
+      woods=forestField(w)
+      joins=featureJoins(w)
+    }
+    if(!bedOnly){
+      ranges=rangeBins(w)
+      coast=nextCoast
+      bins=coastBins(coast)
+    }
     if(!changes||!cells.length){
       for(let r=-23;r<=23;r++)for(let q=-34;q<=34;q++)setCell(q,r,w.cells[key(q,r)]??7)
     }
@@ -323,7 +342,7 @@ export function heightfield(pos,color){
       const affected=new Map()
       for(const [q,r] of changes)for(const c of brush(q,r,1)){
         const k=key(...c)
-        if(c[0]===q&&c[1]===r||w.features?.[k]?.volcano||w.features?.[k]?.relief)affected.set(k,c)
+        if(c[0]===q&&c[1]===r||!bedOnly&&(isWater(w.cells[k]??7)||w.features?.[k]?.volcano||w.features?.[k]?.relief))affected.set(k,c)
       }
       for(const [k,[q,r]] of affected)setCell(q,r,w.cells[k]??7)
       const dirty=new Set()
@@ -336,7 +355,7 @@ export function heightfield(pos,color){
         mark(x-2.7,z-2.7,5.4)
       }
       // A new connection may divert a ridge farther away than the brush.
-      for(const [old,next] of [[previous,bins],[previousRanges,ranges]]){
+      if(!bedOnly)for(const [old,next] of [[previous,bins],[previousRanges,ranges]]){
         for(const [k,bin] of old)if(!next.has(k))mark(bin.x,bin.z,2)
         for(const [k,bin] of next){
           const prev=old.get(k)?.signatures
@@ -344,15 +363,17 @@ export function heightfield(pos,color){
         }
       }
       for(const k of dirty){
-        compute(k%stride,Math.floor(k/stride))
+        if(bedOnly&&shoreDepth[k]<=0)continue
+        compute(k%stride,Math.floor(k/stride),bedOnly)
         edited?.add(k)
       }
     }
 
-    pos.needsUpdate=color.needsUpdate=true
+    if(!bedOnly)pos.needsUpdate=true
+    color.needsUpdate=true
     return {coast,vents:cells.filter(cell=>cell?.vent).map(cell=>cell.vent)}
   }
-  const fields={base,depthBelow,shoreRock,dryColors,arid,treeCover,rainCover,frost,marsh,savanna}
+  const fields={base,depthBelow,shoreDepth,shoreRock,dryColors,arid,treeCover,rainCover,frost,marsh,savanna}
   // Do not recompute the worker's vertices. Keep the original spatial
   // dependencies so the first incremental edit can remove an old ridge.
   function adopt(w,data){

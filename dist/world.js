@@ -1,3 +1,4 @@
+import {fillShelf,validShelf} from './shelf.js'
 // Pointy-top hexes, axial coordinates. The saved model consists of brush
 // decisions and strokes only. All geometry can be rebuilt from this data.
 export const root=Math.sqrt(3), span=64, bound=30
@@ -103,8 +104,10 @@ export function generate(seed=931,mode='example'){
     const neighbors=brush(q,r,1).filter(p=>land.has(key(...p))).length
     let id=world.cells[k]
     if(id===undefined){
-      if(neighbors)id=z>1&&n(3,43)>.59?20:19
-      else if(Math.hypot(x,z)<21&&n(6,42)>.48&&!brush(q,r,2).some(p=>land.has(key(...p))))id=18
+      if(neighbors)id=19
+      else if(brush(q,r,2).some(p=>land.has(key(...p)))){
+        if(z>1&&n(3,43)>.59)id=20
+      }else if(Math.hypot(x,z)<21&&n(6,42)>.48)id=18
     }else if(mode==='example'){
       if(id===1)id=z>2.8?1:z< -4?10:n(3,8)>.56?8:1
       else if(id===4)id=x>10.7?9:4
@@ -124,7 +127,7 @@ export function generate(seed=931,mode='example'){
     road('cart',.20,[-4.35,3.3],[-4.94,4.45],[-4.6,5.4],[-5.3,6.8])
     road('stone',.25,[1.72,1.6],[2.9,2.6],[3.2,3.7],[2.86,4.5],[3.6,6.3])
   }
-  return splitGenerated(world)
+  return fillShelf(splitGenerated(world),true)
 }
 export function validate(w){
   if(!w||w.version!==1||typeof w.name!=='string'||w.name.length>50||!Number.isSafeInteger(w.seed)||!w.cells||!Array.isArray(w.paths)||w.paths.length>2500)throw Error()
@@ -132,6 +135,7 @@ export function validate(w){
     const [q,r]=k.split(',').map(Number)
     if(!Number.isInteger(q)||!Number.isInteger(r)||k!==key(q,r)||!center(q,r).every(a=>Math.abs(a)<=bound)||!Number.isInteger(v)||!biomes[v])throw Error()
   }
+  if(!validShelf(w))throw Error()
   if(w.features!==undefined){
     if(!w.features||typeof w.features!=='object'||Array.isArray(w.features))throw Error()
     for(const [k,f] of Object.entries(w.features))if(!validFeatures(w.cells[k],f))throw Error()

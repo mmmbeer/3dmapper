@@ -1,3 +1,4 @@
+import {fillShelf} from './shelf.js'
 import {validate,generate} from './world.js'
 import {historyChange} from './history-change.js'
 import {editHistory} from './history.js'
@@ -13,6 +14,7 @@ export function mapStore(session,mode,view,overlay,select){
   const edits=editHistory()
   const snapshot=()=>JSON.stringify(session.map)
   try{edits.load(sessionStorage.getItem(historyKey),snapshot())}catch{}
+  fillShelf(session.map)
   // Repair older overlapping strokes once, while retaining the original
   // as an undo step. History playback itself always restores exact snapshots.
   function repaired(w){
@@ -69,6 +71,7 @@ export function mapStore(session,mode,view,overlay,select){
     if(session.drag||$('dialog').open)return
     const w=edits.step(redo,snapshot())
     if(!w)return
+    fillShelf(w)
     restore(w,false,historyChange(session.map,w));save();toast(redo?'Change redone.':'Change undone.')
   }
   function replace(w,island=false){const before=snapshot();restore(island?w:repaired(w),island);commit(before);view.reset()}

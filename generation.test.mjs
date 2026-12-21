@@ -287,3 +287,21 @@ test('A coalesced terrain stroke includes missed vertices and matches a fresh re
   await run(()=>land.replay(restored,historyChange(map,restored)))
   compare(land,restored)
 })
+
+test('Water depth strokes skip worker layout and survive the next route edit', {timeout:30000},async t=>{
+  const {land,run,sent}=setup(t),w=generate()
+  await run(()=>land.rebuild(w))
+  const count=sent.length,initial=land.plan,channels=land.channels
+  for(const [q,r,id] of [[14,0,18],[14,0,19],[0,-7,18]]){
+    const k=key(q,r)
+    assert(paintCell(w,k,editCell(w,k,id,false,'Coast')))
+    assert(land.paintDepth(w,[[q,r]]))
+  }
+  assert.equal(sent.length,count)
+  assert.equal(land.plan,initial)
+  assert.equal(land.channels,channels)
+  compare(land,w)
+  w.paths.push({type:'Road',kind:'trail',width:.18,linear:true,points:[[0,0],[1,1]]})
+  await run(()=>land.paths(w.paths))
+  compare(land,w)
+})

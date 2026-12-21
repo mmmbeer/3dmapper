@@ -28,7 +28,7 @@ function routesFor(data){
   const result=routeSnapshot(routes,world,basin,data.needSea,data.needFlood)
   if(result.sea){
     result.exposure=waveExposure(result.sea,n)
-    result.shore=shoreline(result.sea,ground.depthBelow,ground.shoreRock,n)
+    result.shore=shoreline(result.sea,ground.shoreDepth,ground.shoreRock,n)
   }
   return {...result,mesh,ground:data.full?ground:undefined}
 }

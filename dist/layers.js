@@ -1,3 +1,4 @@
+import {isLand,refreshShelf} from './shelf.js'
 import {masks,segmentFields,validSegments,changeSegment,localSegment,woods} from './segments.js'
 import {groups, isWater} from './biomes.js'
 
@@ -41,7 +42,11 @@ export function splitGenerated(w){
 export function editCell(w,k,id,remove=false,category,index){
   const [base,old]=layers(w,k),f={...old}
   if(category==='Land'||!groups.Features.includes(id)){
-    if(!groups.Land.includes(id))return {base:id,f:{},same:!old.volcano&&(w.cells[k]??7)===id}
+    if(!groups.Land.includes(id)){
+      const reset=category==='Erase',automatic=w.autoWater?.[k]!==undefined
+      const same=reset?automatic||w.cells[k]===undefined:!automatic&&w.cells[k]===id
+      return {base:id,f:{},same:!old.volcano&&same,reset}
+    }
     if(id!==4){delete f.oasis;delete f.pools}
     return {base:id,f,same:base===id&&![11,12,13].includes(w.cells[k])}
   }
@@ -71,8 +76,14 @@ export function editCell(w,k,id,remove=false,category,index){
 }
 export function paintCell(w,k,edit,submerge=false){
   if(edit.reason||edit.same&&!submerge)return false
+  const wasLand=isLand(w,k)
+  if(w.autoWater&&w.autoWater[k]!==undefined){
+    delete w.autoWater[k]
+    if(!Object.keys(w.autoWater).length)delete w.autoWater
+  }
   store(w,k,edit.base,edit.f)
-  if(edit.base===7&&!edit.f.volcano&&!submerge)delete w.cells[k]
+  if(edit.reset&&!submerge)delete w.cells[k]
+  if(edit.reset||wasLand!==isLand(w,k))refreshShelf(w,k)
   if(isWater(edit.base)&&!edit.f.volcano&&w.variants)delete w.variants[k]
   return true
 }

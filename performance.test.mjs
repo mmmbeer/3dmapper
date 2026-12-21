@@ -73,7 +73,8 @@ test('Paint before the next frame flushes dirty hexes once on release',t=>{
   assert.equal(frames.size,0)
   assert.deepEqual(e.names(),['ground','paths','scenery','redraw','commit'])
   assert.equal(e.calls[0][2].length,3)
-  assert.equal(Object.keys(map.cells).length,3)
+  assert.equal(Object.values(map.cells).filter(id=>id===3).length,3)
+  assert.equal(Object.keys(map.autoWater).length,10)
 })
 test('Routed strokes reuse an exact preview and recalculate a changed endpoint',()=>{
   for(const changed of [false,true]){
@@ -189,4 +190,19 @@ test('Guided roads use the completed worker preview and ignore replies after rel
     assert.equal(draws,ready?1:0)
     assert.deepEqual(e.calls[0][1][0].points,ready?preview:[[0,0],[2,0]])
   }
+})
+
+test('A depth-only brush commits once without rebuilding unrelated layers',t=>{
+  globalThis.requestAnimationFrame=()=>1
+  globalThis.cancelAnimationFrame=()=>{}
+  t.after(()=>{delete globalThis.requestAnimationFrame;delete globalThis.cancelAnimationFrame})
+  const map=generate(42,'blank')
+  const e=editing(map,{tool:'Terrain',category:'Coast',biome:18})
+  e.land.paintDepth=(w,changes)=>{
+    assert.equal(w,map)
+    assert.equal(changes.length,3)
+    return true
+  }
+  e.stroke([0,0]);e.stroke([3.5,0]);e.finish()
+  assert.deepEqual(e.names(),['redraw','commit'])
 })
