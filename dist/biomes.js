@@ -31,6 +31,9 @@ export const biomes=surfaces.map(s=>s.name)
 export const groups={Land:[0,2,3,4,21,6,5],Features:[1,2,3,22,14],Coast:[7,18,19,20,17]}
 export const brushNames=[...biomes,'Volcano']
 export const isWater=id=>id===7||id>=18&&id<=20
+// The beach tint extends inland. Use elevation above still water for
+// the square and all corners of a building, independent of that tint.
+export const siteFloor=.072,lotFloor=.046
 export const settlementSizes={Village:townRadius(1.5),Town:townRadius(3.5),City:townRadius(7.5)}
 export const radiusOf=p=>settlementSizes[p[2]??'Village']
 export const defaultRiver=.32

@@ -8,7 +8,7 @@ import {subdivide,enclosure} from './urban.js'
 import {offset,distance,bearing,ring,closest,waterfront,addStops} from './landmarks.js'
 import {miles,laneWidth} from './scale.js'
 import {rand,center,hex,key,localSeed} from './world.js'
-import {isWater,radiusOf,settlementSizes} from './biomes.js'
+import {isWater,radiusOf,settlementSizes,siteFloor,lotFloor} from './biomes.js'
 
 const tau=2*Math.PI
 // A painted region has its own capacity. The thresholds for automatic
@@ -26,7 +26,7 @@ export function chooseSites(world,net,height,river,canBuild,walled){
     const id=landform(world,k)
     if(isWater(id)||[3,5,6,14,15,16,17].includes(id))continue
     const [q,r]=k.split(',').map(Number),p=center(q,r),h=height(...p)
-    if(h<.21||h>1.28||river(...p)||Math.max(...p.map(Math.abs))>29.6)continue
+    if(h<siteFloor||h>1.28||river(...p)||Math.max(...p.map(Math.abs))>29.6)continue
     const grade=ring(p,.62,8).reduce((m,v)=>Math.max(m,Math.abs(height(...v)-h)),0)
     if(grade>.31)continue
     const water=ring(p,1.65,16).some(v=>height(...v)<.05||river(...v))
@@ -65,11 +65,11 @@ export function planDistricts(w,net,height,occupied,river,water){
   const previous=context.filter(d=>d.before).flatMap(d=>d.ports)
   const plan={districts,fields:[],farms:[],tracks:[],lots:[],walls:[],gates:[],boundaries:[],lanes:[],plazas:[],stops:[],landmarks:[],ports:[]}
   const {lots,walls,gates,lanes,plazas,ports}=plan
-  const dry=p=>Math.max(...p.map(Math.abs))<31.8&&height(...p)>.095
+  const dry=p=>Math.max(...p.map(Math.abs))<31.8&&height(...p)>lotFloor
   for(const site of water.focus?[water.focus]:w.villages){
     const startLots=lots.length,startLanes=lanes.length,startPorts=ports.length
     const [x,z,type='Village',fortified=false]=site,origin=[x,z],radius=radiusOf(site)
-    if(!site[5]&&!dry(origin))continue
+    if(!site[5]&&(!dry(origin)||height(...origin)<siteFloor))continue
     const rank=['Village','Town','City'].indexOf(type)
     const seed=localSeed(w,key(...hex(x,z)))+Math.imul(site[4]??0,13649)
     const local=rand(Math.round(x*137),Math.round(z*137),seed)*1e8|0
@@ -82,7 +82,7 @@ export function planDistricts(w,net,height,occupied,river,water){
       const inherited=cores?.length?planPlaces({...w,villages:cores},net,height,occupied,river,{
         ...water,focus:null,context:[],noStops:true,noFarms:true
       }):{districts:[],plazas:[],lots:[]}
-      paintedDistrict(site,w,net,height,occupied,river,plan,roll,rank,local,inherited)
+      paintedDistrict(site,w,net,height,occupied,river,plan,roll,rank,local,inherited,water,previous)
       continue
     }
     const style=Math.floor(roll()*4)
@@ -116,8 +116,11 @@ export function planDistricts(w,net,height,occupied,river,water){
       return line
     }
     for(const port of waterfront(site,w,height,river,water,[...previous,...ports])){
-      if(approach(port.base)||distance(hub,port.base)<plaza)ports.push(port)
+      const approachLine=lane(hub,port.base,0,true)
+      if(approachLine)arms.push(approachLine)
+      if(approachLine||distance(hub,port.base)<plaza)ports.push(port)
     }
+    const dockArms=arms.length
     // Project to real polylines. Preserve a direct connection to each
     // reachable road in range with a distinct approach to the settlement.
     const seen=new Set()
@@ -134,13 +137,17 @@ export function planDistricts(w,net,height,occupied,river,water){
         }
       }
     }
-    const count=2+rank+(style===1?1:0)+(rank===2&&roll()>.58?1:0)
+    // A pier consumes the seaward street. Keep at least two branches
+    // facing inland so coastal villages can still serve several plots.
+    const coastal=dockArms>0
+    const count=2+rank+Number(coastal)+(style===1?1:0)+(rank===2&&roll()>.58?1:0)
     const start=arms.length?bearing(hub,arms[0].at(-1)):rotation
     for(let i=0;i<count;i++){
-      const a=start+tau*i/count+(roll()-.5)*.53
+      const turn=coastal&&i?Math.PI+(i-count/2)*Math.PI/(count-1):tau*i/count
+      const a=start+turn+(roll()-.5)*(coastal ? .28 : .53)
       if(arms.some(line=>Math.cos(bearing(hub,line.at(-1))-a)>.88&&distance(hub,line.at(-1))>radius*.5))continue
-      const exit=fortified&&arms.filter(line=>distance(origin,line.at(-1))>radius+.15).length<(rank?2:1)
-      const end=offset(origin,a,exit?radius+.23:radius*(fortified?.84:.83+.28*roll()))
+      const exit=fortified&&arms.filter((line,j)=>j>=dockArms&&distance(origin,line.at(-1))>radius+.15).length<rank+2
+      const end=offset(origin,a,exit?radius+.18:radius*(fortified ? .84 : 1.02+.18*roll()))
       const line=lane(hub,end,(roll()-.5)*radius*(style===2?.12:.45))
       if(line)arms.push(line)
     }
@@ -197,7 +204,7 @@ export function finishPlaces(plan,w,net,height,occupied,river,water){
       surroundings.tracks.push(...surroundings.rural.flatMap(f=>f.tracks))
       surroundings.lots.push(...(water.stops??[]))
     }
-    countryside(surroundings,w,net,height,occupied,river,districts.filter(d=>!d.painted),water.farms)
+    countryside(surroundings,w,net,height,occupied,river,districts,water.farms)
     if(water.focus){
       plan.fields=districts.flatMap(d=>d.fields)
       plan.tracks=districts.flatMap(d=>d.tracks)

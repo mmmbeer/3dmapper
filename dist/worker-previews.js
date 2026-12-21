@@ -15,7 +15,7 @@ export function previewSolver(world,ground,n,basin,routes,mesh,layout,plan){
   const {channels}=routes
   const {natural,protectedBank,bridges}=mesh
   const context={world,plan,elevation,pos:layout.pos,network,nearPath,onRiver,
-    channels,bridges,ocean:basin.ocean,natural,protectedBank,n}
+    channels,bridges,lake:routes.water?.wet,ocean:basin.ocean,natural,protectedBank,n}
   const land={network,elevation,onRiver,previewSite:(...args)=>siteLayout(context,...args)}
   const field={getY:i=>ground.base[i]}
   const height=(x,z)=>sampleGrid(x,z,field,n)

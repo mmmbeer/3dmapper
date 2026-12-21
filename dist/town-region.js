@@ -1,5 +1,7 @@
+import {spatialIndex} from './spatial-index.js'
 import {fortify} from './fortifications.js'
-import {distance,bearing,offset,ring,closest} from './landmarks.js'
+import {lotFloor,siteFloor} from './biomes.js'
+import {distance,bearing,offset,ring,closest,waterfront} from './landmarks.js'
 import {expansion} from './expansion.js'
 import {inside,inSite} from './outlines.js'
 import {between} from './parcels.js'
@@ -42,7 +44,7 @@ export function proposeTown(map,land,outline,type,walls,carve=false){
   let anchor,score=-Infinity
   for(let x=a+step/2;x<b;x+=step)for(let z=c+step/2;z<d;z+=step){
     const p=[x,z]
-    if(!inside(p,outline)||holes.some(h=>inside(p,h))||land.onRiver(x,z)||land.elevation(x,z)<.14)continue
+    if(!inside(p,outline)||holes.some(h=>inside(p,h))||land.onRiver(x,z)||land.elevation(x,z)<siteFloor)continue
     const rise=Math.abs(land.elevation(x+.06,z)-land.elevation(x-.06,z))+Math.abs(land.elevation(x,z+.06)-land.elevation(x,z-.06))
     const s=Math.min(.36,margin(p,outline))-.24*distance(center,p)-rise*4-
       .55*(land.network.nearest(p,.36)?.d??.36)
@@ -50,7 +52,7 @@ export function proposeTown(map,land,outline,type,walls,carve=false){
   }
   if(!anchor)return fail('Include more dry land')
   const first=joined[0]
-  if(first&&!land.onRiver(first[0],first[1])&&land.elevation(first[0],first[1])>.14)anchor=first.slice(0,2)
+  if(first&&!land.onRiver(first[0],first[1])&&land.elevation(first[0],first[1])>=siteFloor)anchor=first.slice(0,2)
   const site=[...anchor,type,walls,first?.[4]??1,outline]
   if(cores){
     const valley=joined.find(v=>v[6]?.valley)?.[6].valley
@@ -75,7 +77,7 @@ function survey(poly,height,river,net,w,holes,valley){
   const point=(x,z)=>[origin[0]+step*x,origin[1]+step*z]
   const index=p=>Math.round((p[0]-origin[0])/step)+width*Math.round((p[1]-origin[1])/step)
   const cells=Array(width*rows)
-  const land=p=>height(...p)>.118&&!river(...p)&&!holes.some(h=>inside(p,h))
+  const land=p=>height(...p)>lotFloor&&!river(...p)&&!holes.some(h=>inside(p,h))
   const dry=p=>inside(p,poly)&&land(p)
   const open=p=>dry(p)&&margin(p,poly)>.045&&ring(p,.043,8).every(land)
   const edge=(span<.72 ? .048 : .057)+step*.73
@@ -295,7 +297,7 @@ function network(group,g,rank,anchor,roll,inherited){
       if(s>priority){end=v;priority=s}
     }
     if(!end)break
-    branch(end,!throughRoad&&j<2)
+    branch(end,!throughRoad&&j<2+rank)
     end.gap=0
   }
   // Link adjacent branches where a short cross street stays on open
@@ -329,9 +331,33 @@ function network(group,g,rank,anchor,roll,inherited){
   return {hub:rootPoint,streets}
 }
 
-export function paintedDistrict(site,w,net,height,occupied,river,plan,roll,rank,local,inherited){
+// Reserve the access lane before subdividing blocks and building walls.
+// A pier can cross the edge of the painted region, buildings stay inside.
+function quays(site,w,height,river,water,prior,streets,group){
+  const fronts=[],index=spatialIndex()
+  const offer=p=>{
+    if(index.some(p,q=>distance(q,p)<.16))return
+    index.insert(p,p,p,.16)
+    fronts.push(p)
+  }
+  for(const line of streets){
+    for(let i=line.length-1;i>=0;i--)offer(line[i])
+  }
+  for(const v of group)if(v.road&&!v.road.local)offer(v.road.p)
+  const docks=waterfront(site,w,height,river,water,prior,fronts)
+    .filter(d=>!prior.some(p=>p.kind===d.kind&&distance(p.base,d.base)<.85))
+  for(const dock of docks){
+    const {start,base}=dock
+    const n=Math.max(1,Math.ceil(distance(start,base)/.02))
+    streets.push(Array.from({length:n+1},(_,i)=>between(start,base,i/n)))
+  }
+  return docks
+}
+
+export function paintedDistrict(site,w,net,height,occupied,river,plan,roll,rank,local,inherited,water,previous){
   const poly=site[5],fortified=site[3],g=survey(poly,height,river,net,w,site[6]?.holes??[],site[6]?.valley)
   const district={index:w.villages.indexOf(site),painted:true,rank,local,arms:[],lots:[],lanes:[],fields:[],tracks:[],ports:[],boundaries:[]}
+  const firstGate=plan.gates.length
   const area=g.groups.reduce((s,a)=>s+a.length*g.step*g.step,0)
   for(const group of g.groups){
     const areaHere=group.length*g.step*g.step
@@ -355,9 +381,11 @@ export function paintedDistrict(site,w,net,height,occupied,river,plan,roll,rank,
         const road=net.nearest(p,.19)
         return !road||road.d>road.road.width*.54+.004
       }}
+    const docks=quays(site,w,height,river,water,[...previous,...plan.ports,...district.ports],streets,group)
     const block=subdivide({origin:hub,hub,radius,plaza,rank,style:Math.floor(roll()*4),roll,rotation:roll()*6.28,
-      streets,net,height,occupied,dry:g.dry,ports:[],fortified,zone})
+      streets,net,height,occupied,dry:g.dry,ports:docks,fortified,zone})
     if(block.lots.length<2)continue
+    district.ports.push(...docks)
     district.hub??=hub
     district.lots.push(...block.lots)
     district.lanes.push(...streets)
@@ -371,7 +399,9 @@ export function paintedDistrict(site,w,net,height,occupied,river,plan,roll,rank,
     }
   }
   if(!district.lots.length)return
+  district.gates=plan.gates.slice(firstGate)
   plan.districts.push(district)
+  plan.ports.push(...district.ports)
   plan.lots.push(...district.lots)
   plan.lanes.push(...district.lanes)
   plan.boundaries.push(...district.boundaries)

@@ -19,7 +19,7 @@ export function restoreHeight(plan,pos,n){
   return plan
 }
 
-export function siteLayout({world,plan,elevation,pos,network,nearPath,onRiver,channels,bridges,ocean,natural,protectedBank,n},site,old,joined,carve){
+export function siteLayout({world,plan,elevation,pos,network,nearPath,onRiver,channels,bridges,ocean,lake,natural,protectedBank,n},site,old,joined,carve){
   let height=elevation,changes
   if(carve||site[6]?.valley){
     const patch=townValley(site,world,natural,protectedBank,n)
@@ -29,16 +29,19 @@ export function siteLayout({world,plan,elevation,pos,network,nearPath,onRiver,ch
       height=previewHeight(changes,pos,n)
     }
   }
-  const villages=world.villages.filter(v=>v!==old&&!joined?.includes(v)&&(v[5]||Math.hypot(v[0]-site[0],v[1]-site[1])<3))
+  // An elongated district may face a neighbor beyond the anchor's
+  // normal search radius. Include both settlements' farm belts.
+  const span=site[5]?Math.max(...site[5].map(p=>Math.hypot(p[0]-site[0],p[1]-site[1]))):.62
+  const villages=world.villages.filter(v=>v!==old&&!joined?.includes(v)&&(v[5]||Math.hypot(v[0]-site[0],v[1]-site[1])<span+3.6))
   const index=old?world.villages.indexOf(old):world.villages.length
   const context=plan.districts.filter(d=>villages.includes(world.villages[d.index])).map(d=>({
     ...d,before:d.index<index
   }))
-  const rural=plan.rural.filter(f=>!f.reason&&Math.hypot(f.p[0]-site[0],f.p[1]-site[1])<3)
-  const stops=plan.landmarks.filter(l=>Math.hypot(l.p[0]-site[0],l.p[1]-site[1])<2.5)
+  const rural=plan.rural.filter(f=>!f.reason&&Math.hypot(f.p[0]-site[0],f.p[1]-site[1])<span+2.6+f.r)
+  const stops=plan.landmarks.filter(l=>Math.hypot(l.p[0]-site[0],l.p[1]-site[1])<span+2)
   villages.push(site)
   const sample=planPlaces({...world,villages},network,height,nearPath,onRiver,{
-    channels,ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12),noStops:true,focus:site,context,stops,rural
+    channels,ocean,lake,blocked:(x,z)=>onBridge(bridges,x,z,.12),noStops:true,focus:site,context,stops,rural
   })
   if(changes)sample.previewChanges=changes
   return enoughLots(sample,site)?sample:null

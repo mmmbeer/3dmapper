@@ -1,5 +1,5 @@
 import {inSite} from './outlines.js'
-import {settlementSizes} from './biomes.js'
+import {settlementSizes,siteFloor} from './biomes.js'
 
 // Used for hover, touch positioning and commit. Only the caller commits
 // the proposed site. Reroll attempts never change the saved variant.
@@ -9,7 +9,7 @@ export function placement(map,land,p,type,walls,carve=false){
   const reject=reason=>({center,reason})
   if(!old&&map.villages.length>=800)return reject('Settlement limit reached')
   if(Math.max(...center.map(Math.abs))>Math.min(30,31.65-r))return reject('Too close to the map edge')
-  if(!old?.[5]&&(land.elevation(...center)<.2||land.onRiver(...center)))return reject('Choose higher, dry ground')
+  if(!old?.[5]&&(land.elevation(...center)<siteFloor||land.onRiver(...center)))return reject('Choose higher, dry ground')
   if(!old?.[5]&&map.villages.some(v=>v!==old&&inSite(v,center,r+.08)))return reject('Too close to another settlement')
   const site=[...center,type,walls]
   const repeat=old&&(old[2]??'Village')===type&&(old[3]??false)===walls

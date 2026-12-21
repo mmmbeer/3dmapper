@@ -1,6 +1,7 @@
-import {inSite} from './outlines.js'
+import {spatialIndex} from './spatial-index.js'
+import {inSite,inside} from './outlines.js'
 import {rand,clamp} from './world.js'
-import {radiusOf} from './biomes.js'
+import {radiusOf,lotFloor} from './biomes.js'
 
 export const offset=([x,z],a,d)=>[x+Math.cos(a)*d,z+Math.sin(a)*d]
 export const distance=([x,z],[u,v])=>Math.hypot(x-u,z-v)
@@ -15,55 +16,91 @@ export function along(lanes,p,r){
   return lanes.some(line=>line.some((b,i)=>i&&distance(p,closest(p,line[i-1],b))<r))
 }
 
-// Search from the settlement toward actual shorelines. A bay needs a
-// continuous strip of dry land to the jetty and clear water for the hull.
-export function waterfront(site,w,height,river,{channels=[],ocean=()=>true,blocked=()=>false},ports){
-  const start=site.slice(0,2),reach=radiusOf(site)+.12
-  if(height(...start)<.12||river(...start))return []
-  const near=p=>ports.some(d=>distance(d.boat,p)<.38)
-  const inBounds=p=>Math.max(...p.map(Math.abs))<31.8
-  const open=p=>inBounds(p)&&!blocked(...p)&&!w.villages.some(v=>v!==site&&inSite(v,p,.07))
-  const clear=p=>open(p)&&!river(...p)&&height(...p)>.006
-  let coast,stream
-  for(const p of ring(start,reach,48)){
-    const a=bearing(start,p)
-    for(let d=.02;d<=reach;d+=.02){
-      const bank=offset(start,a,d)
-      if(!open(bank)||river(...bank))break
-      if(height(...bank)>.006)continue
-      const boat=offset(bank,a,.25),side=a+Math.PI/2
-      if(near(boat)||![.06,.14,.22].every(t=>[0,-.055,.055].every(s=>{
-        const v=offset(offset(bank,a,t),side,s)
-        return open(v)&&height(...v)<.002
-      }))||![0,-.125,.125].every(t=>{
-        const v=offset(boat,side,t)
-        return open(v)&&height(...v)<.002
-      }))break
-      const base=offset(bank,a,-.08)
-      if(!clear(base))break
-      const score=d+height(...base)*2.6
-      if(!coast||score<coast.score){
-        coast={base,end:offset(bank,a,.165),boat,angle:side,kind:ocean(...boat)?'sea':'lake',score}
-      }
-      break
-    }
-  }
+// A long shoreline has many possible approaches. Only compare each
+// street with channel segments that can actually serve that frontage.
+function channelBanks(channels,reach){
+  const index=spatialIndex(.6)
   for(const {samples,delta} of channels){
     if(delta)continue
     for(let i=1;i<samples.length;i++){
-      const u=samples[i-1],v=samples[i],a=[u.x,u.z],b=[v.x,v.z]
-      const boat=closest(start,a,b),d=distance(start,boat),width=(u.width+v.width)*.5
-      if(d-width/2>reach||d<width*.6+.06||!open(boat)||height(...boat)<.058||near(boat))continue
-      if(coast&&distance(boat,coast.boat)<.48)continue
+      const u=samples[i-1],v=samples[i],width=(u.width+v.width)*.5
+      const a=[u.x,u.z],b=[v.x,v.z],margin=reach+width*.5
+      index.insert({a,b,width,margin},a,b,margin)
+    }
+  }
+  return index
+}
+
+// A point settlement searches from its center. A long painted district
+// searches from actual street frontages, including its distant ends.
+export function waterfront(site,w,height,river,water,ports,fronts){
+  const {channels=[],ocean=()=>true,blocked=()=>false,lake=()=>false}=water
+  const radius=fronts?0:radiusOf(site),reach=fronts ? .51 : radius+.38
+  const banks=fronts&&channels.length?channelBanks(channels,.34):null
+  const near=p=>ports.some(d=>distance(d.boat,p)<.38)
+  const open=p=>Math.max(Math.abs(p[0]),Math.abs(p[1]))<31.8&&!blocked(...p)&&
+    !site[6]?.holes?.some(h=>inside(p,h))&&!w.villages.some(v=>v!==site&&inSite(v,p,.07))
+  const clear=p=>open(p)&&!river(...p)&&height(...p)>.006
+  const wet=p=>lake(...p)||height(...p)<.002&&!river(...p)
+  let coast,stream
+  for(const start of fronts??[site.slice(0,2)]){
+    const h=height(...start)
+    if(h<lotFloor||river(...start)||!open(start))continue
+    const origin=fronts?{start}:{}
+    const count=fronts?20:48
+    for(let i=0;i<count;i++){
+      const a=i*Math.PI*2/count
+      // Most streets are inland. Probe for water before walking the
+      // approach at the finer spacing needed to catch narrow obstacles.
+      if(fronts&&![.22,.38,.51,.65].some(t=>wet(offset(start,a,t))))continue
+      let last=h,grade=0
+      for(let j=1;j<=Math.floor(reach/.02);j++){
+        const d=j*.02,bank=offset(start,a,d),level=height(...bank)
+        if(!open(bank))break
+        const pool=lake(...bank)
+        if(!pool&&river(...bank))break
+        grade=Math.max(grade,Math.abs(last-level)/.02)
+        last=level
+        if(grade>1.01)break
+        if(!pool&&level>.006)continue
+        // Extra reach is only for a continuous, gently sloping beach.
+        // Do not run a new road over a bluff or across a high plateau.
+        if(d>radius+.12&&(grade>.72||!pool&&height(...offset(start,a,radius))>.18))break
+        const base=offset(bank,a,-.08)
+        if(d<.10||!clear(base)||height(...base)-level>.085)break
+        const score=d+Math.abs(height(...base)-level)*2.6+grade*.085
+        if(coast&&score>=coast.score)break
+        const boat=offset(bank,a,.25),side=a+Math.PI/2
+        const navigable=p=>open(p)&&(pool?lake(...p):height(...p)<.002&&!river(...p))
+        if(near(boat)||![.06,.14,.21,.25,.29].every(t=>{
+          const width=t<.2?.048:.125
+          return [0,-width,width].every(s=>navigable(offset(offset(bank,a,t),side,s)))
+        }))break
+        coast={...origin,base,end:offset(bank,a,.165),boat,angle:side,kind:!pool&&ocean(...boat)?'sea':'lake',score}
+        break
+      }
+    }
+    function considerBank({a,b,width,margin}){
+      const boat=closest(start,a,b),d=distance(start,boat)
+      if(d>margin||d<width*.6+.06||!open(boat)||height(...boat)<.058||near(boat)||!river(...boat)||lake(...boat))return
       const angle=bearing(a,b),normal=angle+(Math.sin(bearing(boat,start)-angle)>0?1:-1)*Math.PI/2
       const base=offset(boat,normal,width*.76+.052),end=offset(boat,normal,width*.30)
       const score=d+Math.abs(height(...base)-height(...boat))*2
-      if(stream&&score>=stream.score||!clear(base)||!open(end))continue
-      const n=Math.ceil(distance(start,base)/.025)
-      if(!Array.from({length:n},(_,j)=>offset(start,bearing(start,base),j*distance(start,base)/n)).every(clear))continue
-      stream={base,end,boat,angle,kind:'river',score,width}
+      if(stream&&score>=stream.score||!clear(base)||!open(end)||!river(...end))return
+      const len=distance(start,base),n=Math.ceil(len/.025)
+      for(let j=1;j<n;j++)if(!clear(offset(start,bearing(start,base),j*len/n)))return
+      stream={...origin,base,end,boat,angle,kind:'river',score,width}
+    }
+    if(banks)banks.each(start,considerBank)
+    else for(const {samples,delta} of channels){
+      if(delta)continue
+      for(let i=1;i<samples.length;i++){
+        const u=samples[i-1],v=samples[i],width=(u.width+v.width)*.5
+        considerBank({a:[u.x,u.z],b:[v.x,v.z],width,margin:radius+.12+width*.5})
+      }
     }
   }
+  if(coast&&stream&&distance(stream.boat,coast.boat)<.48)stream=null
   return [coast,stream].filter(Boolean)
 }
 

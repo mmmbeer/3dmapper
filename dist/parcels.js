@@ -26,7 +26,7 @@ export function sliceField(poly,from,to,near,far){
 const excluded=new Set([3,5,6,7,15,16,17,18,19,20])
 // Reserve the wooded biome before scenery is populated. Soften only the
 // meadow side of the treeline, leaving the forest itself intact.
-export function farmland(w){
+export function farmland(w,automatic=false){
   const cache=new Map()
   return ([x,z])=>{
     const [q,r]=hex(x,z),k=key(q,r)
@@ -40,7 +40,8 @@ export function farmland(w){
         if(wooded(w,key(q+a,r+b),xCenter+.9*(a+b/2),zCenter+.9*b*.8660254))edges.push([a+b/2,b*.8660254])
       }
       const blocked=woods(f)|f?.peaks|f?.pools
-      cell={local,blocked,open:!excluded.has(id)&&(!!f||!wooded(w,k)),edges,x:xCenter,z:zCenter}
+      const barren=automatic&&(id===9||id===4&&!f?.pools)
+      cell={local,blocked,open:!barren&&!excluded.has(id)&&(!!f||!wooded(w,k)),edges,x:xCenter,z:zCenter}
       cache.set(k,cell)
     }
     if(cell.blocked&(1<<segmentAt(x-cell.x,z-cell.z)))return false
@@ -145,7 +146,8 @@ export function growField(width,point,limits,free,height,centered=false){
   return poly
 }
 
-export function furrows({poly,rows,orchard,yard,building,drive}){
+export function furrows({poly,rows,orchard,yard,building,drive,pasture}){
+  if(pasture)return []
   const patch=rows??poly
   let width=0
   for(let i=1;i<patch.length/2;i++)width+=distance(patch[i-1],patch[i])
