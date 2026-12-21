@@ -2,6 +2,16 @@
 // decisions and strokes only. All geometry can be rebuilt from this data.
 export const root=Math.sqrt(3), span=64, bound=30
 export const roadKinds=['dirt','stone','cart','trail']
+export const ruralKinds=['Farm','Field','Orchard','Windmill']
+export const ruralLimit=800
+const inMap=n=>Number.isFinite(n)&&Math.abs(n)<=30
+export function validRural(item){
+  if(!Array.isArray(item)||!ruralKinds.includes(item[2])||!item.slice(0,2).every(inMap))return false
+  if(item.length===3)return true
+  const poly=item[3]
+  return item.length===4&&['Field','Orchard'].includes(item[2])&&Array.isArray(poly)&&poly.length>=3&&poly.length<=256&&
+    poly.every(p=>Array.isArray(p)&&p.length===2&&p.every(inMap))&&poly[0][0]===item[0]&&poly[0][1]===item[1]
+}
 import {biomes,settlementSizes} from './biomes.js'
 export {biomes}
 export function hex(x,z){
@@ -36,6 +46,13 @@ export function noise(x,z,k){
   let a=x-i,b=z-j
   a=a*a*(3-2*a);b=b*b*(3-2*b)
   return mix(mix(rand(i,j,k),rand(i+1,j,k),a),mix(rand(i,j+1,k),rand(i+1,j+1,k),a),b)
+}
+export function localSeed(w,k){
+  return w.seed+Math.imul(w.variants?.[k]??0,104729)
+}
+export function reroll(w,k){
+  const variants=w.variants??={}
+  variants[k]=(variants[k]??0)%2147483646+1
 }
 export function generate(seed=931,mode='example'){
   const world={version:1,name:mode==='example'?'Emerald Reach':'Untitled map',seed,cells:{},paths:[],villages:mode==='example'?[[3.8,.2,'City',true],[-5.4,1.74,'Town',false],[7.1,-1.46,'Village',false]]:[]}
@@ -114,9 +131,37 @@ export function validate(w){
     const [q,r]=k.split(',').map(Number)
     if(!Number.isInteger(q)||!Number.isInteger(r)||k!==key(q,r)||!center(q,r).every(a=>Math.abs(a)<=bound)||!Number.isInteger(v)||!biomes[v])throw Error()
   }
-  if(!Array.isArray(w.villages)||w.villages.length>800||w.villages.some(p=>!Array.isArray(p)||![2,4].includes(p.length)||
-    p.slice(0,2).some(x=>!Number.isFinite(x)||Math.abs(x)>30)||
-    p.length===4&&(typeof p[2]!=='string'||!Object.hasOwn(settlementSizes,p[2])||typeof p[3]!=='boolean')))throw Error()
+  if(w.rural!==undefined&&(!Array.isArray(w.rural)||w.rural.length>ruralLimit||!w.rural.every(validRural)))throw Error()
+  const polygon=(poly,limit)=>Array.isArray(poly)&&poly.length>=3&&poly.length<=limit&&
+    poly.every(q=>Array.isArray(q)&&q.length===2&&q.every(inMap))
+  function validSite(p,depth=0){
+    if(!Array.isArray(p)||![2,4,5,6,7].includes(p.length)||!p.slice(0,2).every(inMap))return false
+    if(p.length===2)return true
+    if(typeof p[2]!=='string'||!Object.hasOwn(settlementSizes,p[2])||typeof p[3]!=='boolean')return false
+    if(p.length>=5&&(!Number.isInteger(p[4])||p[4]<1||p[4]>2147483646))return false
+    const valley=p[6]?.valley
+    if(valley!==undefined&&(!Number.isFinite(valley)||valley<.2||valley>6))return false
+    if(p.length>=6&&!polygon(p[5],p.length===7?1024:256)&&
+      !(p[5]===null&&valley&&p[6].cores?.length===0&&p[6].holes?.length===0))return false
+    if(p.length<7)return true
+    const meta=p[6]
+    return depth<=6&&Array.isArray(meta?.cores)&&meta.cores.length<=64&&meta.cores.every(v=>validSite(v,depth+1))&&
+      Array.isArray(meta.holes)&&meta.holes.length<=341&&meta.holes.every(h=>polygon(h,1024))&&meta.holes.flat().length<=1024
+  }
+  if(!Array.isArray(w.villages)||w.villages.length>800||!w.villages.every(v=>validSite(v)))throw Error()
+  for(const field of ['variants','moves']){
+    const values=w[field]
+    if(values===undefined)continue
+    if(!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).length>10000)throw Error()
+    for(const [k,v] of Object.entries(values)){
+      if(field==='variants'){
+        const [q,r]=k.split(',').map(Number)
+        if(k!==key(q,r)||!Number.isInteger(q)||!Number.isInteger(r)||!center(q,r).every(a=>Math.abs(a)<=bound)||
+          !Number.isInteger(v)||v<1||v>2147483646)throw Error()
+      }else if(!/^[rw]:-?\d{1,6},-?\d{1,6}$/.test(k)||!Array.isArray(v)||v.length!==2||
+        !v.every(a=>Number.isFinite(a)&&Math.abs(a)<=30))throw Error()
+    }
+  }
   let count=0
   for(const p of w.paths){
     if(!['Road','River'].includes(p.type)||!Number.isFinite(p.width)||p.width<=0||p.width>2||!Array.isArray(p.points)||p.points.length<2||(count+=p.points.length)>80000)throw Error()
