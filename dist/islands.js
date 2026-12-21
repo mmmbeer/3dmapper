@@ -14,7 +14,7 @@ const shapes=[
 export function islands(w){
   const parts=[]
   for(const k of Object.keys(w.cells).sort()){
-    if(w.cells[k]!==17)continue
+    if(w.cells[k]!==17||w.features?.[k]?.volcano)continue
     const [q,r]=k.split(',').map(Number),[cx,cz]=center(q,r)
     const roll=i=>rand(q,r,localSeed(w,k)+901+i)
     // Cycle families on repeat clicks so the silhouette always changes.

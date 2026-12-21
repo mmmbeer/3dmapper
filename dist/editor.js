@@ -85,14 +85,14 @@ function render(){
   clearTimeout(windTimer)
   land.detail(cam,H)
   renderer.render(scene,cam)
-  const mills=land.mills
-  if(mills?.visible(cam)){
+  const motion=land.motion
+  if(motion?.visible(cam)){
     const animate=!reducedMotion.matches&&!document.hidden
     if(animate)wind.capture()
-    wind.draw(mills,animate?performance.now()/1000:0,false)
+    wind.draw(motion,animate?performance.now()/1000:0,false)
     function tick(){
-      if(queued||mills!==land.mills||document.hidden||reducedMotion.matches)return
-      wind.draw(mills,performance.now()/1000,true)
+      if(queued||motion!==land.motion||document.hidden||reducedMotion.matches)return
+      wind.draw(motion,performance.now()/1000,true)
       windTimer=setTimeout(tick,42)
     }
     if(animate)windTimer=setTimeout(tick,42)
@@ -620,7 +620,7 @@ function select(t){
         '<button data-feature="'+verb+'" aria-pressed="'+(!!i===removeFeature)+'">'+verb+'</button>').join('')+'</div>':'')+
       '<div id="tiles">'+groups[category].map(i=>'<button data-biome="'+i+'">'+tile(i)+brushNames[i]+icon('check')+'</button>').join('')+
       '<button id="climateOpen"><svg class="tile" viewBox="0 0 100 76" aria-hidden="true"><defs><clipPath id="globe"><circle cx="50" cy="38" r="32"/></clipPath></defs><g clip-path="url(#globe)"><path fill="#4288bc" d="M15 4h70v70H15z"/><path fill="#93c46d" d="M22 19l20-8 13 17-12 7-13-3-6 10-8-5zm35 9 27-8 2 28-18 4-5 13-13-8-4-17z"/><path fill="#c2edff" d="M16 8h68v9Q51 24 16 17zM16 70h68V58Q51 51 16 58z"/><path fill="#15bc84" opacity=".7" d="M16 32Q51 39 84 32v10Q51 49 16 42z"/><path fill="none" stroke="#fff6cf" stroke-width="2.8" d="M15 36Q50 44 85 36"/></g></svg>Climate</button></div>'
-    content+='<p class="reroll">'+({Coast:'Paint water to clear land or an island.',Land:'Use Features to add forests, hills and peaks.',Features:'Layer features on land. Oases need flat desert.'})[category]+'</p>'
+    content+='<p class="reroll">'+({Coast:'Paint water to clear land or an island.',Land:'Use Features to add forests, hills and peaks.',Features:'Volcanoes form islands on water. Oases need flat desert.'})[category]+'</p>'
     if(category==='Features')$('action').textContent=removeFeature?'Drag to remove features':'Drag to add features'
   }
   if(t==='Erase')content=['Paths','Places','Farmland','Terrain'].map(name=>'<button class="choice" aria-pressed="'+(erasing===name)+'">'+name+'</button>').join('')+'<p>'+(erasing==='Terrain'?'Replace painted terrain with water.':erasing==='Farmland'?'Erase one plot or a whole painted region. A red × marks a plot blocked by a later edit.':erasing==='Paths'?'Touch a road or river to remove the whole stroke.':'Touch a settlement to remove it.')+'</p>'
@@ -1210,7 +1210,7 @@ $('png').onclick=()=>{
 $('help').onclick=()=>modal('Editor controls',`
 <p>Neighboring hex centers are 60 miles apart. Towns, routes and trees use enlarged map symbols. Zoom in for streets, arched gates, piers and boats.</p>
 <p>Hover to preview a brush. A check marks a valid spot. A cross explains why a feature won’t fit. On touchscreens, tap to place a settlement or drag to paint its region. Hold and slide to position a spring.</p>
-<p>Drag to paint. With the one-hex brush, click the same biome again to regenerate just that hex. Choose Land for the base, then Features to add or remove a forest, hills, mountains, a volcano or a desert oasis. Forests follow slopes. Hills and mountains replace each other. Paint neighboring mountains to form a ridge. Foothills and valleys adjust automatically as you paint or erase. Removing a volcano reveals the original landform. Desert rivers green low banks and spread at bends. Open Climate or Map settings to position the equator and either arctic zone. Disable a zone to restore the underlying terrain. Hills and mountains form rocky shores and cliffs where they meet water. Headlands can form chains of small islands. Use Coast → Tiny island to place one by hand, or paint Water over a chain to clear it.</p>
+<p>Drag to paint. With the one-hex brush, click the same biome again to regenerate just that hex. Choose Land for the base, then Features to add or remove a forest, hills, mountains, a volcano or a desert oasis. Forests follow slopes. Hills and mountains replace each other. Paint neighboring mountains to form a ridge. Foothills and valleys adjust automatically as you paint or erase. Paint a volcano on water to form an island. Volcanoes grow taller on hills and mountains. Lava follows the slopes downhill. Remove a volcano to reveal the original terrain. Desert rivers green low banks and spread at bends. Open Climate or Map settings to position the equator and either arctic zone. Disable a zone to restore the underlying terrain. Hills and mountains form rocky shores and cliffs where they meet water. Headlands can form chains of small islands. Use Coast → Tiny island to place one by hand, or paint Water over a chain to clear it.</p>
 <p>In Places → Towns, click to place a settlement or use Region to trace its boundary. Pause to preview and release to build. Drag a straight line for a strip or a diagonal for a rectangle. Touch or overlap a settlement to expand it. Joined settlements keep the largest type and any existing walls around the new perimeter. Undo restores the original layouts. Carve valley levels rugged ground for clicks and painted regions. Switch it off to build only on natural ground. Existing valleys stay level during expansion. Erasing a settlement restores the slope. The streets follow usable ground and join existing roads. Click inside a region in Single mode to update its buildings or walls without changing its outline. Choose its size and wall setting, then click the settlement to apply. Repeat with the same settings to regenerate only its layout. Generate places looks for gentle slopes near roads and water. Streets join nearby roads. Walls follow the outer blocks and gate arches span the entrances. Only settlements beside the water add docks and boats. Farm tracks branch from streets and nearby roads. Fields, orchards, barns and windmills grow on gentle slopes outside the walls. Choose Landmarks and drag a marker to move a generated inn, market, camp or other stop. Reset positions returns them to their original sites.</p>
 <p>Choose Places → Farms to paint a farmstead, a crop field, an orchard or a windmill. Use Brush to paint a row. For fields and orchards, choose Region and drag around the land to fill. Pause to preview or press Esc to cancel. Release to close the outline. Neighboring plots share boundaries. Level fields can get a farmhouse and yard. Nearby roads and town streets attract connecting paths. Painting a road later can add a connection. Fields follow bends in roads, riverbanks and forest edges. Paths enter through gates in hedgerows, fences and low stone walls. Erase → Farmland removes the entire painted region or a single brush plot.</p>
 <p>In Road, choose a surface and drag from start to finish. Draw follows your stroke. Route keeps your bends and looks for passes through ridges. On steep slopes, it uses switchbacks. Footpaths tolerate steeper climbs than paved roads. Both modes cut roadbeds into slopes. Resurface changes an existing road without moving it. Paving size changes surface detail on all roads in this browser. Cobblestone picks up snow on snowfields and high peaks. Choose Snow cobble for a snowy path at any elevation.</p>

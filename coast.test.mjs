@@ -24,7 +24,7 @@ test('Relief creates directional cliffs, rocky foreshores and soft lowlands',()=
   const inland=edges({'0,0':3,'1,0':0}).find(e=>e.dx===1)
   assert.equal(inland,undefined,'ordinary foothills replace inland cliff walls')
   const volcano=coastPlan({seed:931,cells:{'0,0':0,'1,0':0},features:{'0,0':{volcano:true}}})
-  assert(volcano.edges.some(e=>e.dx===1&&e.cliff&&!e.wet))
+  assert(!volcano.edges.some(e=>e.dx===1&&!e.wet),'low cones drain into their foothills')
   assert(!edges({'0,0':3,'1,0':2}).some(e=>e.dx===1))
 })
 
