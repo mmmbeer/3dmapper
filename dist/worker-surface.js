@@ -29,7 +29,7 @@ export function districtLayout(world,ground,n,basin,routes,mesh,{pixels,now}){
     delta.update(now)
     markLava(lava,flows)
   }
-  const coast={farms:farmCache(),channels,ocean:basin.ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12)}
+  const coast={farms:farmCache(),channels,lake:water?.wet,ocean:basin.ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12)}
   const inputs=[network,height,occupied,river,coast]
   const districts=planDistricts(world,...inputs)
   return {inputs,districts,patch,flows,now,delta,pos}

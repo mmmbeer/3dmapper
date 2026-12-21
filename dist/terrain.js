@@ -278,7 +278,7 @@ export function terrain(scene,events){
   function layout(result){
     lastTown=undefined
     plan=result??planPlaces(world,network,elevation,nearPath,onRiver,{
-      channels,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12)
+      channels,lake:water?.wet,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12)
     })
     drawStreets(ctx,plan)
     tex.needsUpdate=true
@@ -331,7 +331,7 @@ export function terrain(scene,events){
     return lastTown.sample
   }
   function previewLayout(...args){
-    const context={world,plan,elevation,pos,network,nearPath,onRiver,channels,bridges,
+    const context={world,plan,elevation,pos,network,nearPath,onRiver,channels,bridges,lake:water?.wet,
       ocean:hydrology().ocean,natural,protectedBank,n:N}
     return restoreHeight(siteLayout(context,...args),pos,N)
   }
@@ -346,7 +346,7 @@ export function terrain(scene,events){
   function canBuild(site){
     if(onRiver(site[0],site[1]))return false
     const sample=planPlaces({...world,villages:[site]},network,elevation,nearPath,onRiver,{
-      channels,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12),noStops:true,noFarms:true
+      channels,lake:water?.wet,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12),noStops:true,noFarms:true
     })
     return enoughLots(sample,site)
   }

@@ -57,6 +57,10 @@ export function enclose(field,seed,entry,approach){
     points.push(point(b))
     edges.push({type,points})
   }
+  if(field.pasture){
+    run(gap,length-gap,'fence')
+    return
+  }
   const reach=length*(.30+.13*material(3))
   run(gap,reach,style)
   run(length-length*(.23+.15*material(4)),length-gap,material(5)<.7?style:'fence')
