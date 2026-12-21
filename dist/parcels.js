@@ -1,3 +1,4 @@
+import {landform,wooded} from './layers.js'
 import {distance,closest} from './landmarks.js'
 import {mix,hex,key,noise,clamp} from './world.js'
 
@@ -21,7 +22,6 @@ export function sliceField(poly,from,to,near,far){
   return a.concat(b.reverse())
 }
 
-const woodland=new Set([1,8,10,11])
 const excluded=new Set([3,5,6,7,15,16,17,18,19,20])
 // Reserve the wooded biome before scenery is populated. Soften only the
 // meadow side of the treeline, leaving the forest itself intact.
@@ -31,12 +31,12 @@ export function farmland(w){
     const [q,r]=hex(x,z),k=key(q,r)
     let cell=cache.get(k)
     if(!cell){
-      const id=w.cells?.[k]
+      const id=landform(w,k)
       const edges=[]
       for(const [a,b] of [[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]]){
-        if(woodland.has(w.cells?.[key(q+a,r+b)]))edges.push([a+b/2,b*.8660254])
+        if(wooded(w,key(q+a,r+b)))edges.push([a+b/2,b*.8660254])
       }
-      cell={open:!excluded.has(id)&&!woodland.has(id),edges,x:Math.sqrt(3)*(q+r/2),z:r*1.5}
+      cell={open:!excluded.has(id)&&!wooded(w,k),edges,x:Math.sqrt(3)*(q+r/2),z:r*1.5}
       cache.set(k,cell)
     }
     if(!cell.open)return false

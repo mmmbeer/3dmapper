@@ -1,7 +1,7 @@
 // Pointy-top hexes, axial coordinates. The saved model consists of brush
 // decisions and strokes only. All geometry can be rebuilt from this data.
 export const root=Math.sqrt(3), span=64, bound=30
-export const roadKinds=['dirt','stone','cart','trail']
+export const roadKinds=['dirt','stone','cart','trail','gravel','snow']
 export const ruralKinds=['Farm','Field','Orchard','Windmill']
 export const ruralLimit=800
 const inMap=n=>Number.isFinite(n)&&Math.abs(n)<=30
@@ -12,6 +12,7 @@ export function validRural(item){
   return item.length===4&&['Field','Orchard'].includes(item[2])&&Array.isArray(poly)&&poly.length>=3&&poly.length<=256&&
     poly.every(p=>Array.isArray(p)&&p.length===2&&p.every(inMap))&&poly[0][0]===item[0]&&poly[0][1]===item[1]
 }
+import {splitGenerated,validFeatures} from './layers.js'
 import {biomes,settlementSizes} from './biomes.js'
 export {biomes}
 export function hex(x,z){
@@ -84,11 +85,11 @@ export function generate(seed=931,mode='example'){
       if(coast<1){
         const height=n(4.5,2),wet=n(5.3,7),heat=clamp(.53+z*.032+.62*(n(7,3)-.5)-.34*(height-.5))
         if(height>.79)id=heat<.26?5:3
-        else if(heat<.29)id=wet>.44&&height>.4?10:12
+        else if(heat<.29)id=wet>.44&&height>.4?10:0
         else if(wet<.32&&heat>.42)id=height>.55?9:n(2,15)>.77?14:4
         else if(height>.6)id=wet>.45?8:2
-        else if(wet>.64)id=height<.22?6:heat>.56?11:1
-        else id=height<.23&&wet>.49?13:heat>.67?21:wet>.52?1:0
+        else if(wet>.64)id=height<.22?6:1
+        else id=heat>.67?21:wet>.52?1:0
       }
     }
     if(id!==7)world.cells[key(q,r)]=id
@@ -105,14 +106,14 @@ export function generate(seed=931,mode='example'){
       if(neighbors)id=z>1&&n(3,43)>.59?20:19
       else if(Math.hypot(x,z)<21&&n(6,42)>.48&&!brush(q,r,2).some(p=>land.has(key(...p))))id=18
     }else if(mode==='example'){
-      if(id===1)id=z>2.8?11:z< -4?10:n(3,8)>.56?8:1
+      if(id===1)id=z>2.8?1:z< -4?10:n(3,8)>.56?8:1
       else if(id===4)id=x>10.7?9:4
-      else if(id===2&&z< -6)id=12
+
     }else if(neighbors===1)id=17
     if(id!==undefined)world.cells[k]=id
   }
   if(mode==='example'){
-    Object.assign(world.cells,{'7,-2':14,'-1,3':13,'-2,3':13,'5,4':17,'6,4':20,'5,5':20,'-7,4':17,'2,-5':10})
+    Object.assign(world.cells,{'7,-2':14,'5,4':17,'6,4':20,'5,5':20,'-7,4':17,'2,-5':10})
     function add(type,width,...points){world.paths.push({type,width,points})}
     add('River',.36,[0,-4],[-.6,-2.5],[-.2,-1.7],[1,-.8],[.3,.5],[-.9,1.2],[-1,2.1],[.15,2.95],[1,3.55],[1,4.5],[.25,5.45],[.3,6.4],[.8,7.8],[.6,9])
     add('River',.22,[-4,-1],[-3.5,-.05],[-2,.23],[-1.6,.75],[-.9,1.2])
@@ -123,13 +124,24 @@ export function generate(seed=931,mode='example'){
     road('cart',.20,[-4.35,3.3],[-4.94,4.45],[-4.6,5.4],[-5.3,6.8])
     road('stone',.25,[1.72,1.6],[2.9,2.6],[3.2,3.7],[2.86,4.5],[3.6,6.3])
   }
-  return world
+  return splitGenerated(world)
 }
 export function validate(w){
   if(!w||w.version!==1||typeof w.name!=='string'||w.name.length>50||!Number.isSafeInteger(w.seed)||!w.cells||!Array.isArray(w.paths)||w.paths.length>2500)throw Error()
   for(const [k,v] of Object.entries(w.cells)){
     const [q,r]=k.split(',').map(Number)
     if(!Number.isInteger(q)||!Number.isInteger(r)||k!==key(q,r)||!center(q,r).every(a=>Math.abs(a)<=bound)||!Number.isInteger(v)||!biomes[v])throw Error()
+  }
+  if(w.features!==undefined){
+    if(!w.features||typeof w.features!=='object'||Array.isArray(w.features))throw Error()
+    for(const [k,f] of Object.entries(w.features))if(!validFeatures(w.cells[k],f))throw Error()
+  }
+  if(w.climate!==undefined){
+    if(!w.climate||typeof w.climate!=='object'||Array.isArray(w.climate))throw Error()
+    for(const [zone,value] of Object.entries(w.climate)){
+      if(!['equator','width','north','south'].includes(zone)||!Number.isInteger(value)||
+        value<(zone==='equator'?-20:1)||value>(zone==='width'?10:20))throw Error()
+    }
   }
   if(w.rural!==undefined&&(!Array.isArray(w.rural)||w.rural.length>ruralLimit||!w.rural.every(validRural)))throw Error()
   const polygon=(poly,limit)=>Array.isArray(poly)&&poly.length>=3&&poly.length<=limit&&

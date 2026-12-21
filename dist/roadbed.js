@@ -2,7 +2,7 @@ import * as T from './lib/three.module.min.js'
 import {clamp,mix} from './world.js'
 import {inSite} from './outlines.js'
 
-const grade={stone:.24,cart:.31,dirt:.35,trail:.49}
+const grade={stone:.24,snow:.23,gravel:.33,cart:.31,dirt:.35,trail:.49}
 const length=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z)
 const ease=t=>t*t*(3-2*t)
 

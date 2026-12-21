@@ -1,3 +1,5 @@
+import {coverAt,climateAt} from './climate.js'
+import {landform,wooded} from './layers.js'
 import {inSite} from './outlines.js'
 import {windmills} from './windmills.js'
 import {between,furrows,inside} from './parcels.js'
@@ -7,7 +9,7 @@ import {placeBuildings} from './models.js'
 import * as T from './lib/three.module.min.js'
 import {surfaces,isWater} from './biomes.js'
 import {buildPlaces} from './settlements.js'
-import {center,rand,hex,key,localSeed} from './world.js'
+import {center,rand,hex,key,localSeed,clamp,noise} from './world.js'
 const shapes={
  ...sceneryShapes,
  millCap:new T.ConeGeometry(1,1,8),
@@ -23,7 +25,7 @@ const detailed=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specu
 const pines=['#1c6950','#28794a','#165d4a','#358a4e','#196954','#509944']
 const oak=['#88bb36','#bace45','#6ba93c','#669f2d','#e5ad39']
 const stones=['#858682','#a7a399','#73767c','#646970']
-export function populate(group,w,height,trail,bridges,branches,network,channels,plan,models,coast,roadCuts=[]){
+export function populate(group,w,height,trail,bridges,branches,network,channels,plan,models,coast,roadCuts=[],wetAt=()=>0,cover){
   const {junctions}=network
   const parts={}, dummy=new T.Object3D(), color=new T.Color()
   function place(shape,tint,x,y,z,sx,sy,sz,angle=0,tilt=0,rise=0){
@@ -139,7 +141,7 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
     const y=height(u,v),roll=rand(Math.floor(run*12),Math.round(x*30),w.seed)
     const rise=height(u-nz*.078,v+nx*.078)-height(u+nz*.078,v-nx*.078)
     if(drop>.105&&y>.18&&!trailPath&&Math.abs(rise)<.19){
-      const h=Math.min(.29,drop+.026),stone=kind==='stone'
+      const h=Math.min(.29,drop+.026),stone=kind==='stone'||kind==='snow'
       place('cube',stone?0x766e65:0x876e58,u,y-h*.5,v,.035,h+.01,.171,angle,0,rise)
       place('cube',roll<.5?0xc3b49a:0xb9a789,u,y+.012,v,.043,.018,.169,angle,0,rise)
       if(roll<.24)place('cube',stone?0xb6ac9d:0x74543c,u,y+.031,v,.034,.092,.034,angle)
@@ -164,10 +166,12 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
     const d=(.29+a.width*.78)*(t>.12?1:-1)/(Math.hypot(a.x-b.x,a.z-b.z)||1)
     const x=a.x+(a.z-b.z)*d,z=a.z+(b.x-a.x)*d,y=height(x,z)
     if(![4,9,13,14].includes(w.cells[key(...hex(x,z))])||y<.19||!allowed(x,z))continue
+    if(wetAt(x,z)<.16||climateAt(w,x,z).cold>.48)continue
     if(palms.some(([u,v])=>Math.hypot(x-u,z-v)<.63))continue
     palms.push([x,z]);palm(x,y,z,.33+t*.38)
   }
-  for(const [k,id] of Object.entries(w.cells)){
+  for(const k of Object.keys(w.cells)){
+    const id=landform(w,k),forest=wooded(w,k),volcano=w.features?.[k]?.volcano
     if(isWater(id)&&id!==20)continue
     const [q,r]=k.split(',').map(Number)
     const [cx,cz]=center(q,r)
@@ -194,22 +198,51 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
       continue
     }
     if(id===17)continue
+    const {jungle:rain,cold}=coverAt(w,k,cx,cz)
     if(id===14){
       for(let i=0;i<5;i++){
         const a=i*1.257+.23*rng(),d=.59
         const x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d,y=height(x,z)
-        if(y>.105&&allowed(x,z))palm(x,y,z,.49+.17*rng())
+        if(y>.105&&allowed(x,z)){
+          if(cold>.5)tree(x,y,z,.43,true,true)
+          else palm(x,y,z,.49+.17*rng())
+        }
       }
-      continue
+      if(!forest)continue
     }
-    const amount=surfaces[id].count
+    const mountain=id===3
+    const amount=cover?20:Math.max(forest?17:surfaces[id].count,Math.round(19*rain),Math.round(8*cold))
+    const distribution=seed
     for(let i=0;i<amount;i++){
+      // Stable candidates keep a change in one patch from reshuffling its
+      // neighbors. The density at the candidate controls the species mix.
+      seed=distribution;serial=32*i
       const x=cx+(rng()-.5)*1.87,z=cz+(rng()-.5)*1.65,y=height(x,z)
-      if(y<.12||!allowed(x,z))continue
-      const a=rng(),s=.55+rng()*.24
-      if(id===11||id===21){
-        if(id===11&&network.nearest([x,z],.5))continue
-        const jungle=id===11,tint=jungle?choose([0x19744a,0x399a43,0x136448,0x57ae48]):0x84952e
+      if(y<.12||volcano&&Math.hypot(x-cx,z-cz)<.72)continue
+      const a=rng(),patch=noise(x*1.8,z*1.8,w.seed+831)-.5
+      const canopy=cover?cover.trees(x,z):Number(forest)
+      const dry=cover?cover.dry(x,z):Number(id===4||id===9)
+      const polar=w.climate?climateAt(w,x,z).cold:0
+      const tropical=cover?cover.rain(x,z):rain
+      const trees=clamp(canopy*(1.09+.5*patch)*(1-.48*dry)*(1-.78*polar))
+      const high=clamp((2.08-y+.25*patch)/.62)
+      let species
+      if(i<19&&rng()<tropical*high*(1-.7*dry))species=11
+      else if(i<17&&rng()<trees*high)species=id===11?11:
+        w.cells[k]===5||id===10||y>1.23+patch*.36||polar>.46?10:1
+      else if(i<8&&rng()<polar)species=12
+      else if(i<(mountain?5:forest?1:surfaces[id].count)){
+        if(forest&&id!==3)continue
+        species=id
+        if([0,2,4,9].includes(id))species=rng()<dry?4:0
+      }else continue
+      if(mountain&&(y>1.96||a<.18))species=3
+      if(!allowed(x,z))continue
+      const size=.55+rng()*.24
+      const s=[1,10,11].includes(species)?size*(.69+.31*Math.max(trees,tropical))*(.78+.22*high):size
+      if(species===11||species===21){
+        if(species===11&&network.nearest([x,z],.5))continue
+        const jungle=species===11,tint=jungle?choose([0x19744a,0x399a43,0x136448,0x57ae48]):0x84952e
         const tall=s*(jungle?.95:.82)
         if(models){
           const w=tall*(jungle?.93:1.12)
@@ -220,17 +253,17 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
         place('trunk',0x76502f,x,y+tall*.32,z,.047,tall*.85,.047)
         place('rock',tint,x,y+tall*.77,z,tall*.43,tall*(jungle?.38:.155),tall*.41,rng()*6)
         if(jungle&&a<.3)palm(x+.07,y,z,s*.85)
-      }else if(id===13||id===12){
-        const green=id===13
+      }else if(species===13||species===12){
+        const green=species===13
         if(green&&a<.22)palm(x,y,z,s*.52)
         else if(models){
           if(green&&a>.86)place('willow',0xffffff,x,y-.18*s,z,.63*s,.95*s,.66*s,rng()*6)
           else place('bush',green?0x689332:choose([0xb9ad63,0x899365,0xab6946,0xcbd9d2]),x,y-.035,z,.39*s,.25*s,.34*s,rng()*6)
         }
         else place('rock',green?0x648e37:choose([0xb8ae73,0x748469,0xb2744d,0xdde5dd]),x,y+.025,z,.17*s,.112*s,.14*s)
-      }else if(id===15||id===16){
+      }else if(species===15||species===16){
         if(models){
-          if(id===15){
+          if(species===15){
             const dx=height(x+.18,z)-height(x-.18,z),dz=height(x,z+.18)-height(x,z-.18)
             const rise=Math.hypot(dx,dz),angle=Math.atan2(dx,dz)
             const h=s*(.5+Math.min(.87,rise))
@@ -238,9 +271,9 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
           }else place(a<.45?'cluster':'rockpile',choose(stones),x,y-.14*s,z,s*.67,s*.35,s*.53,rng()*6)
           continue
         }
-        const radius=s*(id===15?.265:.21)
-        place('crag',choose(stones),x,y,z,radius,radius*(id===15?1.7:.85),radius*.92,rng()*6,rng())
-      }else if(id===4||id===9){
+        const radius=s*(species===15?.265:.21)
+        place('crag',choose(stones),x,y,z,radius,radius*(species===15?1.7:.85),radius*.92,rng()*6,rng())
+      }else if(species===4||species===9){
         if(a>.45)continue
         if(models){
           if(a<.17)place('thorn',0x8d592d,x,y-.04,z,.4*s,.54*s,.35*s,rng()*6)
@@ -249,24 +282,25 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
         }
         place('trunk',0x629446,x,y+.24*s,z,.074*s,.65*s,.074*s)
         place('trunk',0x82ae47,x+.092*s,y+.26*s,z,.048*s,.29*s,.048*s,-.2,-.52)
-      }else if(id===3||a<.09){
-        const radius=s*(id===3?.35:.15)
+      }else if(species===3||a<.09){
+        const radius=s*(species===3?.35:.15)
         if(models){
-          const snowy=y>2
+          const snowy=!volcano&&y>2
           place(snowy&&a<.29?'ice':'boulder',snowy?0xe6f4fc:choose(stones),x,y-radius*.94,z,radius*1.92,radius*1.65,radius*1.69,rng()*6)
           continue
         }
-        place('crag',y>2?'#f7fcff':choose(stones),x,y,z,radius,radius*.96,radius*.87,rng()*6,rng())
-      }else if(id===6){
+        place('crag',!volcano&&y>2?'#f7fcff':choose(stones),x,y,z,radius,radius*.96,radius*.87,rng()*6,rng())
+      }else if(species===6){
         if(models){
           place('reeds',0xffffff,x,y-.018,z,.225*s,.29*s,.225*s,rng()*6)
           continue
         }
         for(let m=-1;m<=1;m++)place('trunk',0x61722c,x+m*.06,y+.085*s,z,.015,s*.22,.015,0,m*-.23)
-      }else if(id!==0||a>.62){
-        tree(x,y,z,s*(id===1||id===8?.96:.84),id===5||id===10||[1,8].includes(id)&&rng()>.16||id===2&&rng()>.54,id===5||id===10&&y>1.19)
+      }else if(species!==0){
+        tree(x,y,z,s*(species===1||species===8?.96:.84),species===5||species===10||[1,8].includes(species)&&rng()>.16||species===2&&rng()>.54,species===5||species===10&&y>1.19)
       }
     }
+    serial=720
     for(let i=0;i<14;i++){
       let x=cx+rng()*2-1,z=cz+rng()*2-1,y=height(x,z)
       if(trail(x,z)||reserved(x,z))continue
@@ -279,7 +313,11 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
           }
           place('crag',choose(stones),x,y,z,s,s*(rng()+.54),s*.8,rng()*6,rng())
         }
-      }else if((id===0||id===2)&&rng()<.78){
+      }else if(wetAt(x,z)>.32&&allowed(x,z)){
+        if(models)place('reeds',0xcded89,x,y-.014,z,.18,.15,.18,rng()*6)
+        else place('rock',0x689332,x,y+.026,z,.073,.068,.074)
+      }else if([0,1,2,4,8,9].includes(id)&&rng()<.78&&rng()>cold&&rng()>rain&&
+        rng()>(cover?cover.dry(x,z):Number(id===4||id===9))&&rng()>(cover?cover.trees(x,z):Number(forest))){
         const c=choose(['#f6eb8b','#ffe460','#fff9de','#86ac32','#679732'])
         if(models){place('meadow',c,x,y-.014,z,.121,.084,.087,rng()*6);continue}
         for(let j=0;j<3;j++)place('crag',c,x+j*.053,y+.038,z+rng()*.074,.032,.045,.032)
@@ -332,7 +370,7 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
     const sn=Math.sin(angle),cs=Math.cos(angle)
     const low=height(x-sn*len*.5,z-cs*len*.5),high=height(x+sn*len*.5,z+cs*len*.5)
     if(!Number.isFinite(low+high)||Math.min(low,high)<.012)continue
-    const stone=kind==='stone'
+    const stone=kind==='stone'||kind==='snow'
     // The normalized meshes have different deck heights at their ends.
     // Fit those surfaces to the bank grade and keep rail height in scale
     // with the road instead of stretching it to match the river width.
@@ -408,7 +446,7 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
   if(models)placeBuildings(plan,height,place)
   else buildPlaces(plan,height,place)
   const mills=[]
-  details(plan,height,place,mills)
+  details(plan,height,place,mills,models)
   for(let i=0;i<4300;i++){
     let x=rng()*60-30,z=rng()*60-30
     if(height(x,z)>.001||trail(x,z)||plan.ports?.some(d=>Math.hypot(x-d.boat[0],z-d.boat[1])<.27))continue

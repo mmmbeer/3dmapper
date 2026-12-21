@@ -1,3 +1,4 @@
+import {landform} from './layers.js'
 import {islands} from './islands.js'
 // Derived geometry only. The saved map remains a set of editable biomes.
 // Use the six shared edges to estimate relief and the local seaward normal.
@@ -60,7 +61,9 @@ function ridge(cells,seed,tip,sea){
 }
 
 export function coastPlan(world){
-  const {cells,seed}=world
+  const {seed}=world
+  const cells={...world.cells}
+  for(const k of Object.keys(world.features??{}))cells[k]=landform(world,k)
   const edges=[],tips=[],islets=[]
   const sea=openSea(cells)
   for(const [k,id] of Object.entries(cells)){
@@ -82,6 +85,8 @@ export function coastPlan(world){
       const bench=wet&&high(behind)&&[0,1,4,11,12,21].includes(id)
       if(!upland&&!bench)continue
       const drop=relief(id)-(wet?0:relief(other))
+      // Ordinary inland mountain slopes descend through generated foothills.
+      if(!wet&&id===3&&!world.features?.[k]?.volcano)continue
       if(!wet&&(drop<1.08||high(other)||[14,15,16,17].includes(other)))continue
       const u=x+d.x*root/2,v=z+d.z*root/2
       const fetch=wet&&isWater(at(d,2))?(isWater(at(d,3))?1:.5):0
@@ -123,16 +128,21 @@ export function coastPlan(world){
 // even when closing a strait changes a distant chain in the same bay.
 export const binAt=(x,z)=>Math.floor(x/2)+32+64*(Math.floor(z/2)+32)
 export function coastBins({edges,islets,painted=[]}){
+  return featureBins([...edges,...islets,...painted],1.3)
+}
+export function featureBins(features,reach){
   const bins=new Map()
-  for(const feature of [...edges,...islets,...painted]){
-    const {x,z}=feature
-    for(let i=Math.floor((x-1.3)/2);i<=Math.floor((x+1.3)/2);i++)
-    for(let j=Math.floor((z-1.3)/2);j<=Math.floor((z+1.3)/2);j++){
+  for(const feature of features){
+    // A long ridge overlaps many bins. Serialize each part just once.
+    const {x,z}=feature,signature=JSON.stringify(feature)
+    for(let i=Math.floor((x-reach)/2);i<=Math.floor((x+reach)/2);i++)
+    for(let j=Math.floor((z-reach)/2);j<=Math.floor((z+reach)/2);j++){
       const k=binAt(i*2,j*2)
-      if(!bins.has(k))bins.set(k,{x:i*2,z:j*2,items:[]})
-      bins.get(k).items.push(feature)
+      if(!bins.has(k))bins.set(k,{x:i*2,z:j*2,items:[],signatures:[]})
+      const bin=bins.get(k)
+      bin.items.push(feature)
+      bin.signatures.push(signature)
     }
   }
-  for(const bin of bins.values())bin.signature=JSON.stringify(bin.items)
   return bins
 }

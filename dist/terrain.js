@@ -1,4 +1,9 @@
+import {coverAt,climateAt} from './climate.js'
+import {landform,wooded} from './layers.js'
+import {kit} from './optional-kit.js'
+import {castleGate} from './models.js'
 import {valleyPatch,setValley} from './valleys.js'
+import {paving,defaultScale} from './paving.js?v=20'
 import {roadSurface} from './roadbed.js'
 import {regionProposal} from './regions.js'
 import {ruralProposal} from './rural.js'
@@ -6,8 +11,9 @@ import {canMove} from './landmarks.js'
 import {riverWeight} from './scale.js'
 import * as T from './lib/three.module.min.js'
 import {center,hex,key,span,root,noise,rand,localSeed,mix,clamp} from './world.js'
-import {carve,drainage,drawRivers,rivers} from './rivers.js'
-import {roadNetwork,roadPlanner,drawRoads} from './roads.js'
+import {floodWeight,carve,drainage,drawRivers,rivers} from './rivers.js'
+import {roadNetwork,roadPlanner,drawRoads} from './roads.js?v=20'
+import {rangeBins,rangeHeight} from './ranges.js'
 import {coastPlan,coastBins,binAt} from './coast.js'
 import {planBridges,onBridge} from './bridges.js'
 import {populate} from './scenery.js'
@@ -16,6 +22,8 @@ import {planPlaces,drawStreets,chooseSites,enoughLots} from './settlements.js'
 const N=320, stride=N+1, step=span/N
 const C=h=>new T.Color(h)
 const palette=surfaces.map(b=>C(b.tint))
+const basalt=C('#4c3c42'),cinder=C('#852e22'),lava=C('#ff591a'),magma=C('#ffba37')
+const fertile=C('#61ac42')
 const abyss=C('#103469'),reef=C('#22b7ae'),oasis=C('#35bdd0'),bank=C('#9ac556'),slate=C('#686a78')
 const sand=C('#ffdc93'), foam=C('#caf9e9'),shallows=C('#46d7cf'),sea=C('#237baa'),deep=C('#17588a'),rock=C('#837e87'),snow=C('#f6ffff')
 export function terrain(scene){
@@ -26,6 +34,9 @@ export function terrain(scene){
   const color=new T.BufferAttribute(new Float32Array(pos.count*3),3)
   geometry.setAttribute('color',color)
   const dryColors=new Float32Array(color.array.length),arid=new Float32Array(pos.count)
+  // Geometry, soil and tree cover share one warped neighborhood. Sampling
+  // these fields at a tree's actual position also covers adjacent hexes.
+  const treeCover=new Float32Array(pos.count),rainCover=new Float32Array(pos.count)
   const atlas=document.createElement('canvas')
   atlas.width=atlas.height=3072
   const ctx=atlas.getContext('2d',{willReadFrequently:true})
@@ -58,11 +69,28 @@ export function terrain(scene){
   scene.add(mesh)
   const ocean=new T.Mesh(new T.PlaneGeometry(600,600).rotateX(-Math.PI/2),new T.MeshLambertMaterial({color:deep}))
   ocean.position.y=-.02;scene.add(ocean)
-  let cells=[],seed,world,coast,bins
+  let cells=[],seed,world,coast,bins,ranges
   const idx=(q,r)=>(r+25)*96+q+48
-  function setCell(q,r,b){
+  function setCell(q,r,baseId){
     const [x,z]=center(q,r),seed=localSeed(world,key(q,r))
-    cells[idx(q,r)]={x,z,b,variant:world.variants?.[key(q,r)]?seed:null,h:surfaces[b].level,relief:surfaces[b].relief,water:isWater(b)||b===17,c:palette[b],dx:(rand(q,r,seed+3)-.5)*.69,dz:(rand(q,r,seed+2)-.5)*.72,peak:1.1+rand(q,r,seed)*1.65}
+    const k=key(q,r),f=world.features?.[k],b=landform(world,k)??7
+    const water=isWater(b)||b===17
+    const form=f?.volcano?3:f?.relief??baseId
+    const shape=surfaces[form]
+    const dry=[4,9,14].includes(baseId)
+    const mountain=b===3&&!f?.volcano
+    const c=palette[baseId===3?0:baseId].clone()
+    if(f?.relief===2)c.lerp(palette[dry?9:2],baseId===5?.07:.53)
+    if(f?.forest)c.lerp(palette[baseId===5?10:1],dry?.48:.86)
+    let rain=0
+    if(!water&&world.climate){
+      const {jungle,cold}=coverAt(world,k,x,z)
+      rain=jungle
+      c.lerp(palette[11],jungle*.92).lerp(palette[12],cold*(baseId===5?.12:.88))
+    }
+    cells[idx(q,r)]={x,z,b,variant:world.variants?.[k]?seed:null,h:mountain?.69:shape.level,relief:shape.relief,
+      water,c,dry,volcano:f?.volcano,forest:wooded(world,k),rain,cold:baseId===5||b===10||b===12,
+      dx:(rand(q,r,seed+3)-.5)*.69,dz:(rand(q,r,seed+2)-.5)*.72,peak:1.1+rand(q,r,seed)*1.65}
   }
   const col=C(0)
   function compute(i,j){
@@ -72,6 +100,7 @@ export function terrain(scene){
     const u=x+.48*m+.17*rough,v=z+.47*(noise(.66*x,.66*z,seed+16)-.5)+.17*detail
     const r=Math.round(v/1.5)
     let h=0,rr=0,g=0,b=0,sum=0,peaks=0,stone=0,relief=0,land=0
+    let vent=Infinity,forest=0,rain=0
     let cliffs=0,shore=0,desert=0,coral=0,pool=0,cold=0
     for(let y=r-1;y<=r+1;y++){
       const q=Math.round(u/root-y/2)
@@ -87,8 +116,10 @@ export function terrain(scene){
         if(cell.b===15)cliffs+=f
         if(cell.b===16)shore+=f
         if(cell.b===20)coral+=f
-        if(cell.b===4||cell.b===9||cell.b===14)desert+=f
-        if(cell.b===10||cell.b===12)cold+=f
+        if(cell.dry)desert+=f
+        if(cell.cold)cold+=f
+        if(cell.forest)forest+=f
+        rain+=cell.rain*f
         if(cell.variant!==null){
           const ripple=noise(x*2.1,z*2.1,cell.variant)-.5
           h+=f*ripple*(cell.water?.065:.15)
@@ -100,15 +131,33 @@ export function terrain(scene){
           pool=Math.max(pool,clamp((.84-t)*2.52))
         }
         if(cell.relief){
-          const dist=Math.hypot(dx-cell.dx,dz-cell.dz)
           relief+=f
           if(cell.b===3)stone+=f
-          peaks=Math.max(peaks,(1-dist*(cell.b===3?.64:.7))*cell.peak*cell.relief)
+          if(cell.volcano){
+            const d=Math.hypot(x-cell.x-cell.dx*.45,z-cell.z-cell.dz*.45)
+            vent=Math.min(vent,d)
+            const flank=clamp((1.32-d)/.94)
+            const crater=.53*clamp((.38-d)/.18)
+            peaks=Math.max(peaks,(1.25+.28*cell.peak)*flank-crater)
+          }else if(cell.b!==3){
+            const dist=Math.hypot(dx-cell.dx,dz-cell.dz)
+            peaks=Math.max(peaks,(1-dist*.7)*cell.peak*cell.relief)
+          }
         }
       }
     }
+    const ridge=ranges.get(binAt(x,z))
+    if(ridge&&land&&vent>1){
+      // Keep cliffs at the waterline and leave craters and pools intact.
+      const weight=clamp((land/sum-.38)*2.1)*clamp((vent-1)*2.5)
+      const rise=rangeHeight(ridge.items,x,z,seed,rough)*weight
+      peaks=Math.max(peaks,rise)+.25*Math.min(peaks,rise)
+      stone=Math.max(stone,rise*.24)
+    }
     h=h/sum+.13*m+.067*rough+.02*detail+peaks+(rough*.19+detail*.11)*relief/sum
     arid[k]=desert/sum
+    treeCover[k]=forest/sum
+    rainCover[k]=rain/sum
     const cliff=clamp((cliffs/sum-.29)*5)
     h+=cliff*(.94+.17*rough+.085*detail)
     if(pool)h=mix(h,-.085,pool**3)
@@ -159,9 +208,18 @@ export function terrain(scene){
       if(land)col.setRGB(rr/land,g/land,b/land)
       else col.copy(palette[17])
       if(pool)col.lerp(bank,clamp(pool*2.5))
-      if(stone>0)col.lerp(rock,clamp((h-1)*2)*clamp(stone*5))
+      if(stone>0)col.lerp(rock,clamp((h-1-forest/sum*.6)*2)*clamp(stone*5))
       col.lerp(snow,clamp((h-2.17+.4*rough+.19*detail)*6))
       if(cold)col.lerp(snow,clamp(cold/sum)*clamp((h-1.5+rough*.68)*3))
+      if(world.climate){
+        const {cold:polar}=climateAt(world,x,z)
+        col.lerp(snow,polar*clamp(.17+(h-.47)*.93+rough*.46))
+      }
+      if(vent<1.12){
+        col.lerp(basalt,clamp((1.12-vent)*2.25))
+        col.lerp(cinder,clamp((.47-vent)*6)).lerp(lava,clamp((.36-vent)*10))
+        col.lerp(magma,clamp((.23-vent)*8))
+      }
       if(cliffs)col.lerp(slate,clamp(cliffs/sum*4)).lerp(palette[8],clamp((h-1.27)*6)*.7)
       if(summit>0)col.copy(summitRock?rock:palette[17])
       const stoneCoast=Math.max(bedrock,clamp((cliffs+shore)*3/sum),summitRock?1:0)
@@ -175,7 +233,7 @@ export function terrain(scene){
     color.setXYZ(k,col.r,col.g,col.b)
     col.toArray(dryColors,k*3)
   }
-  let surface
+  let surface,tiles,tileScale=defaultScale,clipped
   const natural=new Float32Array(pos.count),beforeTown={getY:k=>natural[k]}
   const protectedBank=new Uint8Array(pos.count)
   function valley(site){
@@ -194,13 +252,16 @@ export function terrain(scene){
      field.getY(k+1)*(1-b)+field.getY(k+stride)*(1-a)+field.getY(k+stride+1)*(a+b-1)
   }
   function clearSurface(){
+    tiles?.dispose()
+    tiles=undefined
     surface?.dispose()
     surface=undefined
   }
   function ground(w,changes){
     clearSurface()
     basin=null
-    const previous=bins
+    const previous=bins,previousRanges=ranges
+    ranges=rangeBins(w)
     coast=coastPlan(w)
     bins=coastBins(coast)
     if(!changes){
@@ -218,8 +279,14 @@ export function terrain(scene){
         const [x,z]=center(q,r)
         mark(x-2.7,z-2.7,5.4)
       }
-      for(const [k,bin] of previous)if(!bins.has(k))mark(bin.x,bin.z,2)
-      for(const [k,bin] of bins)if(previous.get(k)?.signature!==bin.signature)mark(bin.x,bin.z,2)
+      // A new connection may divert a ridge farther away than the brush.
+      for(const [old,next] of [[previous,bins],[previousRanges,ranges]]){
+        for(const [k,bin] of old)if(!next.has(k))mark(bin.x,bin.z,2)
+        for(const [k,bin] of next){
+          const prev=old.get(k)?.signatures
+          if(prev?.length!==bin.signatures.length||bin.signatures.some((s,i)=>s!==prev[i]))mark(bin.x,bin.z,2)
+        }
+      }
       for(const k of dirty)compute(k%stride,Math.floor(k/stride))
     }
     pos.needsUpdate=color.needsUpdate=true
@@ -229,6 +296,7 @@ export function terrain(scene){
   let bridges=[],network,planner,models
   function roads(){return planner??=roadPlanner(world,elevation,channels,network)}
   function hydrology(){return basin??=drainage(field.getY,N)}
+  function follow(guide){return hydrology().follow(guide)}
   function trace(point){return hydrology().trace(point,channels)}
   // New islands start with a few well-separated headwaters. Commit them
   // as editable paths only once, so deleting a river survives reloads.
@@ -253,11 +321,12 @@ export function terrain(scene){
       if(chosen.some(a=>Math.hypot(a.x-p.x,a.z-p.z)<3.4))continue
       const points=hydrology().trace([p.x,p.z],draws)
       if(!points||points.length<12)continue
-      w.paths.push({type:'River',points,width:chosen.length ? .28 : defaultRiver})
+      w.paths.push({type:'River',linear:true,points,width:chosen.length ? .28 : defaultRiver})
       chosen.push(p)
       draws=rivers(w.paths,(x,z)=>elevation(x,z,field),hydrology().ocean,w.seed)
     }
   }
+  const wet=new Float32Array(base.length)
   function paths(list){
     clearSurface()
     lastTown=undefined
@@ -272,20 +341,21 @@ export function terrain(scene){
     color.array.set(dryColors)
     for(let k=0;k<pos.count;k++)natural[k]=pos.getY(k)
     protectedBank.fill(0)
-    const wet=new Float32Array(base.length)
+    wet.fill(0)
     for(const {samples} of channels)for(const p of samples){
       if(p.h<.002)continue
-      const reach=.55+p.width*1.28
+      const reach=1.21+p.width*1.3+.43*(p.bend??0)
       const u=(p.x+32)/step,v=(p.z+32)/step,d=reach/step
       for(let j=Math.max(0,Math.ceil(v-d));j<=Math.min(N,v+d);j++)
       for(let i=Math.max(0,Math.ceil(u-d));i<=Math.min(N,u+d);i++){
         const k=j*stride+i
-        if(Math.hypot(i-u,j-v)*step<p.width*.7+.19)protectedBank[k]=1
-        if(p.h<.02||p.h>.76||arid[k]===0||base[k]<.1||base[k]>p.h+.24)continue
-        const f=clamp((1-Math.hypot(i-u,j-v)/d)*1.9)*clamp(arid[k]*2)
+        const distance=Math.hypot(i-u,j-v)*step
+        if(distance<p.width*.7+.19)protectedBank[k]=1
+        if(!arid[k]||distance>reach)continue
+        const f=floodWeight(p,distance,base[k],arid[k],noise(i*.37,j*.37,seed+412)-.5)
         if(f<=wet[k])continue
         wet[k]=f
-        col.fromArray(dryColors,k*3).lerp(bank,f*.95)
+        col.fromArray(dryColors,k*3).lerp(bank,clamp(f*1.8)).lerp(fertile,f*f)
         color.setXYZ(k,col.r,col.g,col.b)
       }
     }
@@ -314,10 +384,12 @@ export function terrain(scene){
     network=roadNetwork(list)
     const crossings=planBridges(network,channels,elevation)
     bridges=crossings.bridges
-    drawRoads(ctx,crossings.network)
+    clipped=crossings.network
+    drawRoads(ctx,clipped)
     drawRivers(ctx,channels)
     mask=ctx.getImageData(0,0,atlas.width,atlas.height).data
     surface=roadSurface(scene,geometry,mat,crossings.network,elevation,onRiver,world.villages,N)
+    tiles=paving(scene,clipped,world,elevation,onRiver,bridges,tileScale)
     plan=planPlaces(world,network,elevation,nearPath,onRiver,{
       channels,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12)
     })
@@ -333,9 +405,15 @@ export function terrain(scene){
     const i=pixel(x,z)
     return mask[i+3]>20&&mask[i+2]>mask[i]
   }
+  function sampleField(data){
+    const field={getY:i=>data[i]}
+    return (x,z)=>elevation(x,z,field)
+  }
+  const cover={trees:sampleField(treeCover),rain:sampleField(rainCover),dry:sampleField(arid)}
+  const wetAt=sampleField(wet)
   function scenery(){
     objects.children.forEach(m=>m.dispose?.());objects.clear()
-    mills=populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.details)
+    mills=populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.details,wetAt,cover)
   }
   // Moving the pointer within a painted region previews the same update.
   // Reuse it until a map redraw, a different site or a new tool option.
@@ -383,7 +461,16 @@ export function terrain(scene){
   }
   function rebuild(w){ground(w);paths(w.paths);scenery()}
   const suggestSites=walls=>chooseSites(world,network,elevation,onRiver,canBuild,walls)
-  function setModels(data){models=data;scenery()}
+  function setPavingScale(scale){
+    tileScale=scale
+    if(!clipped)return
+    tiles?.dispose()
+    tiles=paving(scene,clipped,world,elevation,onRiver,bridges,tileScale)
+  }
+  function setModels(data){
+    models=kit.gate?{...data,gate:castleGate(kit.gate)}:data
+    scenery()
+  }
   function hasIslet(q,r){
     return coast.islets.some(p=>{
       const [a,b]=hex(p.x,p.z)
@@ -393,5 +480,5 @@ export function terrain(scene){
   const previewRural=(item,extra=[])=>ruralProposal(item,plan,world,network,elevation,nearPath,onRiver,[...plan.rural,...extra])
   const movable=(p,id)=>canMove(plan,world,elevation,nearPath,p,id)
   const previewRegion=item=>regionProposal(item,plan,world,network,elevation,nearPath,onRiver)
-  return {previewRegion,previewRural,get mills(){return mills},previewSite,onRiver,movable,get plan(){return plan},hasIslet,setModels,roads,canBuild,suggestSites,get bridges(){return bridges},get network(){return network},trace,seedRivers,get channels(){return channels},snapshot:()=>Object.assign(pos.clone(),{surface}),mesh,grid,elevation,ground,paths,scenery,rebuild}
+  return {setPavingScale,detail:(cam,h)=>tiles?.update(cam,h),previewRegion,previewRural,get mills(){return mills},previewSite,onRiver,movable,get plan(){return plan},hasIslet,setModels,roads,canBuild,suggestSites,get bridges(){return bridges},get network(){return network},trace,follow,seedRivers,get channels(){return channels},snapshot:()=>Object.assign(pos.clone(),{surface}),mesh,grid,elevation,ground,paths,scenery,rebuild}
 }

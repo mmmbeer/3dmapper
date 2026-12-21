@@ -12,3 +12,7 @@ node pack.mjs /path/to/scratch
 ```
 
 The reader targets the static, single-mesh Fairway exports listed here. It samples the color atlas at vertex UVs, applies the map palette, combines aligned parts and normalizes each model to its placement box. The packer simplifies the geometry, welds vertices, and stores indexed triangles and sRGB colors. The renderer reuses one geometry per model. Terrain, paths and water surfaces remain procedural.
+
+## Road surfaces and castle gate
+
+Export the GLBs for the five Fairway IDs listed in `dist/path-models.js`. Run `node tools/scenery/paths.mjs /path/to/paths/*.glb` from the repository root to rebuild the normalized geometry in `dist/paving-kit.js`. The build requires the complete set of four surfaces and the Knights castle gate. It rejects missing or duplicate models before writing the pack. The renderer supplies terrain lighting and bends each tile to meet the roadbed.

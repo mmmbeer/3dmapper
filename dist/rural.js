@@ -1,3 +1,4 @@
+import {landform} from './layers.js'
 import {inSite} from './outlines.js'
 import {roadAccess,detour} from './access.js'
 import {distance,offset,bearing,closest} from './landmarks.js'
@@ -33,7 +34,7 @@ export function ruralProposal(item,plan,w,net,height,occupied,river,prior=plan.r
   const fail=reason=>({item,p,reason})
   if(!validRural(item))return fail('Too close to the map edge')
   if(!(y>.115)||river(x,z))return fail('Choose dry ground')
-  if(y>1.55||[3,5,6,15,16].includes(w.cells?.[key(...hex(x,z))]))return fail('Choose gentler, open terrain')
+  if(y>1.55||[3,5,6,15,16].includes(landform(w,key(...hex(x,z)))))return fail('Choose gentler, open terrain')
   const near=v=>distance(p,v)<2.3
   const lots=plan.lots.filter(l=>near(l.p))
   const walls=plan.boundaries.filter(poly=>near(poly[0]))

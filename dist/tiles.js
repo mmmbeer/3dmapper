@@ -21,7 +21,8 @@ const tiles=[
  ['#2365a7','#16458e','#133e82','#142d62'],
  ['#89e8e1','#45cdbf','#27a6ad','#16739a'],
  ['#55dbcf','#39b6b3','#2697a3','#206485'],
- ['#e4cd66','#c6ba54','#97933c','#895c35']
+ ['#e4cd66','#c6ba54','#97933c','#895c35'],
+ ['#967665','#6d5552','#594542','#443438']
 ]
 function path(d,c){return '<path d="'+d+'" fill="'+c+'"/>'}
 function pine(x,y,h,ice=false){
@@ -68,7 +69,12 @@ export function tile(i){
     path('M16 39L29 29L58 26L81 38L54 50L32 48Z','#ffdb85')+path('M28 37L44 29L73 36L48 44Z','#94bb49')+palm,
     surf,surf,
     surf+path('M38 44V33H24V18H30V27H38V12H44V32H55V21H61V37H44V44ZM66 45V27H71V36H78V41H71V45Z','#ff735b'),
-    '<g transform="translate(0 16) scale(1 .61)">'+trees+'</g>'+path('M30 46V30H34V46ZM55 49V31H60V49Z','#825331')
+    '<g transform="translate(0 16) scale(1 .61)">'+trees+'</g>'+path('M30 46V30H34V46ZM55 49V31H60V49Z','#825331'),
+    path('M11 41L31 24L39 10H61L70 26L88 43L54 54L28 50Z','#514655')+
+    path('M11 41L31 24L39 10L49 14L34 48Z','#93838a')+
+    path('M61 10L70 26L88 43L54 54Z','#342e41')+
+    path('M37 11L47 7H57L63 12L58 17L53 16L57 25L53 30L63 45L52 36L47 27L50 22L46 16L40 21L33 24Z','#ff5c27')+
+    path('M38 11L48 8H56L62 12L51 14Z','#ffcc47')
   ][i]
   return '<svg class="tile" viewBox="0 0 100 76" aria-hidden="true">'+body+'</svg>'
 }

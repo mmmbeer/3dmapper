@@ -1,14 +1,18 @@
+import {editCell,paintCell} from './layers.js'
+import {climatePanel,bindClimate,readClimate} from './climate-panel.js'
+import {kit} from './optional-kit.js'
+import {defaultScale} from './paving.js?v=20'
 import {windLayer} from './windmills.js'
 import {placement} from './placement.js'
 import {sketch} from './preview.js'
-import {surfaces} from './biomes.js'
+import {surfaces,brushNames} from './biomes.js'
 import {roadWeight,riverWeight,hexMiles} from './scale.js'
 import {loadModels} from './models.js'
 import {groups,settlementSizes,radiusOf,defaultRiver} from './biomes.js'
 import * as T from './lib/three.module.min.js'
-import {biomes,generate,key,hex,brush,center,clamp,validate,reroll} from './world.js'
-import {terrain} from './terrain.js'
-import {styles,connectVillages,drawRoads,drawnRoad} from './roads.js'
+import {generate,key,hex,brush,center,clamp,validate,reroll} from './world.js'
+import {terrain} from './terrain.js?v=21'
+import {styles,resurface,connectVillages,drawRoads,drawnRoad} from './roads.js?v=20'
 import {editHistory} from './history.js'
 import {mergePaths,clearPaths} from './strokes.js'
 import {regionGesture} from './gesture.js'
@@ -79,6 +83,7 @@ let windTimer
 function render(){
   queued=false
   clearTimeout(windTimer)
+  land.detail(cam,H)
   renderer.render(scene,cam)
   const mills=land.mills
   if(mills?.visible(cam)){
@@ -328,6 +333,10 @@ function regionSample(item){
   if((map.rural?.length??0)>=ruralLimit)return {reason:'Farm brush limit reached'}
   return land.previewRegion(item)
 }
+function roadAt(p){
+  const hit=land.network.nearest(p,.19)
+  return hit&&hit.d<.07+hit.road.width*.6?hit.road:null
+}
 function cursor(p,mouse){
   clear()
   pen.shadowBlur=0
@@ -337,6 +346,21 @@ function cursor(p,mouse){
     return
   }
   let snapped
+  if(tool==='Road'&&resurfacing){
+    const road=drag?.targetRoad??(p&&roadAt(p))
+    if(road&&p){
+      pen.lineWidth=Math.max(3,distance(project(p[0],p[1]),project(p[0]+road.width,p[1])))
+      pen.strokeStyle=styles[roadKind].colors[2]
+      pen.lineCap=pen.lineJoin='round'
+      pen.globalAlpha=.8
+      pen.beginPath()
+      for(const v of road.samples)pen.lineTo(...project(v.x,v.z))
+      pen.stroke()
+      pen.globalAlpha=1
+    }
+    if(mouse)badge(mouse,road?'Apply '+styles[roadKind].name:'Select a road')
+    return
+  }
   if(tool==='Road'&&p){
     snapped=land.network.snap(p)
     if(snapped)p=snapped
@@ -389,10 +413,14 @@ function cursor(p,mouse){
     }else if(tool==='Terrain'||tool==='Erase'&&erasing==='Terrain'){
       const cells=brush(...hex(...p),radius)
       const id=tool==='Erase'?7:biome
-      const same=cells.every(c=>(map.cells[key(...c)]??7)===id&&!(id===7&&land.hasIslet(...c)))
+      const edits=cells.map(c=>editCell(map,key(...c),id,removeFeature))
+      const valid=edits.filter(e=>!e.reason)
+      const same=edits.every((e,i)=>e.reason||e.same&&!(id===7&&land.hasIslet(...cells[i])))
       if(!cells.length)reason='Outside the map'
-      else if(same&&(tool==='Erase'||radius>0))reason=tool==='Erase'?'No terrain here':'Already '+biomes[id].toLowerCase()
-      label=tool==='Erase'?'Erase terrain':(same?'Regenerate ':'Paint ')+biomes[id].toLowerCase()
+      else if(!valid.length)reason=edits[0].reason
+      else if(same&&(tool==='Erase'||radius>0))reason=tool==='Erase'?'No terrain here':'Already '+brushNames[id].toLowerCase()
+      const verb=same?'Regenerate ':category==='Features'?(removeFeature?'Remove ':'Add '):'Paint '
+      label=tool==='Erase'?'Erase terrain':verb+brushNames[id].toLowerCase()
       if(!reason&&tool==='Terrain')art=tile(id)
       pad+=Math.min(115,scale*.72)
     }else if(tool==='River'&&spring){
@@ -479,11 +507,12 @@ function cursor(p,mouse){
   }
   if(!p||tool==='Move')return
   pen.strokeStyle=tool==='Erase'?'#ff8463':mouse?'#afffc7':'#fff5ce'
-  pen.fillStyle=tool==='Erase'?'#fe674950':tool==='Terrain'?surfaces[biome].tint+'99':'#fff4b941'
+  pen.fillStyle=tool==='Erase'?'#fe674950':tool==='Terrain'?(category==='Features'&&removeFeature?'#ff8463':surfaces[biome]?.tint??'#ff662a')+'99':'#fff4b941'
   pen.lineWidth=2;pen.shadowColor='#123a5599';pen.shadowBlur=3
   const isHex=tool==='Terrain'||tool==='Erase'&&erasing==='Terrain'
   const tiles=isHex?brush(...hex(...p),radius):[p]
   for(let t of tiles){
+    if(tool==='Terrain'&&category==='Features'&&editCell(map,key(...t),biome,removeFeature).reason)continue
     pen.beginPath()
     const [x,z]=isHex?center(...t):t
     for(let j=0;j<36;j++){
@@ -498,6 +527,7 @@ function cursor(p,mouse){
 function state(){
   $('undo').disabled=!edits.canUndo;$('redo').disabled=!edits.canRedo
   $('name').textContent=map.name
+  if($('climateOpen'))$('climateOpen').title=map.climate?'Edit climate zones':'Set up optional climate zones'
   for(const button of document.querySelectorAll('[data-clear]')){
     button.disabled=!map.paths.some(p=>button.dataset.clear==='Both'||button.dataset.clear===p.type)
   }
@@ -550,9 +580,18 @@ function clearLayer(kind){
 let regionPaint=false,townPaint=false
 let carveValley=true
 let category='Land',settlement='Village',walls=false,placeMode='build',ruralKind='Farm'
-let roadKind='dirt',routing=false
+let roadKind='dirt',routing=true,resurfacing=false
+const scaleKey='hexgrove.paving.scale'
+function readScale(){
+  try{
+    const n=Number(localStorage.getItem(scaleKey))
+    if(n>=1&&n<=4)return n
+  }catch{}
+  return defaultScale
+}
+let pavingScale=readScale()
 const roadWidths=Object.fromEntries(Object.entries(styles).map(([k,v])=>[k,v.width]))
-let spring=false,tool='Terrain',biome=1,radius=0,erasing='Paths',widths={Road:styles.dirt.width,River:defaultRiver}
+let spring=false,valley=true,tool='Terrain',removeFeature=false,biome=0,radius=0,erasing='Paths',widths={Road:styles.dirt.width,River:defaultRiver}
 const tools=['Terrain','Road','River','Places','Erase','Move']
 const icons=['paintbrush','route','waves','house','eraser','hand']
 const actions=['Drag to paint','Drag to draw a road','Drag to draw a river','Click to place or update','Drag to erase','Drag to pan']
@@ -569,16 +608,21 @@ function select(t){
   $('palette').hidden=t==='Move';$('show').hidden=true
   if(t==='Move'&&mobile.matches)toast('Drag to rotate. Pan or pinch with two fingers.')
   $('heading').textContent=t==='Terrain'?'Biomes':t
-  $('action').textContent=t==='River'&&spring?'Place a spring':t==='Road'&&routing?'Drag to guide the route':actions[tools.indexOf(t)]
+  $('action').textContent=t==='River'&&spring?'Place a spring':t==='River'&&valley?'Drag to guide the river':t==='Road'&&routing?'Drag to guide the route':actions[tools.indexOf(t)]
   canvas.style.cursor=t==='Move'||moving()?'grab':'crosshair'
+  if(t==='Road'&&resurfacing)$('action').textContent='Click an existing road to change its surface'
   if(moving())$('action').textContent='Drag a marked landmark'
   let content=''
   if(t==='Terrain'){
     content='<div class="river-mode categories">'+Object.keys(groups).map(g=>
       '<button data-group="'+g+'" aria-pressed="'+(g===category)+'">'+g+'</button>').join('')+'</div>'+
-      '<div id="tiles">'+groups[category].map(i=>'<button data-biome="'+i+'">'+tile(i)+biomes[i]+icon('check')+'</button>').join('')+'</div>'
+      (category==='Features'?'<div class="river-mode feature-mode">'+['Add','Remove'].map((verb,i)=>
+        '<button data-feature="'+verb+'" aria-pressed="'+(!!i===removeFeature)+'">'+verb+'</button>').join('')+'</div>':'')+
+      '<div id="tiles">'+groups[category].map(i=>'<button data-biome="'+i+'">'+tile(i)+brushNames[i]+icon('check')+'</button>').join('')+
+      '<button id="climateOpen"><svg class="tile" viewBox="0 0 100 76" aria-hidden="true"><defs><clipPath id="globe"><circle cx="50" cy="38" r="32"/></clipPath></defs><g clip-path="url(#globe)"><path fill="#4288bc" d="M15 4h70v70H15z"/><path fill="#93c46d" d="M22 19l20-8 13 17-12 7-13-3-6 10-8-5zm35 9 27-8 2 28-18 4-5 13-13-8-4-17z"/><path fill="#c2edff" d="M16 8h68v9Q51 24 16 17zM16 70h68V58Q51 51 16 58z"/><path fill="#15bc84" opacity=".7" d="M16 32Q51 39 84 32v10Q51 49 16 42z"/><path fill="none" stroke="#fff6cf" stroke-width="2.8" d="M15 36Q50 44 85 36"/></g></svg>Climate</button></div>'
+    content+='<p class="reroll">'+({Coast:'Paint water to clear land or an island.',Land:'Use Features to add forests, hills and peaks.',Features:'Layer features on land. Oases need flat desert.'})[category]+'</p>'
+    if(category==='Features')$('action').textContent=removeFeature?'Drag to remove features':'Drag to add features'
   }
-  if(t==='Terrain')content+='<p class="reroll">'+(category==='Coast'?'Paint Tiny island again for a different island or chain.':'Click a hex with the same biome to regenerate it.')+'</p>'
   if(t==='Erase')content=['Paths','Places','Farmland','Terrain'].map(name=>'<button class="choice" aria-pressed="'+(erasing===name)+'">'+name+'</button>').join('')+'<p>'+(erasing==='Terrain'?'Replace painted terrain with water.':erasing==='Farmland'?'Erase one plot or a whole painted region. A red × marks a plot blocked by a later edit.':erasing==='Paths'?'Touch a road or river to remove the whole stroke.':'Touch a settlement to remove it.')+'</p>'
   if(t==='Places'){
     content='<div class="river-mode place-mode">'+Object.entries({build:'Towns',farms:'Farms',move:'Landmarks'}).map(([mode,label])=>
@@ -609,19 +653,20 @@ function select(t){
   }
   const route=t==='River'||t==='Road'
   if(t==='Road'){
-    content='<div class="river-mode road-mode"><button data-mode="draw" aria-pressed="'+!routing+'">Draw</button><button data-mode="route" aria-pressed="'+routing+'">Route</button></div>'+
-      (routing?'<p>Drag between bends. Routes wind around ridges and switch back on steep climbs.</p>':'<p>Draw a path to cut into slopes. Use Route for gentler climbs.</p>')+
-      '<div class="road-types">'+Object.entries(styles).map(([k,s])=>
+    content='<div class="river-mode road-mode"><button data-mode="draw" aria-pressed="'+(!routing&&!resurfacing)+'">Draw</button><button data-mode="route" aria-pressed="'+routing+'">Route</button><button data-mode="replace" aria-pressed="'+resurfacing+'">Resurface</button></div>'+
+      (resurfacing?'<p>Choose a surface and click an existing road. Its route and width stay the same.</p>':routing?'<p>Drag to guide the road. Routes seek low passes and use switchbacks on steep climbs.</p>':'<p>Draw a path to cut into slopes. Use Route for gentler climbs.</p>')+
+      '<div class="road-types">'+['dirt','gravel','stone','snow','cart','trail'].map(k=>[k,styles[k]]).map(([k,s])=>
         '<button data-kind="'+k+'" aria-pressed="'+(k===roadKind)+'"><canvas width="180" height="56"></canvas>'+s.name+'</button>').join('')+'</div>'
   }
   if(t==='River'){
-    content='<div class="river-mode"><button aria-pressed="'+!spring+'">Draw</button><button aria-pressed="'+spring+'">Spring</button></div>'+
-      (spring?'<p>Tap high ground to trace a stream to a river, lake or coast.</p>':'<p>Draw in either direction. Trace a river to merge.</p>')+
+    content='<div class="river-mode"><button aria-pressed="'+(!spring&&!valley)+'">Draw</button><button aria-pressed="'+valley+'">Valley</button><button aria-pressed="'+spring+'">Spring</button></div>'+
+      (spring?'<p>Tap high ground to follow a valley to a river, lake or coast.</p>':valley?'<p>Drag in either direction. Water follows low ground near your stroke.</p>':'<p>Draw in either direction. Trace a river to merge.</p>')+
       '<p>Tributaries widen the river. Flat coasts can form deltas.</p>'
   }
-  const slider=route||t==='Terrain'||t==='Erase'&&erasing==='Terrain'
+  const slider=route&&!(t==='Road'&&resurfacing)||t==='Terrain'||t==='Erase'&&erasing==='Terrain'
   if(slider)content+='<div class="brush"><div class="row"><label for="size">'+(t==='River'?'Flow':route?'Width':'Brush size')+'</label><output id="sizeText"></output></div><input type="range" id="size" min="'+(t==='Road'?8:route?12:0)+'" max="'+(route?100:4)+'" value="'+(route?Math.round(widths[t]*100):radius)+'"></div>'
-  if(t==='Road')content+='<button id="connect" class="choice">'+icon('route')+'Connect places</button>'+
+  if(t==='Road')content+='<div class="brush pavingScale"><div class="row"><label for="pavingScale">Paving size</label><output id="scaleValue"></output></div><input id="pavingScale" type="range" min="1" max="4" step=".1" title="Adjust surface detail on all roads in this browser"></div>'
+  if(t==='Road'&&!resurfacing)content+='<button id="connect" class="choice">'+icon('route')+'Connect places</button>'+
     '<p class="road-note">'+(map.villages.length<2?'Place at least two places to connect them.':'New links use the selected road type and width.')+'</p><p class="road-note stops">Long routes attract inns and trading posts on open ground.</p>'
   if(route||t==='Erase'&&erasing==='Paths'){
     const kinds=route?[t]:['Road','River','Both']
@@ -636,7 +681,21 @@ function select(t){
       const samples=Array.from({length:36},(_,i)=>({x:i/10-.1,z:.21*Math.cos(i*.19-.25)}))
       drawRoads(ctx,{strokes:[{kind,width:styles[kind].width,samples}],junctions:[]})
     }
-    $('connect').disabled=map.villages.length<2
+    if($('connect'))$('connect').disabled=map.villages.length<2
+    const control=$('pavingScale')
+    if(!kit.stone)control.closest('.brush').hidden=true
+    control.value=pavingScale
+    control.oninput=()=>{
+      $('scaleValue').textContent=Number(control.value).toFixed(1)+'×'
+      control.style.setProperty('--value',(Number(control.value)-1)*100/3+'%')
+    }
+    control.oninput()
+    control.onchange=()=>{
+      pavingScale=Number(control.value)
+      land.setPavingScale(pavingScale)
+      redraw(true)
+      try{localStorage.setItem(scaleKey,String(pavingScale))}catch{}
+    }
   }
   if(slider){
     const el=$('size')
@@ -654,6 +713,8 @@ $('tools').onclick=e=>{const b=e.target.closest('button');if(b)select(b.dataset.
 $('options').onclick=e=>{
   const b=e.target.closest('button')
   if(!b||drag)return
+  if(b.id==='climateOpen'){openClimate();return}
+  if(b.dataset.feature){removeFeature=b.dataset.feature==='Remove';select(tool);return}
   if(b.dataset.group){
     category=b.dataset.group
     if(!groups[category].includes(biome))biome=groups[category][0]
@@ -682,7 +743,7 @@ $('options').onclick=e=>{
   if(b.id==='valley'){carveValley=!carveValley;pressed(b,carveValley);return}
   if(b.id==='walls'){walls=!walls;pressed(b,walls);return}
   if(b.dataset.clear){clearLayer(b.dataset.clear);return}
-  if(b.dataset.mode){routing=b.dataset.mode==='route';select('Road');return}
+  if(b.dataset.mode){routing=b.dataset.mode==='route';resurfacing=b.dataset.mode==='replace';select('Road');return}
   if(b.dataset.kind){roadKind=b.dataset.kind;widths.Road=roadWidths[roadKind];select('Road');return}
   if(b.id==='connect'){
     const before=snapshot()
@@ -695,7 +756,7 @@ $('options').onclick=e=>{
       added.length+(added.length===1?' road added.':' roads added.'):'Places are already connected.')
     return
   }
-  if(b.closest('.river-mode')){spring=b.textContent==='Spring';select('River');return}
+  if(b.closest('.river-mode')){spring=b.textContent==='Spring';valley=b.textContent==='Valley';select('River');return}
   if(b.dataset.biome){biome=Number(b.dataset.biome);reflect()}
   if(b.classList.contains('choice')){erasing=b.textContent;select(tool)}
 }
@@ -742,6 +803,11 @@ function planRoad(p,final=false){
   drag.path.points=drag.reused?[]:land.roads().guidedRoute(guide,roadKind)||[]
   drag.previewAt=performance.now()
 }
+function planValley(final=false){
+  if(!final&&performance.now()-drag.previewAt<65)return
+  drag.path.points=land.follow(drag.riverGuide)??[]
+  drag.previewAt=performance.now()
+}
 function stroke(p){
   if(!p)return
   if(regionMode())return
@@ -757,14 +823,14 @@ function stroke(p){
         let k=key(a,b)
         // Explicit water over a derived island keeps it submerged on reload.
         const submerge=id===7&&land.hasIslet(a,b)
-        if((map.cells[k]??7)===id&&!submerge){
+        const edit=editCell(map,k,id,removeFeature)
+        if(edit.reason)continue
+        if(!paintCell(map,k,edit,submerge)){
           if(tool==='Terrain'&&radius===0&&!drag.firstCell)drag.repeat=[a,b]
           drag.firstCell=true
           continue
         }
         drag.firstCell=true
-        if(map.variants)delete map.variants[k]
-        if(id===7&&!submerge)delete map.cells[k];else map.cells[k]=id
         changes.push([a,b])
       }
     }
@@ -773,6 +839,10 @@ function stroke(p){
     map.villages=map.villages.filter(v=>v[5]||!changes.some(c=>distance(center(...c),v)<2.7)||land.elevation(v[0],v[1])>.18)
     if(performance.now()-drag.lastUpdate>180){land.scenery();drag.lastUpdate=performance.now()}
   }else if(tool==='Road'){
+    if(resurfacing){
+      if(!('targetRoad' in drag))drag.targetRoad=roadAt(p)
+      return
+    }
     planRoad(p)
     return
   }else if(tool==='River'){
@@ -781,7 +851,14 @@ function stroke(p){
       drag.placed=true
       const points=land.trace(p)
       if(!points){toast('Choose a spring on higher ground away from water.');return}
-      drag.path={type:tool,width:widths.River,points}
+      drag.path={type:tool,width:widths.River,linear:true,points}
+      return
+    }
+    if(valley){
+      drag.path??={type:tool,width:widths.River,linear:true,points:[]}
+      drag.riverGuide??=[]
+      drag.riverGuide.push(p)
+      planValley()
       return
     }
     if(!drag.path)drag.path={type:tool,width:widths[tool],points:[]}
@@ -865,14 +942,21 @@ function finish(cancel=false){
           else (map.moves??={})[id]=p
         }else toast('Choose open land away from routes and buildings.')
       }
+      if('targetRoad' in drag){
+        if(!drag.targetRoad)toast('Click a road to change its surface.')
+        else if(resurface(map.paths,drag.targetRoad,roadKind))toast('Applied '+styles[roadKind].name+'.')
+        else toast('Road already uses this surface.')
+      }
       if(drag.path){
         if(drag.start)planRoad(drag.last,true)
+        if(drag.riverGuide)planValley(true)
         if(drag.reused)toast('Already part of this road.')
+        else if(drag.riverGuide?.length>1&&drag.path.points.length<2)toast('No valley connects these points. Try another outlet or use Draw.')
         else if(drag.path.points.length<2)toast(drag.start&&routing?'Drag between two points on connected land.':'Drag to draw a '+tool.toLowerCase()+'.')
         else appendPaths([drag.path])
       }
       if(snapshot()!==drag.before){
-        if(drag.path||drag.surface||tool==='Places'||(tool==='Erase'&&erasing==='Places'))land.paths(map.paths)
+        if(drag.path||drag.targetRoad||drag.surface||tool==='Places'||(tool==='Erase'&&erasing==='Places'))land.paths(map.paths)
         land.scenery()
         redraw(true)
         commit(drag.before)
@@ -1000,7 +1084,7 @@ canvas.onpointerup=e=>{
   if(drag.marker)drag.destination=hit(...xy(e))
   if(drag.path?.type==='River'&&!spring){
     const p=hit(...xy(e))
-    if(p&&distance(p,drag.last)>.01)drag.path.points.push(p)
+    if(p&&distance(p,drag.last)>.01)(drag.riverGuide??drag.path.points).push(p)
   }
   if(drag.start){
     const p=hit(...xy(e))
@@ -1036,7 +1120,14 @@ window.onkeydown=e=>{
 }
 $('scale').textContent=hexMiles+' mi / hex'
 window.onresize=resize
-resize();land.rebuild(map);redraw(true);select(tool);state()
+resize();land.setPavingScale(pavingScale);land.rebuild(map);redraw(true);select(tool);state()
+window.addEventListener('storage',e=>{
+  if(e.key!==scaleKey)return
+  pavingScale=readScale()
+  land.setPavingScale(pavingScale)
+  redraw(true)
+  if(tool==='Road'||tool==='Places')select(tool)
+})
 // Map editing and local recovery still work while the model pack loads.
 if(new URLSearchParams(location.search).get('models')==='1')loadModels().then(data=>{land.setModels(data);redraw(true)}).catch(error=>{
   console.warn(error)
@@ -1066,13 +1157,28 @@ $('rename').onclick=()=>{
   modal('Rename map',nameField,'Save',()=>{const prev=snapshot();map.name=$('mapName').value.trim();commit(prev)})
   $('mapName').value=map.name;$('mapName').select()
 }
+function openClimate(){
+  modal('Map settings',climatePanel(map.climate),'Apply climate',()=>{
+    const before=snapshot(),climate=readClimate()
+    if(climate)map.climate=climate
+    else delete map.climate
+    if(before!==snapshot()){restore(map);commit(before)}
+  })
+  bindClimate(()=>map)
+}
+$('mapSettings').onclick=openClimate
 const replaceHint='<p>This replaces the current map in this browser. Export a map file first to keep a separate copy.</p>'
 $('new').onclick=()=>{
-  modal('New map',nameField+'<label>Starting terrain<select id="kind"><option value="blank">Open water</option><option value="island">Random island</option><option value="archipelago">Archipelago</option></select></label>'+replaceHint,'Create map',()=>{
-    const next=generate(Math.floor(Math.random()*1000000),$('kind').value)
+  const seed=Math.floor(Math.random()*1000000)
+  let next=generate(seed,'blank')
+  modal('New map',nameField+'<label>Starting terrain<select id="kind"><option value="blank">Open water</option><option value="island">Random island</option><option value="archipelago">Archipelago</option></select></label><details><summary>Climate zones (optional)</summary>'+climatePanel()+'</details>'+replaceHint,'Create map',()=>{
+    const c=readClimate()
+    if(c)next.climate=c
     if($('kind').value!=='blank')land.seedRivers(next)
     next.name=$('mapName').value.trim();replace(next);select('Terrain')
   })
+  const update=bindClimate(()=>next)
+  $('kind').onchange=()=>{next=generate(seed,$('kind').value);update()}
   $('mapName').value='Untitled map';$('mapName').select()
 }
 $('restore').onclick=()=>modal('Load Emerald Reach?',replaceHint,'Load example',()=>replace(generate()))
@@ -1104,12 +1210,12 @@ $('png').onclick=()=>{
 $('help').onclick=()=>modal('Editor controls',`
 <p>Neighboring hex centers are 60 miles apart. Towns, routes and trees use enlarged map symbols. Zoom in for streets, arched gates, piers and boats.</p>
 <p>Hover to preview a brush. A check marks a valid spot. A cross explains why a feature won’t fit. On touchscreens, tap to place a settlement or drag to paint its region. Hold and slide to position a spring.</p>
-<p>Drag to paint. With the one-hex brush, click the same biome again to regenerate just that hex. Regions includes mixed forests, tundra and desert oases. Rivers green the low banks of deserts. Hills and mountains form rocky shores and cliffs where they meet water. Headlands can form chains of small islands. Use Coast → Tiny island to place one by hand, or paint Water over a chain to clear it.</p>
+<p>Drag to paint. With the one-hex brush, click the same biome again to regenerate just that hex. Choose Land for the base, then Features to add or remove a forest, hills, mountains, a volcano or a desert oasis. Forests follow slopes. Hills and mountains replace each other. Paint neighboring mountains to form a ridge. Foothills and valleys adjust automatically as you paint or erase. Removing a volcano reveals the original landform. Desert rivers green low banks and spread at bends. Open Climate or Map settings to position the equator and either arctic zone. Disable a zone to restore the underlying terrain. Hills and mountains form rocky shores and cliffs where they meet water. Headlands can form chains of small islands. Use Coast → Tiny island to place one by hand, or paint Water over a chain to clear it.</p>
 <p>In Places → Towns, click to place a settlement or use Region to trace its boundary. Pause to preview and release to build. Drag a straight line for a strip or a diagonal for a rectangle. Touch or overlap a settlement to expand it. Joined settlements keep the largest type and any existing walls around the new perimeter. Undo restores the original layouts. Carve valley levels rugged ground for clicks and painted regions. Switch it off to build only on natural ground. Existing valleys stay level during expansion. Erasing a settlement restores the slope. The streets follow usable ground and join existing roads. Click inside a region in Single mode to update its buildings or walls without changing its outline. Choose its size and wall setting, then click the settlement to apply. Repeat with the same settings to regenerate only its layout. Generate places looks for gentle slopes near roads and water. Streets join nearby roads. Walls follow the outer blocks and gate arches span the entrances. Only settlements beside the water add docks and boats. Farm tracks branch from streets and nearby roads. Fields, orchards, barns and windmills grow on gentle slopes outside the walls. Choose Landmarks and drag a marker to move a generated inn, market, camp or other stop. Reset positions returns them to their original sites.</p>
 <p>Choose Places → Farms to paint a farmstead, a crop field, an orchard or a windmill. Use Brush to paint a row. For fields and orchards, choose Region and drag around the land to fill. Pause to preview or press Esc to cancel. Release to close the outline. Neighboring plots share boundaries. Level fields can get a farmhouse and yard. Nearby roads and town streets attract connecting paths. Painting a road later can add a connection. Fields follow bends in roads, riverbanks and forest edges. Paths enter through gates in hedgerows, fences and low stone walls. Erase → Farmland removes the entire painted region or a single brush plot.</p>
-<p>In Road, choose a surface and drag from start to finish. Draw follows your stroke. Route keeps your bends and looks for gentler grades between them. Both modes cut roadbeds into slopes.</p>
+<p>In Road, choose a surface and drag from start to finish. Draw follows your stroke. Route keeps your bends and looks for passes through ridges. On steep slopes, it uses switchbacks. Footpaths tolerate steeper climbs than paved roads. Both modes cut roadbeds into slopes. Resurface changes an existing road without moving it. Paving size changes surface detail on all roads in this browser. Cobblestone picks up snow on snowfields and high peaks. Choose Snow cobble for a snowy path at any elevation.</p>
 <p>A gold ring marks where a road will join another. Cross a road to make a junction or a river to add a bridge. Connect places adds links on the same landmass. Undo removes the batch.</p>
-<p>Use River → Spring to trace from high ground. Flow sets the new stream’s contribution. Draw tributaries into existing rivers to widen them downstream.</p>
+<p>In River, drag with Valley to guide water along low ground between mountains. Use Spring to trace downhill from a single point to a river, lake or coast. Use Draw to set your own course across a divide. Flow sets the new stream’s contribution. Draw tributaries into existing rivers to widen them downstream.</p>
 <p>Retrace a road or river to reuse it. Erase lets you clear roads, rivers or both. Use Undo and Redo in the header to reverse or restore a change.</p>
 <dl>
 <dt>Rotate and tilt</dt><dd>Right drag or arrow keys</dd>

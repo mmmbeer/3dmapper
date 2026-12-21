@@ -1,3 +1,4 @@
+import {landform} from './layers.js'
 import {radiusOf} from './biomes.js'
 import {clamp,mix,noise,hex,key} from './world.js'
 import {inside} from './outlines.js'
@@ -31,7 +32,7 @@ export function valleyPatch(site,world,ground,water,step=.2){
     if(d>1.35)continue
     if(d<=pad){
       levels.push(h)
-      if(h>1.8||[3,15,16].includes(world.cells[key(...hex(x,z))]))rugged=true
+      if(h>1.8||[3,15,16].includes(landform(world,key(...hex(x,z)))))rugged=true
     }
     candidates.push({x,z,h,d,i,j})
   }
