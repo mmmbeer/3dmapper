@@ -169,10 +169,10 @@ export function roadNetwork(paths){
 }
 
 // Terrain-aware paths adapt Galin et al., Procedural Generation of Roads
-// (2010). Sixteen headings avoid axes imposed by a hex or square grid.
+// (2010). Twenty-four headings avoid axes imposed by a hex or square grid.
 const step=.32,half=95,size=half*2+1,total=size*size
 const moves=[]
-for(let x=-2;x<=2;x++)for(let z=-2;z<=2;z++){
+for(let x=-3;x<=3;x++)for(let z=-3;z<=3;z++){
   if(Math.min(Math.abs(x),Math.abs(z))!==1)continue
   const length=Math.hypot(x,z)
   moves.push({x,z,offset:x+z*size,len:step*length,ux:x/length,uz:z/length})
@@ -260,11 +260,36 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
           if(!river[k]&&!proximity[k])q=[q[0]-dz*f,q[1]+dx*f]
         }
         const h=height(...q)
-        if(h>.045&&Math.abs(h-height(...p))<.095&&dry(next[i-1],q)&&dry(q,b))next[i]=q
+        const rise=(u,v)=>Math.abs(height(...u)-height(...v))/Math.max(.06,dist(u,v))
+        if(h>.045&&Math.abs(h-height(...p))<.095&&
+          Math.max(rise(next[i-1],q),rise(q,b))<=Math.max(.27,rise(a,p),rise(p,b))+.053&&
+          dry(next[i-1],q)&&dry(q,b))next[i]=q
       }
       points=next
     }
-    return points
+    // Give a tight reversal a short curved landing. Only round internal
+    // nodes of a leg. Its pinned guide points and river crossings stay put.
+    const rounded=[points[0]]
+    for(let i=1;i<points.length-1;i++){
+      const a=points[i-1],p=points[i],b=points[i+1]
+      const dot=(p[0]-a[0])*(b[0]-p[0])+(p[1]-a[1])*(b[1]-p[1])
+      const k=at(Math.round(p[0]/step),Math.round(p[1]/step))
+      if(dot<.54*dist(a,p)*dist(p,b)&&!river[k]&&!proximity[k]){
+        const l=lerp(p,a,.43),r=lerp(p,b,.43),arc=[]
+        for(let j=0;j<=5;j++){
+          const t=j/5
+          arc.push(lerp(lerp(l,p,t),lerp(p,r,t),t))
+        }
+        if(arc.every((q,j)=>height(...q)>.055&&Math.abs(height(...q)-height(...p))<.15&&
+          dry(j?arc[j-1]:rounded.at(-1),q))){
+          rounded.push(...arc)
+          continue
+        }
+      }
+      rounded.push(p)
+    }
+    rounded.push(points.at(-1))
+    return rounded
   }
   const best=new Float64Array(total),prev=new Int32Array(total),heading=new Int8Array(total)
   // A failed search exhausts a landmass. Remember it so village batches
@@ -279,6 +304,7 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
   function accessible(p){return height(...p)>.022&&island(p)>=0}
   function route(start,end,kind='dirt',guided=false){
     const style=styles[kind]
+    const preferred={stone:.21,cart:.26,dirt:.31,trail:.46}[kind]
     if(dist(start,end)<.09||height(...start)<=.022||height(...end)<=.022)return null
     const from=anchor(start),to=anchor(end)
     if(from<0||to<0||region[from]!==region[to])return null
@@ -306,7 +332,14 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
         const align=txRoad[j]*m.ux+tzRoad[j]*m.uz
         const overlap=proximity[j]*(.65+4.5*align*align)
         const terrain=cost[j]+style.rough*rough[j]+style.wander*variation[j]+overlap
-        const next=g+m.len*(terrain+style.slope*slope*slope)+style.turn*turn
+        // A long move can hide a ridge between nearly level endpoints.
+        // Penalize grades beyond the chosen surface's comfortable climb
+        // so an extra traverse or a hairpin can beat a direct ascent.
+        const mid=height((x-half+m.x*.5)*step,(z-half+m.z*.5)*step)
+        const breakover=Math.abs(2*mid-grades[i]-h)/m.len
+        const excess=Math.max(0,Math.abs(slope)+.36*breakover-preferred)
+        const climb=slope*slope+.49*breakover*breakover+5*excess*excess
+        const next=g+m.len*(terrain+style.slope*climb)+style.turn*turn
         if(next>=best[j]||!dry(coord(i),coord(j)))continue
         best[j]=next;prev[j]=i;heading[j]=d
         queue.push({i:j,g:next},next+step*Math.hypot(tx-u,tz-v))

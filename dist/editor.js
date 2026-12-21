@@ -234,8 +234,12 @@ function markers(mouse,p){
   }
   pen.restore()
 }
-function project(x,z){
-  const v=new T.Vector3(x,land.elevation(x,z)+.025,z).project(cam)
+function projector(plan){
+  return plan?.previewHeight?(x,z)=>project(x,z,plan.previewHeight):project
+}
+function project(x,z,height){
+  if(typeof height!=='function')height=land.elevation
+  const v=new T.Vector3(x,height(x,z)+.025,z).project(cam)
   return [(1+v.x)*W/2,(1-v.y)*H/2]
 }
 function strokeWeight(){
@@ -309,18 +313,18 @@ function drawRegion(){
     current.preview=sample
     if(sample.reason){badge(end,'',sample.reason);return}
     const [x,z]=path[0]
-    sketch(pen,sample.plan??sample,project,distance(project(x,z),project(x+1,z)))
+    sketch(pen,sample.plan??sample,projector(sample.plan),distance(project(x,z),project(x+1,z)))
     outline(sample.site?.[5]??path,'#b0ffd4')
     badge(end,regionLabel(sample))
   },180)
 }
 function regionLabel({fields,farms,plan,site,joined}){
-  if(plan)return (joined.length?'Expanded ':'')+site[2]+' · '+plan.lots.length+' buildings'+(site[3]?' · Walled':'')
+  if(plan)return (joined.length?'Expanded ':'')+site[2]+' · '+plan.lots.length+' buildings'+(site[6]?.valley?' · Valley':'')+(site[3]?' · Walled':'')
   const noun=ruralKind.toLowerCase()
   return fields.length+' '+noun+(fields.length===1?'':'s')+(farms.length?' · '+farms.length+' farmhouse'+(farms.length===1?'':'s'):'')
 }
 function regionSample(item){
-  if(towns())return proposeTown(map,land,item[3],settlement,walls)
+  if(towns())return proposeTown(map,land,item[3],settlement,walls,carveValley)
   if((map.rural?.length??0)>=ruralLimit)return {reason:'Farm brush limit reached'}
   return land.previewRegion(item)
 }
@@ -372,13 +376,13 @@ function cursor(p,mouse){
       }
       reason=plot.reason
     }else if(tool==='Places'){
-      proposal=placement(map,land,p,settlement,walls)
+      proposal=placement(map,land,p,settlement,walls,carveValley)
       p=proposal.center
       reason=proposal.reason
       if(!reason){
         const port=proposal.plan.ports[0]
         const verb=proposal.repeat?'Regenerate':proposal.old?'Update':'Place'
-        label=verb+' '+(walls?'walled ':'')+settlement.toLowerCase()+(port?port.kind==='river'?' · Pier':' · Harbor':'')
+        label=verb+' '+(walls?'walled ':'')+settlement.toLowerCase()+(proposal.site[6]?.valley?' · Valley':'')+(port?port.kind==='river'?' · Pier':' · Harbor':'')
         if(scale*settlementSizes[settlement]<36)art=placeTile(settlement)
         pad+=Math.min(142,scale*settlementSizes[settlement]*.82)
       }
@@ -432,7 +436,7 @@ function cursor(p,mouse){
       pen.strokeStyle='#184971';pen.stroke()
       pen.lineWidth-=2;pen.strokeStyle='#73e4ff';pen.stroke()
     }
-    if(proposal?.plan)sketch(pen,proposal.plan,project,scale)
+    if(proposal?.plan)sketch(pen,proposal.plan,projector(proposal.plan),scale)
     pen.restore()
     if(reason||proposal||trace){
       const [a,b]=project(...p)
@@ -544,6 +548,7 @@ function clearLayer(kind){
   $('cancelClear').onclick=()=>$('dialog').close()
 }
 let regionPaint=false,townPaint=false
+let carveValley=true
 let category='Land',settlement='Village',walls=false,placeMode='build',ruralKind='Farm'
 let roadKind='dirt',routing=false
 const roadWidths=Object.fromEntries(Object.entries(styles).map(([k,v])=>[k,v.width]))
@@ -596,6 +601,7 @@ function select(t){
       content+='<div class="places">'+Object.keys(settlementSizes).map(type=>
       '<button data-place="'+type+'" aria-pressed="'+(type===settlement)+'">'+placeTile(type)+'<span>'+type+'<small>'+subtitles[type]+'</small></span></button>').join('')+'</div>'+
       '<div class="river-mode farm-mode"><button data-town-fill="single" aria-pressed="'+!townPaint+'">Single</button><button data-town-fill="region" aria-pressed="'+townPaint+'">Region</button></div>'+
+      '<button id="valley" aria-pressed="'+carveValley+'" title="Level rugged ground for new settlements and expansions">Carve valley<span></span></button>'+
       '<button id="walls" aria-pressed="'+walls+'">City walls<span></span></button>'+
       (townPaint?'<p>Trace a boundary or drag a rectangle. Touch or overlap a settlement to expand it. Pause to preview.</p>':'<p>Click to place or update. Drag to build or expand a settlement. Click again for a new layout.</p>')+
       '<button id="populate">'+icon('house')+'Generate places</button><p class="road-note">Add up to 7 settlements on open land. The wall setting applies to generated cities.</p>'
@@ -604,7 +610,7 @@ function select(t){
   const route=t==='River'||t==='Road'
   if(t==='Road'){
     content='<div class="river-mode road-mode"><button data-mode="draw" aria-pressed="'+!routing+'">Draw</button><button data-mode="route" aria-pressed="'+routing+'">Route</button></div>'+
-      (routing?'<p>Drag to guide the road. It follows the terrain between bends.</p>':'<p>Draw freehand. Trace a road to merge.</p>')+
+      (routing?'<p>Drag between bends. Routes wind around ridges and switch back on steep climbs.</p>':'<p>Draw a path to cut into slopes. Use Route for gentler climbs.</p>')+
       '<div class="road-types">'+Object.entries(styles).map(([k,s])=>
         '<button data-kind="'+k+'" aria-pressed="'+(k===roadKind)+'"><canvas width="180" height="56"></canvas>'+s.name+'</button>').join('')+'</div>'
   }
@@ -673,6 +679,7 @@ $('options').onclick=e=>{
     toast(sites.length+(sites.length===1?' settlement added.':' settlements added.'))
     return
   }
+  if(b.id==='valley'){carveValley=!carveValley;pressed(b,carveValley);return}
   if(b.id==='walls'){walls=!walls;pressed(b,walls);return}
   if(b.dataset.clear){clearLayer(b.dataset.clear);return}
   if(b.dataset.mode){routing=b.dataset.mode==='route';select('Road');return}
@@ -801,7 +808,7 @@ function stroke(p){
   }else if(tool==='Places'){
     if(drag.placed)return
     drag.placed=true
-    const {old,site,repeat,reason}=placement(map,land,p,settlement,walls)
+    const {old,site,repeat,reason}=placement(map,land,p,settlement,walls,carveValley)
     if(reason){toast(reason+'.');return}
     if(old)map.villages[map.villages.indexOf(old)]=site
     else map.villages.push(site)
@@ -1098,9 +1105,9 @@ $('help').onclick=()=>modal('Editor controls',`
 <p>Neighboring hex centers are 60 miles apart. Towns, routes and trees use enlarged map symbols. Zoom in for streets, arched gates, piers and boats.</p>
 <p>Hover to preview a brush. A check marks a valid spot. A cross explains why a feature won’t fit. On touchscreens, tap to place a settlement or drag to paint its region. Hold and slide to position a spring.</p>
 <p>Drag to paint. With the one-hex brush, click the same biome again to regenerate just that hex. Regions includes mixed forests, tundra and desert oases. Rivers green the low banks of deserts. Hills and mountains form rocky shores and cliffs where they meet water. Headlands can form chains of small islands. Use Coast → Tiny island to place one by hand, or paint Water over a chain to clear it.</p>
-<p>In Places → Towns, click to place a settlement or use Region to trace its boundary. Pause to preview and release to build. Drag a straight line for a strip or a diagonal for a rectangle. Touch or overlap a settlement to expand it. Joined settlements keep the largest type and any existing walls around the new perimeter. Undo restores the original layouts. The streets follow usable ground and join existing roads. Click inside a region in Single mode to update its buildings or walls without changing its outline. Choose its size and wall setting, then click the settlement to apply. Repeat with the same settings to regenerate only its layout. Generate places looks for gentle slopes near roads and water. Streets join nearby roads. Walls follow the outer blocks and gate arches span the entrances. Only settlements beside the water add docks and boats. Farm tracks branch from streets and nearby roads. Fields, orchards, barns and windmills grow on gentle slopes outside the walls. Choose Landmarks and drag a marker to move a generated inn, market, camp or other stop. Reset positions returns them to their original sites.</p>
+<p>In Places → Towns, click to place a settlement or use Region to trace its boundary. Pause to preview and release to build. Drag a straight line for a strip or a diagonal for a rectangle. Touch or overlap a settlement to expand it. Joined settlements keep the largest type and any existing walls around the new perimeter. Undo restores the original layouts. Carve valley levels rugged ground for clicks and painted regions. Switch it off to build only on natural ground. Existing valleys stay level during expansion. Erasing a settlement restores the slope. The streets follow usable ground and join existing roads. Click inside a region in Single mode to update its buildings or walls without changing its outline. Choose its size and wall setting, then click the settlement to apply. Repeat with the same settings to regenerate only its layout. Generate places looks for gentle slopes near roads and water. Streets join nearby roads. Walls follow the outer blocks and gate arches span the entrances. Only settlements beside the water add docks and boats. Farm tracks branch from streets and nearby roads. Fields, orchards, barns and windmills grow on gentle slopes outside the walls. Choose Landmarks and drag a marker to move a generated inn, market, camp or other stop. Reset positions returns them to their original sites.</p>
 <p>Choose Places → Farms to paint a farmstead, a crop field, an orchard or a windmill. Use Brush to paint a row. For fields and orchards, choose Region and drag around the land to fill. Pause to preview or press Esc to cancel. Release to close the outline. Neighboring plots share boundaries. Level fields can get a farmhouse and yard. Nearby roads and town streets attract connecting paths. Painting a road later can add a connection. Fields follow bends in roads, riverbanks and forest edges. Paths enter through gates in hedgerows, fences and low stone walls. Erase → Farmland removes the entire painted region or a single brush plot.</p>
-<p>In Road, choose a surface and drag from start to finish. Draw follows your stroke. Route uses your bends as waypoints and follows the terrain between them.</p>
+<p>In Road, choose a surface and drag from start to finish. Draw follows your stroke. Route keeps your bends and looks for gentler grades between them. Both modes cut roadbeds into slopes.</p>
 <p>A gold ring marks where a road will join another. Cross a road to make a junction or a river to add a bridge. Connect places adds links on the same landmass. Undo removes the batch.</p>
 <p>Use River → Spring to trace from high ground. Flow sets the new stream’s contribution. Draw tributaries into existing rivers to widen them downstream.</p>
 <p>Retrace a road or river to reuse it. Erase lets you clear roads, rivers or both. Use Undo and Redo in the header to reverse or restore a change.</p>

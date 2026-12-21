@@ -98,8 +98,8 @@ function perimeter(shapes){
 // and deterministic seed of the oldest quarter at the cutoff.
 function history(site,depth){
   if(!site[6])return site
-  const {cores,holes}=site[6]
-  return [...site.slice(0,6),{holes,cores:depth?cores.map(v=>history(v,depth-1)):[]}]
+  const {cores,holes,valley}=site[6]
+  return [...site.slice(0,6),{holes,...(valley?{valley}:{}),cores:depth?cores.map(v=>history(v,depth-1)):[]}]
 }
 
 export function expansion(map,outline){

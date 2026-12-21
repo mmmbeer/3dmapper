@@ -20,7 +20,7 @@ function margin(p,poly){
   }
   return Math.sqrt(gap)
 }
-export function proposeTown(map,land,outline,type,walls){
+export function proposeTown(map,land,outline,type,walls,carve=false){
   const fail=reason=>({reason})
   if(!outline||outline.length<3||outline.some(p=>p.some(v=>Math.abs(v)>30)))return fail('Trace an area inside the map')
   const growth=expansion(map,outline)
@@ -51,8 +51,11 @@ export function proposeTown(map,land,outline,type,walls){
   const first=joined[0]
   if(first&&!land.onRiver(first[0],first[1])&&land.elevation(first[0],first[1])>.14)anchor=first.slice(0,2)
   const site=[...anchor,type,walls,first?.[4]??1,outline]
-  if(cores)site.push({cores,holes})
-  const plan=land.previewSite(site,first,joined)
+  if(cores){
+    const valley=joined.find(v=>v[6]?.valley)?.[6].valley
+    site.push({cores,holes,...(valley?{valley}:{})})
+  }
+  const plan=land.previewSite(site,first,joined,carve)
   if(!plan)return fail('Include more level ground or trace a wider area')
   if(joined.length&&!plan.lots.some(l=>joined.every(v=>!inSite(v,l.p)))&&
     !plan.lanes.some(line=>line.some(p=>joined.every(v=>!inSite(v,p)))))
@@ -62,7 +65,7 @@ export function proposeTown(map,land,outline,type,walls){
 
 // Sample a clearance mask inside the lasso. A bank, impassable ridge or
 // inlet can divide one settlement into independently accessible quarters.
-function survey(poly,height,river,net,w,holes){
+function survey(poly,height,river,net,w,holes,valley){
   const [a,b]=bounds(poly,0),[c,d]=bounds(poly,1)
   const span=Math.max(b-a,d-c)
   const step=span<.72 ? .026 : Math.max(.043,span/200)
@@ -79,7 +82,8 @@ function survey(poly,height,river,net,w,holes){
     const p=point(x,z)
     if(!dry(p)||margin(p,poly)<edge||holes.some(h=>inside(p,h,edge)))continue
     const h=height(...p)
-    if(h>1.82||[3,6,15,16].includes(w.cells?.[key(...hex(...p))]))continue
+    const biome=w.cells?.[key(...hex(...p))]
+    if(biome===6||(!valley&&(h>1.82||[3,15,16].includes(biome))))continue
     const probes=ring(p,edge,8)
     if(probes.some(q=>!land(q)))continue
     const grade=Math.max(...probes.map(q=>Math.abs(height(...q)-h)))/edge
@@ -361,7 +365,7 @@ function fortify(poly,streets,g,plan){
 }
 
 export function paintedDistrict(site,w,net,height,occupied,river,plan,roll,rank,local,inherited){
-  const poly=site[5],fortified=site[3],g=survey(poly,height,river,net,w,site[6]?.holes??[])
+  const poly=site[5],fortified=site[3],g=survey(poly,height,river,net,w,site[6]?.holes??[],site[6]?.valley)
   const district={index:w.villages.indexOf(site),painted:true,rank,local,arms:[],lots:[],lanes:[],fields:[],tracks:[],ports:[],boundaries:[]}
   const area=g.groups.reduce((s,a)=>s+a.length*g.step*g.step,0)
   for(const group of g.groups){

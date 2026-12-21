@@ -3,7 +3,7 @@ import {settlementSizes} from './biomes.js'
 
 // Used for hover, touch positioning and commit. Only the caller commits
 // the proposed site. Reroll attempts never change the saved variant.
-export function placement(map,land,p,type,walls){
+export function placement(map,land,p,type,walls,carve=false){
   const old=map.villages.find(v=>inSite(v,p))
   const center=old?old.slice(0,2):p,r=settlementSizes[type]
   const reject=reason=>({center,reason})
@@ -14,12 +14,12 @@ export function placement(map,land,p,type,walls){
   const site=[...center,type,walls]
   const repeat=old&&(old[2]??'Village')===type&&(old[3]??false)===walls
   if(old?.[4])site.push(old[4])
-  if(old?.[5])site.push(old[5])
+  if(old?.[5]||old?.[6])site.push(old[5])
   if(old?.[6])site.push({...old[6],cores:repeat||old[2]!==type?[]:old[6].cores})
   for(let i=0;i<(repeat?4:1);i++){
     if(repeat)site[4]=(site[4]??0)%2147483646+1
-    const plan=land.previewSite(site,old)
+    const plan=land.previewSite(site,old,undefined,carve)
     if(plan)return {site,old,repeat,center,plan}
   }
-  return reject('Needs more level ground')
+  return reject(carve?'Try a wider area away from water':'Needs level ground. Try Carve valley')
 }

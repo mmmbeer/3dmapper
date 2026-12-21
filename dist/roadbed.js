@@ -1,0 +1,164 @@
+import * as T from './lib/three.module.min.js'
+import {clamp,mix} from './world.js'
+import {inSite} from './outlines.js'
+
+const grade={stone:.24,cart:.31,dirt:.35,trail:.49}
+const length=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z)
+const ease=t=>t*t*(3-2*t)
+
+// Follow the saved horizontal alignment exactly. Two passes bound the
+// longitudinal grade from opposite ends. Average the upper and lower
+// envelopes to balance excavation and fill on unavoidable steep climbs.
+export function profile(road,height){
+  const {samples,kind}=road,points=[]
+  let run=0
+  for(let i=1;i<samples.length;i++){
+    const a=samples[i-1],b=samples[i],len=length(a,b)
+    if(len<1e-7)continue
+    const n=Math.min(Math.ceil(len/.074),Math.max(1,Math.floor(80000/samples.length)))
+    for(let j=points.length?1:0;j<=n;j++){
+      const x=mix(a.x,b.x,j/n),z=mix(a.z,b.z,j/n)
+      const h=Math.max(0,height(x,z)||0)
+      points.push({x,z,h,low:h,high:h,run:run+len*j/n})
+    }
+    run+=len
+  }
+  for(const dir of [1,-1]){
+    for(let i=dir>0?1:points.length-2;points[i];i+=dir){
+      const a=points[i-dir],b=points[i]
+      if(Math.min(a.h,b.h)<.13)continue
+      const rise=grade[kind]*length(a,b)
+      b.low=Math.min(b.low,a.low+rise)
+      b.high=Math.max(b.high,a.high-rise)
+    }
+  }
+  for(const p of points){
+    const shift=(p.low+p.high)*.5-p.h
+    p.y=p.h+clamp(shift,-.48,.29)
+  }
+  // Round vertical crests and sags. Feather the ends into bridge landings.
+  for(let i=0;i<points.length;i++){
+    const p=points[i],a=points[i-1]??p,b=points[i+1]??p
+    const smoothed=(p.y*2+a.y+b.y)/4
+    p.bed=mix(p.h,smoothed,ease(clamp(Math.min(p.run,run-p.run)/.39)))
+  }
+  return points
+}
+
+// Replace only quads touched by a cut. Original triangles outside the
+// corridor retain their exact height and color, including at tile seams.
+export function roadSurface(scene,geometry,material,network,height,wet,villages,n){
+  const step=64/n,stride=n+1,tiles=new Map(),details=[]
+  const inTown=(x,z)=>villages.some(v=>inSite(v,[x,z],.14))
+  for(const road of network.strokes){
+    const {kind,width}=road,trail=kind==='trail'
+    const half=width*.72+(trail?.018:.032),points=profile(road,height)
+    let last=-1
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z,len=length(a,b)
+      const x=(a.x+b.x)/2,z=(a.z+b.z)/2
+      if(len<1e-7||Math.min(a.h,b.h)<.14||Math.max(Math.abs(x),Math.abs(z))>31.6)continue
+      const nx=dz/len,nz=-dx/len,probe=half+.12
+      const left=height(x-nx*probe,z-nz*probe),right=height(x+nx*probe,z+nz*probe)
+      const cross=Math.abs(left-right)/(probe*2),slope=Math.abs(b.h-a.h)/len
+      const strength=ease(clamp((Math.max(cross,slope,Math.abs(a.h-a.bed)*6)-.16)/.32))
+      if(!strength||wet(x,z)||inTown(x,z))continue
+      const reach=half+(trail?.125:.18)+Math.min(.16,Math.abs(a.h-a.bed)*.55)
+      const seg={a,b,dx,dz,sq:len*len,half,reach,strength}
+      for(let row=Math.floor((32+Math.min(a.z,b.z)-reach)/step);row<=(32+Math.max(a.z,b.z)+reach)/step;row++)
+      for(let col=Math.floor((32+Math.min(a.x,b.x)-reach)/step);col<=(32+Math.max(a.x,b.x)+reach)/step;col++){
+        if(row<0||row>=n||col<0||col>=n)continue
+        const key=row*n+col
+        if(!tiles.has(key))tiles.set(key,[])
+        tiles.get(key).push(seg)
+      }
+      if(strength<.65||a.run-last<.115||details.length>12000)continue
+      last=a.run
+      const low=left<right?-1:1
+      details.push({x,z,nx:nx*low,nz:nz*low,half,kind,width,run:a.run,
+        drop:(a.bed+b.bed)/2-Math.min(left,right),cut:Math.max(left,right)-(a.bed+b.bed)/2})
+    }
+  }
+  if(!tiles.size)return
+  // Limit extra triangles on dense imported road networks.
+  const div=clamp(Math.floor(Math.sqrt(390000/tiles.size)),2,7)
+  const side=div+1,count=tiles.size*side*side
+  const xyz=new Float32Array(count*3),rgb=new Float32Array(count*3)
+  const index=new Uint32Array(tiles.size*div*div*6)
+  const original=geometry.index.array,color=geometry.attributes.color.array
+  const cache=new Map(),removed=new Uint32Array(tiles.size*6)
+  let offset=0,face=0,at=0
+  for(const [id,segments] of tiles){
+    const row=Math.floor(id/n),col=id%n,k=row*stride+col
+    removed.set(original.subarray(id*6,id*6+6),at)
+    original.fill(0,id*6,id*6+6)
+    at+=6
+    cache.set(id,offset)
+    for(let j=0;j<=div;j++)for(let i=0;i<=div;i++){
+      const u=i/div,v=j/div,x=(col+u)*step-32,z=(row+v)*step-32
+      const base=height(x,z)
+      let sum=0,target=0,weight=0,bed=-Infinity
+      if(base>.115&&!wet(x,z))for(const s of segments){
+        const {a,b,dx,dz,sq,half,reach,strength}=s
+        const ax=x-a.x,az=z-a.z,t=clamp((ax*dx+az*dz)/sq)
+        const d=Math.sqrt((ax-t*dx)**2+(az-t*dz)**2)
+        if(d>=reach)continue
+        const influence=ease(clamp((reach-d)/(reach-half)))*strength
+        // Weight by projected distance and sample spacing. Intersections
+        // share the same surface even when the profiles differ in height.
+        const w=influence*Math.sqrt(s.sq)/(1+(d/(half*.62))**4)
+        sum+=w
+        weight=Math.max(weight,influence)
+        bed=Math.max(bed,half-d)
+        target+=w*(mix(a.bed,b.bed,t)+.004*clamp((half-d)/half))
+      }
+      if(sum)target/=sum
+      weight*=ease(clamp((base-.115)/.11))
+      const y=mix(base,target,weight),p=3*offset
+      xyz[p]=x;xyz[p+1]=y;xyz[p+2]=z
+      // Expose soil on the embankment and weathered rock in the backslope.
+      const tint=bed<0?clamp(Math.abs(y-base)*8)*.83:0
+      const shade=y>base?[.36,.226,.116]:[.245,.208,.174]
+      for(let c=0;c<3;c++){
+        const a=3*k+c,b=a+stride*3
+        const raw=u+v<=1?color[a]*(1-u-v)+color[a+3]*u+color[b]*v:
+          color[a+3]*(1-v)+color[b]*(1-u)+color[b+3]*(u+v-1)
+        rgb[p+c]=mix(raw,shade[c],tint)
+      }
+      if(i<div&&j<div){
+        index[face++]=offset;index[face++]=offset+side;index[face++]=offset+1
+        index[face++]=offset+side;index[face++]=offset+side+1;index[face++]=offset+1
+      }
+      offset++
+    }
+  }
+  geometry.index.needsUpdate=true
+  const refined=new T.BufferGeometry()
+  refined.setAttribute('position',new T.BufferAttribute(xyz,3))
+  refined.setAttribute('color',new T.BufferAttribute(rgb,3))
+  refined.setIndex(new T.BufferAttribute(index,1))
+  const mesh=new T.Mesh(refined,material)
+  mesh.name='Graded roadbeds'
+  mesh.castShadow=mesh.receiveShadow=true
+  scene.add(mesh)
+  function sample(x,z){
+    const u=(32+x)/step,v=(32+z)/step,i=Math.floor(u),j=Math.floor(v)
+    const start=cache.get(j*n+i)
+    if(start===undefined)return
+    const a=(u-i)*div,b=(v-j)*div,r=Math.floor(a),s=Math.floor(b)
+    const f=a-r,g=b-s,k=(start+s*side+r)*3+1,l=k+3*side
+    return f+g<=1?xyz[k]*(1-f-g)+xyz[k+3]*f+xyz[l]*g:
+      xyz[k+3]*(1-g)+xyz[l]*(1-f)+xyz[l+3]*(f+g-1)
+  }
+  function dispose(){
+    scene.remove(mesh)
+    refined.dispose()
+    let start=0
+    for(const id of cache.keys()){
+      original.set(removed.subarray(start,start+6),id*6)
+      start+=6
+    }
+    geometry.index.needsUpdate=true
+  }
+  return {sample,dispose,details}
+}

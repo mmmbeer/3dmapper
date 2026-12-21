@@ -1,3 +1,5 @@
+import {valleyPatch,setValley} from './valleys.js'
+import {roadSurface} from './roadbed.js'
 import {regionProposal} from './regions.js'
 import {ruralProposal} from './rural.js'
 import {canMove} from './landmarks.js'
@@ -173,13 +175,30 @@ export function terrain(scene){
     color.setXYZ(k,col.r,col.g,col.b)
     col.toArray(dryColors,k*3)
   }
+  let surface
+  const natural=new Float32Array(pos.count),beforeTown={getY:k=>natural[k]}
+  const protectedBank=new Uint8Array(pos.count)
+  function valley(site){
+    return valleyPatch(site,world,(x,z)=>elevation(x,z,beforeTown),
+      (x,z)=>protectedBank[Math.round((z+32)/step)*stride+Math.round((x+32)/step)],step)
+  }
   function elevation(x,z,field=pos){
+    const fine=field===pos?surface:field.surface
+    if(fine){
+      const y=fine.sample(x,z)
+      if(y!==undefined)return y
+    }
     let a=(x+32)/step,b=(z+32)/step,i=Math.floor(a),j=Math.floor(b),k=j*stride+i
     a-=i;b-=j
     return a+b<=1 ? field.getY(k)*(1-a-b)+field.getY(k+1)*a+field.getY(k+stride)*b :
      field.getY(k+1)*(1-b)+field.getY(k+stride)*(1-a)+field.getY(k+stride+1)*(a+b-1)
   }
+  function clearSurface(){
+    surface?.dispose()
+    surface=undefined
+  }
   function ground(w,changes){
+    clearSurface()
     basin=null
     const previous=bins
     coast=coastPlan(w)
@@ -208,7 +227,7 @@ export function terrain(scene){
   }
   const scale=atlas.width/span
   let bridges=[],network,planner,models
-  function roads(){return planner??=roadPlanner(world,(x,z)=>elevation(x,z,field),channels,network)}
+  function roads(){return planner??=roadPlanner(world,elevation,channels,network)}
   function hydrology(){return basin??=drainage(field.getY,N)}
   function trace(point){return hydrology().trace(point,channels)}
   // New islands start with a few well-separated headwaters. Commit them
@@ -240,6 +259,7 @@ export function terrain(scene){
     }
   }
   function paths(list){
+    clearSurface()
     lastTown=undefined
     for(let k=0;k<pos.count;k++)pos.setY(k,base[k])
     channels=rivers(list,(x,z)=>elevation(x,z,field),hydrology().ocean,world.seed,world.villages)
@@ -250,19 +270,37 @@ export function terrain(scene){
     // Keep this layer reversible. Moving or erasing a channel restores the
     // original dune colors and never modifies the saved biome decisions.
     color.array.set(dryColors)
+    for(let k=0;k<pos.count;k++)natural[k]=pos.getY(k)
+    protectedBank.fill(0)
     const wet=new Float32Array(base.length)
     for(const {samples} of channels)for(const p of samples){
-      if(p.h<.02||p.h>.76)continue
+      if(p.h<.002)continue
       const reach=.55+p.width*1.28
       const u=(p.x+32)/step,v=(p.z+32)/step,d=reach/step
       for(let j=Math.max(0,Math.ceil(v-d));j<=Math.min(N,v+d);j++)
       for(let i=Math.max(0,Math.ceil(u-d));i<=Math.min(N,u+d);i++){
         const k=j*stride+i
-        if(arid[k]===0||base[k]<.1||base[k]>p.h+.24)continue
+        if(Math.hypot(i-u,j-v)*step<p.width*.7+.19)protectedBank[k]=1
+        if(p.h<.02||p.h>.76||arid[k]===0||base[k]<.1||base[k]>p.h+.24)continue
         const f=clamp((1-Math.hypot(i-u,j-v)/d)*1.9)*clamp(arid[k]*2)
         if(f<=wet[k])continue
         wet[k]=f
         col.fromArray(dryColors,k*3).lerp(bank,f*.95)
+        color.setXYZ(k,col.r,col.g,col.b)
+      }
+    }
+    const occupied=new Map()
+    const meadow=C('#a2b969'),scree=C('#90857c')
+    for(const site of world.villages){
+      if(!site[6]?.valley)continue
+      const patch=valley(site)
+      if(!patch)continue
+      for(const [k,{h,weight}] of patch.changes){
+        if(weight<=(occupied.get(k)??0))continue
+        occupied.set(k,weight)
+        pos.setY(k,h)
+        col.fromArray(dryColors,k*3).lerp(weight>.91?(arid[k]>.4?sand:meadow):scree,weight*.86)
+        col.multiplyScalar(.92+.15*rand(k,0,seed))
         color.setXYZ(k,col.r,col.g,col.b)
       }
     }
@@ -279,6 +317,7 @@ export function terrain(scene){
     drawRoads(ctx,crossings.network)
     drawRivers(ctx,channels)
     mask=ctx.getImageData(0,0,atlas.width,atlas.height).data
+    surface=roadSurface(scene,geometry,mat,crossings.network,elevation,onRiver,world.villages,N)
     plan=planPlaces(world,network,elevation,nearPath,onRiver,{
       channels,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12)
     })
@@ -296,21 +335,31 @@ export function terrain(scene){
   }
   function scenery(){
     objects.children.forEach(m=>m.dispose?.());objects.clear()
-    mills=populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast)
+    mills=populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.details)
   }
   // Moving the pointer within a painted region previews the same update.
   // Reuse it until a map redraw, a different site or a new tool option.
   let lastTown
-  function previewSite(site,old,joined){
-    if(joined?.length)return previewLayout(site,old,joined)
-    if(!old?.[5])return previewLayout(site,old)
-    const key=site.slice(2,5).join('/')
+  function previewSite(site,old,joined,carve){
+    if(joined?.length)return previewLayout(site,old,joined,carve)
+    if(!old?.[5])return previewLayout(site,old,joined,carve)
+    const key=site.slice(2,5).join('/')+'/'+carve
     if(lastTown?.plan!==plan||lastTown.old!==old||lastTown.key!==key){
-      lastTown={plan,old,key,sample:previewLayout(site,old)}
+      lastTown={plan,old,key,sample:previewLayout(site,old,joined,carve),site}
     }
+    if(lastTown.site[6]?.valley)setValley(site,lastTown.site[6].valley)
     return lastTown.sample
   }
-  function previewLayout(site,old,joined){
+  function previewLayout(site,old,joined,carve){
+    let height=elevation
+    if(carve||site[6]?.valley){
+      const patch=valley(site)
+      if(patch){
+        setValley(site,patch.floor)
+        const preview={getY:k=>patch.changes.get(k)?.h??pos.getY(k)}
+        height=(x,z)=>elevation(x,z,preview)
+      }
+    }
     const villages=world.villages.filter(v=>v!==old&&!joined?.includes(v)&&(v[5]||Math.hypot(v[0]-site[0],v[1]-site[1])<3))
     const index=old?world.villages.indexOf(old):world.villages.length
     const context=plan.districts.filter(d=>villages.includes(world.villages[d.index])).map(d=>({
@@ -319,9 +368,10 @@ export function terrain(scene){
     const rural=plan.rural.filter(f=>!f.reason&&Math.hypot(f.p[0]-site[0],f.p[1]-site[1])<3)
     const stops=plan.landmarks.filter(l=>Math.hypot(l.p[0]-site[0],l.p[1]-site[1])<2.5)
     villages.push(site)
-    const sample=planPlaces({...world,villages},network,elevation,nearPath,onRiver,{
+    const sample=planPlaces({...world,villages},network,height,nearPath,onRiver,{
       channels,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12),noStops:true,focus:site,context,stops,rural
     })
+    if(height!==elevation)sample.previewHeight=height
     return enoughLots(sample,site)?sample:null
   }
   function canBuild(site){
@@ -343,5 +393,5 @@ export function terrain(scene){
   const previewRural=(item,extra=[])=>ruralProposal(item,plan,world,network,elevation,nearPath,onRiver,[...plan.rural,...extra])
   const movable=(p,id)=>canMove(plan,world,elevation,nearPath,p,id)
   const previewRegion=item=>regionProposal(item,plan,world,network,elevation,nearPath,onRiver)
-  return {previewRegion,previewRural,get mills(){return mills},previewSite,onRiver,movable,get plan(){return plan},hasIslet,setModels,roads,canBuild,suggestSites,get bridges(){return bridges},get network(){return network},trace,seedRivers,get channels(){return channels},snapshot:()=>pos.clone(),mesh,grid,elevation,ground,paths,scenery,rebuild}
+  return {previewRegion,previewRural,get mills(){return mills},previewSite,onRiver,movable,get plan(){return plan},hasIslet,setModels,roads,canBuild,suggestSites,get bridges(){return bridges},get network(){return network},trace,seedRivers,get channels(){return channels},snapshot:()=>Object.assign(pos.clone(),{surface}),mesh,grid,elevation,ground,paths,scenery,rebuild}
 }

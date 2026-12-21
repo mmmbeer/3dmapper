@@ -23,7 +23,7 @@ const detailed=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specu
 const pines=['#1c6950','#28794a','#165d4a','#358a4e','#196954','#509944']
 const oak=['#88bb36','#bace45','#6ba93c','#669f2d','#e5ad39']
 const stones=['#858682','#a7a399','#73767c','#646970']
-export function populate(group,w,height,trail,bridges,branches,network,channels,plan,models,coast){
+export function populate(group,w,height,trail,bridges,branches,network,channels,plan,models,coast,roadCuts=[]){
   const {junctions}=network
   const parts={}, dummy=new T.Object3D(), color=new T.Color()
   function place(shape,tint,x,y,z,sx,sy,sz,angle=0,tilt=0,rise=0){
@@ -121,7 +121,38 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
       plan.ports?.some(d=>Math.hypot(x-d.boat[0],z-d.boat[1])<.37||Math.hypot(x-d.base[0],z-d.base[1])<.25)
   }
   function allowed(x,z){
-    return !reserved(x,z)&&!trail(x,z)&&!trail(x+.12,z)&&!trail(x-.12,z)&&!trail(x,z+.12)&&!trail(x,z-.12)
+    return !roadside.has(bucket(x,z))&&!reserved(x,z)&&!trail(x,z)&&!trail(x+.12,z)&&!trail(x-.12,z)&&!trail(x,z+.12)&&!trail(x,z-.12)
+  }
+  // Keep the full roadside clear of overhanging boulders and trees.
+  const roadside=new Set()
+  for(const {x,z,half} of roadCuts){
+    for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+      if(Math.hypot(i,j)/7<=half+.265)roadside.add(bucket(x+i/7,z+j/7))
+    }
+  }
+  // Fit short, sheared courses of masonry to the downhill shoulder.
+  // Exposed cut faces get Fairway cliff fragments and talus instead.
+  for(const {x,z,nx,nz,half,drop,cut,kind,run} of roadCuts){
+    const angle=Math.atan2(-nz,nx),trailPath=kind==='trail'
+    const u=x+nx*half,v=z+nz*half
+    if(reserved(u,v)||trail(u,v))continue
+    const y=height(u,v),roll=rand(Math.floor(run*12),Math.round(x*30),w.seed)
+    const rise=height(u-nz*.078,v+nx*.078)-height(u+nz*.078,v-nx*.078)
+    if(drop>.105&&y>.18&&!trailPath&&Math.abs(rise)<.19){
+      const h=Math.min(.29,drop+.026),stone=kind==='stone'
+      place('cube',stone?0x766e65:0x876e58,u,y-h*.5,v,.035,h+.01,.171,angle,0,rise)
+      place('cube',roll<.5?0xc3b49a:0xb9a789,u,y+.012,v,.043,.018,.169,angle,0,rise)
+      if(roll<.24)place('cube',stone?0xb6ac9d:0x74543c,u,y+.031,v,.034,.092,.034,angle)
+    }
+    if(!models)continue
+    const X=x-nx*(half+.066),Z=z-nz*(half+.066)
+    if(cut>.09&&roll<.57&&!reserved(X,Z)&&!trail(X,Z)){
+      const h=Math.min(.32,cut*.95)
+      place(cut>.185?'cliff':'rockpile',roll<.3?0xa29c94:0x8c8a89,
+        X,height(X,Z)-h*.67,Z,.164,h,.098,Math.atan2(nx,nz))
+    }else if(trailPath&&drop>.093&&roll<.18){
+      place('rockpile',0xb4a694,u,y-.018,v,.066,.069,.047,angle)
+    }
   }
   // Use the actual channel banks for riparian palms, not a global moisture guess.
   const palms=[]

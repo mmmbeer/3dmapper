@@ -179,11 +179,11 @@ button.panel:enabled:hover{background:#2c394b}
 .places .tile{width:29%;height:auto}
 .places small{display:block;color:var(--muted);font-weight:450;font-size:12px;margin-top:3px}
 .places button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--hot);color:#ffc17c;background:#41392f}
-#walls{width:100%;justify-content:space-between;margin:10px 0;padding:0 4px;font-size:14px}
-#walls span{width:36px;height:20px;border-radius:12px;background:#4d6074;padding:3px}
-#walls span:before{content:'';display:block;width:14px;height:14px;border-radius:50%;background:white}
-#walls[aria-pressed=true] span{background:var(--hot)}
-#walls[aria-pressed=true] span:before{margin-left:auto;background:#19232f}
+:is(#walls,#valley){width:100%;justify-content:space-between;margin:3px 0;height:32px;padding:0 4px;font-size:14px}
+:is(#walls,#valley) span{width:36px;height:20px;border-radius:12px;background:#4d6074;padding:3px}
+:is(#walls,#valley) span:before{content:'';display:block;width:14px;height:14px;border-radius:50%;background:white}
+:is(#walls,#valley)[aria-pressed=true] span{background:var(--hot)}
+:is(#walls,#valley)[aria-pressed=true] span:before{margin-left:auto;background:#19232f}
 #options .stops{margin-top:8px}
 @media(max-width:1140px){
 #tiles button[data-biome="8"],#tiles button[data-biome="10"]{font-size:12px}
@@ -195,8 +195,8 @@ button.panel:enabled:hover{background:#2c394b}
 .places button{flex-direction:column;gap:2px;font-size:13px}
 .places .tile{width:49px}
 .places small{display:none}
-#walls{margin:4px 0;height:30px}
-#walls+p{font-size:13px;line-height:1.35}
+:is(#walls,#valley){margin:4px 0;height:30px}
+:is(#walls,#valley)+p{font-size:13px;line-height:1.35}
 }
 #populate{width:100%;background:#39495b;font-size:14px;margin:4px 0 8px}
 #populate:enabled:hover{background:#485c72}

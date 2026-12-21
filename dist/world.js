@@ -139,7 +139,10 @@ export function validate(w){
     if(p.length===2)return true
     if(typeof p[2]!=='string'||!Object.hasOwn(settlementSizes,p[2])||typeof p[3]!=='boolean')return false
     if(p.length>=5&&(!Number.isInteger(p[4])||p[4]<1||p[4]>2147483646))return false
-    if(p.length>=6&&!polygon(p[5],p.length===7?1024:256))return false
+    const valley=p[6]?.valley
+    if(valley!==undefined&&(!Number.isFinite(valley)||valley<.2||valley>6))return false
+    if(p.length>=6&&!polygon(p[5],p.length===7?1024:256)&&
+      !(p[5]===null&&valley&&p[6].cores?.length===0&&p[6].holes?.length===0))return false
     if(p.length<7)return true
     const meta=p[6]
     return depth<=6&&Array.isArray(meta?.cores)&&meta.cores.length<=64&&meta.cores.every(v=>validSite(v,depth+1))&&
