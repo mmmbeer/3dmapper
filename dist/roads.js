@@ -3,174 +3,14 @@ import {landform,wooded} from './layers.js'
 import {inside} from './outlines.js'
 import {roadWeight} from './scale.js'
 import {surfaces,radiusOf} from './biomes.js'
-import {centerline} from './strokes.js'
 import {clamp,hex,key,noise,mix} from './world.js'
-import {Queue} from './rivers.js'
-
-// Multipliers on grade, steering, rough ground and local variations in cost.
-// Wide roads favor long sightlines. Walkers can take short, steep bends.
-export const styles={
-  dirt:{name:'Dirt road',width:.18,slope:8,turn:.38,rough:.8,wander:.64,colors:['#805132','#ca854b','#ffda91']},
-  stone:{name:'Cobblestone',width:.25,slope:12,turn:1.15,rough:1.25,wander:.28,colors:['#514747','#95877b','#e0d7bc']},
-  cart:{name:'Cart track',width:.20,slope:10,turn:.6,rough:1,wander:.53,colors:['#79502f','#dab16d','#ad8047']},
-  trail:{name:'Footpath',width:.10,slope:3,turn:.14,rough:.23,wander:1.15,colors:['#724428','#b37943','#efb26a']},
-  gravel:{name:'Gravel',width:.22,slope:9,turn:.83,rough:.95,wander:.45,colors:['#69594a','#a89a84','#d6c6a7']},
-  snow:{name:'Snow cobble',width:.25,slope:13,turn:1.2,rough:1.32,wander:.23,colors:['#615958','#a39d9d','#fffefa']}
-}
-const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
-const lerp=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t)]
-const point=p=>[p.x,p.z]
-const vertex=([x,z])=>({x,z})
-const EPS=1e-6
-const bin=(x,z)=>128*Math.floor(x)+Math.floor(z)
-function project([x,z],{a,b}){
-  const dx=b.x-a.x,dz=b.z-a.z
-  const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1))
-  const p=[a.x+t*dx,a.z+t*dz]
-  return {p,d:Math.hypot(x-p[0],z-p[1])}
-}
-function nearby(bins,[x,z],radius){
-  const found=new Set()
-  for(let i=Math.floor(x-radius);i<=x+radius;i++)
-    for(let j=Math.floor(z-radius);j<=z+radius;j++)
-      for(const s of bins.get(bin(i,j))||[])found.add(s)
-  return found
-}
-// Retain the original samples at turns, discarding only points within
-// tolerance of the retained segments. Never move a bend or fit a spline.
-function simplifyStroke(points,tolerance){
-  if(points.length<3)return points.slice()
-  const end=points.length-1,keep=new Uint8Array(points.length)
-  keep[0]=keep[end]=1
-  const stack=[[0,end]]
-  while(stack.length){
-    const [lo,hi]=stack.pop()
-    const [x,z]=points[lo],dx=points[hi][0]-x,dz=points[hi][1]-z
-    const length2=dx*dx+dz*dz||1
-    let far=tolerance*tolerance,split=-1
-    for(let i=lo+1;i<hi;i++){
-      const u=points[i][0]-x,v=points[i][1]-z,t=clamp((u*dx+v*dz)/length2)
-      const d=(u-t*dx)**2+(v-t*dz)**2
-      if(d>far){far=d;split=i}
-    }
-    if(split!==-1){
-      keep[split]=1
-      stack.push([lo,split],[split,hi])
-    }
-  }
-  return points.filter((_,i)=>keep[i])
-}
-
-// Draw follows the pointer. Only the last sample can move to finish
-// a snap, so tight turns immediately before a junction survive.
-export function drawnRoad(samples,pointer,end=pointer){
-  const points=samples.slice()
-  if(points.length>1&&dist(points.at(-1),pointer)<.012)points.pop()
-  if(dist(points.at(-1),end)>.005)points.push(end)
-  if(points.length<2||points.length===2&&dist(points[0],points[1])<.025)return []
-  return simplifyStroke(points,.012)
-}
-
-function crossing({a,b},{a:c,b:d}){
-  const dx=b.x-a.x,dz=b.z-a.z,ux=d.x-c.x,uz=d.z-c.z
-  const det=dx*uz-ux*dz
-  if(Math.abs(det)<1e-10)return
-  const t=((c.x-a.x)*uz-(c.z-a.z)*ux)/det,u=((c.x-a.x)*dz-(c.z-a.z)*dx)/det
-  if(t>=-EPS&&t<=1+EPS&&u>=-EPS&&u<=1+EPS)return [a.x+t*dx,a.z+t*dz]
-}
-function sample(path){
-  return centerline(path).map(vertex)
-}
-function groups(n){
-  const parent=Array.from({length:n},(_,i)=>i)
-  function root(i){
-    while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}
-    return i
-  }
-  return {root,join:(a,b)=>{parent[root(a)]=root(b)}}
-}
-
-// Derive connectivity from the same curves used for painting and bridges.
-// A node records each distinct approach, including both halves of a through
-// road. Adjacent segments that touch at a sample contribute only one arm.
-export function roadNetwork(paths){
-  const strokes=paths.filter(p=>p.type==='Road'&&p.points.length>1).map((path,id)=>({
-    path,id,width:roadWeight(path.width),kind:path.kind??'dirt',samples:sample(path)
-  }))
-  const bins=new Map(),nodes=new Map(),components=groups(strokes.length)
-  function meet(p,s,t){
-    const k=p.map(v=>Math.round(v*1e5)).join(',')
-    if(!nodes.has(k))nodes.set(k,{p,angles:[],roads:new Set(),width:0})
-    const node=nodes.get(k)
-    components.join(s.road.id,t.road.id)
-    for(const {a,b,road} of [s,t]){
-      node.roads.add(road)
-      if(road.width>node.width){node.width=road.width;node.kind=road.kind}
-      for(const v of [a,b]){
-        if(dist(point(v),p)<EPS)continue
-        const angle=Math.atan2(v.z-p[1],v.x-p[0])
-        if(!node.angles.some(u=>Math.cos(u-angle)>.99999))node.angles.push(angle)
-      }
-    }
-  }
-  for(const road of strokes){
-    const {samples}=road
-    for(let i=1;i<samples.length;i++){
-      const a=samples[i-1],b=samples[i],s={a,b,road,i}
-      if(Math.hypot(a.x-b.x,a.z-b.z)<EPS)continue
-      const seen=new Set()
-      for(let x=Math.floor(Math.min(a.x,b.x)-EPS);x<=Math.max(a.x,b.x)+EPS;x++)
-      for(let z=Math.floor(Math.min(a.z,b.z)-EPS);z<=Math.max(a.z,b.z)+EPS;z++){
-        const id=bin(x,z)
-        if(!bins.has(id))bins.set(id,[])
-        for(const t of bins.get(id)){
-          if(seen.has(t)||t.road===road&&i-t.i<=1)continue
-          seen.add(t)
-          const p=crossing(s,t)
-          if(p)meet(p,s,t)
-          else if(t.road!==road){
-            // Collinear extensions share an endpoint without a crossing.
-            for(const v of [a,b])if((v===samples[0]||v===samples.at(-1))&&project(point(v),t).d<EPS)meet(point(v),s,t)
-            for(const v of [t.a,t.b])if((v===t.road.samples[0]||v===t.road.samples.at(-1))&&project(point(v),s).d<EPS)meet(point(v),s,t)
-          }
-        }
-        bins.get(id).push(s)
-      }
-    }
-  }
-  const junctions=[...nodes.values()].filter(n=>n.angles.length>=3)
-  function nearest(p,radius,accept=()=>true){
-    let best
-    for(const s of nearby(bins,p,radius)){
-      if(!accept(s.road))continue
-      const q=project(p,s)
-      if(q.d<=radius&&(!best||q.d<best.d))best={...q,road:s.road}
-    }
-    return best
-  }
-  function snap(p){
-    let match,score=Infinity
-    const offer=(v,range,factor)=>{
-      const d=dist(v,p)
-      if(d<=range&&d*factor<score){match=v;score=d*factor}
-    }
-    for(const s of nearby(bins,p,.72)){
-      const {width,samples}=s.road
-      const range=Math.min(.7,.235+width*.58)
-      offer(project(p,s).p,range,1)
-      for(const v of [s.a,s.b])if(v===samples[0]||v===samples.at(-1))offer(point(v),range+.06,.45)
-    }
-    for(const {p:v} of junctions)if(dist(v,p)<.23)return v
-    return match
-  }
-  function sameRoad(a,b){
-    const ids=new Set()
-    for(const s of nearby(bins,a,.005))if(project(a,s).d<1e-5)ids.add(s.road.id)
-    for(const s of nearby(bins,b,.005))if(ids.has(s.road.id)&&project(b,s).d<1e-5)return true
-    return false
-  }
-  return {strokes,junctions,segments:(p,r)=>nearby(bins,p,r),nearest,snap,sameRoad,component:components.root}
-}
+import {Queue} from './priority-queue.js'
+import {dist,lerp,vertex,EPS,project,simplifyStroke} from './road-geometry.js'
+import {styles} from './road-styles.js'
+import {roadNetwork} from './road-network.js'
+export {styles,drawRoads,resurface} from './road-styles.js'
+export {roadNetwork} from './road-network.js'
+export {drawnRoad} from './road-geometry.js'
 
 // Terrain-aware paths adapt Galin et al., Procedural Generation of Roads
 // (2010). Twenty-four headings avoid axes imposed by a hex or square grid.
@@ -218,8 +58,9 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
     const [x,z]=coord(i),h=height(x,z)
     grades[i]=h
     if(h>.022){
-      const b=landform(world,key(...hex(x,z)),x,z)??7
-      rough[i]=surfaces[b].cost+(b===3&&wooded(world,key(...hex(x,z)),x,z)?.4:0)
+      const cell=key(...hex(x,z))
+      const b=landform(world,cell,x,z)??7
+      rough[i]=surfaces[b].cost+(b===3&&wooded(world,cell,x,z)?.4:0)
       variation[i]=noise(x*.52,z*.52,world.seed+318)**2
       // Sample beyond individual mesh facets. Favor notches with high
       // shoulders and two descending approaches over exposed ridge tops.
@@ -275,10 +116,12 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
           const k=at(Math.round(q[0]/step),Math.round(q[1]/step))
           if(!river[k]&&!proximity[k]&&height(...p)<.85)q=[q[0]-dz*f,q[1]+dx*f]
         }
-        const h=height(...q)
-        const rise=(u,v)=>Math.abs(height(...u)-height(...v))/Math.max(.06,dist(u,v))
-        if(h>.045&&Math.abs(h-height(...p))<.095&&
-          Math.max(rise(next[i-1],q),rise(q,b))<=Math.max(.27,rise(a,p),rise(p,b))+.053&&
+        const h=height(...q),hp=height(...p)
+        if(h<=.045||Math.abs(h-hp)>=.095)continue
+        const hb=height(...b),left=next[i-1],ha=height(...a)
+        const hl=left===a?ha:height(...left)
+        const grade=(u,v,hu,hv)=>Math.abs(hu-hv)/Math.max(.06,dist(u,v))
+        if(Math.max(grade(left,q,hl,h),grade(q,b,h,hb))<=Math.max(.27,grade(a,p,ha,hp),grade(p,b,hp,hb))+.053&&
           dry(next[i-1],q)&&dry(q,b))next[i]=q
       }
       points=next
@@ -466,54 +309,4 @@ export function connectVillages(world,planner,kind,width){
     planner.indexRoad({samples:points.map(vertex),width:roadWeight(width)})
     added.push({type:'Road',kind,width,routed:true,points})
   }
-}
-
-// Paint all shoulders before the surfaces, so no outer stroke cuts across
-// another road at a junction. Use the same renderer for the palette samples.
-export function drawRoads(ctx,net){
-  const lines=net.strokes.map(s=>{
-    const path=new Path2D()
-    path.moveTo(s.samples[0].x,s.samples[0].z)
-    for(const v of s.samples)path.lineTo(v.x,v.z)
-    return {...s,line:path}
-  }).sort((a,b)=>a.width-b.width)
-  ctx.save()
-  ctx.lineJoin=ctx.lineCap='round'
-  ctx.setLineDash([])
-  function paint(s,mult,c){
-    ctx.lineWidth=s.width*mult
-    ctx.strokeStyle=c
-    ctx.stroke(s.line)
-  }
-  for(const [index,mult] of [1.34,1.12,.8].entries()){
-    for(const s of lines)paint(s,mult,styles[s.kind].colors[index])
-    for(const {p,width,kind} of net.junctions){
-      ctx.fillStyle=styles[kind].colors[index]
-      ctx.beginPath();ctx.arc(...p,width*mult*.66,0,2*Math.PI);ctx.fill()
-    }
-  }
-  for(const s of lines){
-    if(s.kind==='cart'){
-      paint(s,.74,'#ffe0a1')
-      paint(s,.32,'#9e924c')
-      paint(s,.16,'#ac9f58')
-    }
-    if(s.kind==='gravel'){
-      paint(s,.56,'#c0ae94')
-    }
-    if(s.kind==='stone'||s.kind==='snow'){
-      paint(s,.76,s.kind==='snow'?'#f5f3ed':'#c1b6a5')
-    }
-    if(s.kind==='trail')paint(s,.46,'#e4b071')
-  }
-  ctx.restore()
-}
-
-// Replace just the surface. Preserve the exact centerline and width,
-// including on curved strokes saved before road types were introduced.
-export function resurface(paths,road,kind){
-  const i=paths.indexOf(road?.path)
-  if(i<0||road.path.type!=='Road'||!Object.hasOwn(styles,kind)||(road.path.kind??'dirt')===kind)return false
-  paths[i]={...road.path,kind}
-  return true
 }

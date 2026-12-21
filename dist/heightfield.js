@@ -1,0 +1,307 @@
+import {anchors,segmentAt} from './segments.js'
+import {coverAt,climateAt} from './climate.js'
+import {landform,wooded} from './layers.js'
+import * as T from './lib/three.module.min.js'
+import {brush,center,key,span,root,noise,rand,localSeed,mix,clamp} from './world.js'
+import {rangeBins,rangeHeight,peakHeight} from './ranges.js'
+import {coastPlan,coastBins,binAt} from './coast.js'
+import {surfaces,isWater} from './biomes.js'
+export const resolution=320
+const N=resolution, stride=N+1, step=span/N
+const C=h=>new T.Color(h)
+const palette=surfaces.map(b=>C(b.tint))
+const basalt=C('#54515b'),cinder=C('#852e22'),lava=C('#ff591a'),magma=C('#ffba37')
+const abyss=C('#103469'),reef=C('#22b7ae'),oasis=C('#35bdd0'),bank=C('#9ac556'),slate=C('#686a78')
+const sand=C('#ffdc93'), foam=C('#caf9e9'),shallows=C('#46d7cf'),sea=C('#237baa'),deep=C('#17588a'),rock=C('#837e87'),snow=C('#f6ffff')
+
+// Only this layer owns the uncarved terrain. Later passes may change the
+// displayed mesh, but never write their cuts back into the source field.
+export function heightfield(pos,color){
+  const base=new Float32Array(pos.count)
+  const dryColors=new Float32Array(color.array.length),arid=new Float32Array(pos.count)
+  // Geometry, soil and tree cover share one warped neighborhood. Sampling
+  // these fields at a tree's actual position also covers adjacent hexes.
+  const treeCover=new Float32Array(pos.count),rainCover=new Float32Array(pos.count)
+  let cells=[],seed,world,coast,bins,ranges
+  const idx=(q,r)=>(r+25)*96+q+48
+  function setCell(q,r,baseId){
+    const k=key(q,r),f=world.features?.[k]
+    const [x,z]=center(q,r),seed=localSeed(world,k)
+    // Blend the base first. A feature only changes the part of the mesh
+    // inside its own footprint, even on the last patch of dry land.
+    const b=f?.relief||f?.volcano?baseId:landform(world,k)??7
+    const water=isWater(b)||b===17
+    const shape=surfaces[baseId]
+    const dry=[4,9,14].includes(baseId)
+    const mountain=baseId===3
+    const island=(f?.relief||f?.volcano)&&!mountain&&(water||!brush(q,r,1).some(([a,b])=>{
+      const id=world.cells[key(a,b)]??7
+      return (a!==q||b!==r)&&!isWater(id)&&id!==17
+    }))
+    const peak=peakHeight(x,z,q,r,world.seed,seed)
+    const rim=!f?.volcano?0:mountain?1.17+peak:island?.48+.084*peak:
+      shape.level+.46+.12*peak+(f.relief===3?.58:f.relief===2?.3:0)
+    const c=palette[baseId===3?0:baseId].clone()
+    if(f?.forest)c.lerp(palette[baseId===5?10:1],dry?.48:.86)
+    let rain=0
+    if(!water&&world.climate){
+      const {jungle,cold}=coverAt(world,k,x,z)
+      rain=jungle
+      c.lerp(palette[11],jungle*.92).lerp(palette[12],cold*(baseId===5?.12:.88))
+    }
+    const dx=(rand(q,r,seed+3)-.5)*.69,dz=(rand(q,r,seed+2)-.5)*.72
+    const vent=rim?{x:x+dx*.15,z:z+dz*.15,seed,since:f.erupted,radius:mountain?.38:.24}:null
+    // Store the small landforms once per edited cell, outside the mesh loop.
+    const patches=[]
+    const mask=f?.hills|f?.peaks|f?.pools
+    if(mask)anchors.forEach(([u,v],i)=>{
+      const bit=1<<i
+      if(!(mask&bit))return
+      // Anchor small pools to a vertex so even the smallest has visible water.
+      const pool=!!(f.pools&bit)
+      patches.push({x:pool?Math.round((x+u)/step)*step:x+u,
+        z:pool?Math.round((z+v)/step)*step:z+v,pool,peak:!!(f.peaks&bit)})
+    })
+    cells[idx(q,r)]={x,z,b,vent,patches,groves:f?.groves,gaps:f?.gaps,baseId,variant:world.variants?.[k]?seed:null,h:mountain?.69:shape.level,relief:shape.relief,
+      water,c,dry,rim,island,local:f?.relief,forest:wooded(world,k),rain,cold:baseId===5||b===10||b===12,
+      dx,dz,peak:1.1+rand(q,r,seed)*1.65}
+  }
+  const col=C(0)
+  function compute(i,j){
+    const k=j*stride+i,x=pos.getX(k),z=pos.getZ(k)
+    const rough=noise(x*2.4,z*2.4,seed)-.5,detail=rand(i,j,seed)-.5
+    const m=noise(.56*x,.56*z,seed+30)-.5
+    const u=x+.48*m+.17*rough,v=z+.47*(noise(.66*x,.66*z,seed+16)-.5)+.17*detail
+    const r=Math.round(v/1.5)
+    let h=0,rr=0,g=0,b=0,sum=0,peaks=0,stone=0,relief=0,land=0
+    let vent=Infinity,cap=0,forest=0,rain=0,feature,facet=0
+    let tint,cliffs=0,shore=0,desert=0,coral=0,pool=0,cold=0,support=0,weightSum=0
+    for(let y=r-1;y<=r+1;y++){
+      const q=Math.round(u/root-y/2)
+      for(let a=q-1;a<=q+1;a++){
+        const cell=cells[idx(a,y)],dx=u-cell.x,dz=v-cell.z
+        // Use unwarped distance for broad coastal grades. Fine noise
+        // should move the waterline without pulling a whole ridge with it.
+        const radial=Math.max(0,1-((x-cell.x)**2+(z-cell.z)**2)/5.76)**2
+        weightSum+=radial
+        if(!cell.water)support+=radial
+        let f=1-(dx*dx+dz*dz)/4.25
+        if(f<=0)continue
+        f=f*f*f
+        sum+=f;h+=cell.h*f
+        if(!cell.water){
+          land+=f;rr+=cell.c.r*f;g+=cell.c.g*f;b+=cell.c.b*f
+        }
+        if(cell.b===15)cliffs+=f
+        if(cell.b===16)shore+=f
+        if(cell.b===20)coral+=f
+        if(cell.dry)desert+=f
+        if(cell.cold)cold+=f
+        if(cell.forest)forest+=f
+        rain+=cell.rain*f
+        if(cell.variant!==null){
+          const ripple=noise(x*2.1,z*2.1,cell.variant)-.5
+          h+=f*ripple*(cell.water?.065:.15)
+          if(cell.water)coral+=f*(ripple+.5)*.24
+        }
+        if(cell.groves||cell.gaps){
+          const dx=x-cell.x,dz=z-cell.z
+          if(Math.max(Math.abs(dx),Math.abs(dx)*.5+Math.abs(dz)*root/2)<=root/2){
+            const bit=1<<segmentAt(dx,dz)
+            if(cell.groves&bit)tint=palette[cell.cold?10:1]
+            if(cell.gaps&bit)tint=palette[cell.baseId===3?0:cell.baseId]
+          }
+        }
+        for(const patch of cell.patches){
+          const d=Math.hypot(x-patch.x,z-patch.z)
+          if(d>.42)continue
+          if(patch.pool)pool=Math.max(pool,clamp((.34-d)*6))
+          else if(!cell.vent){
+            const t=clamp(1-d/(.37+.06*rough+.04*detail))
+            const height=patch.peak?.59*t**1.12:.205*t*t*(3-2*t)
+            facet=Math.max(facet,height*(.89+.073*cell.peak))
+          }
+        }
+        if(cell.b===14){
+          // Keep tiny features anchored even when the surrounding sea or sand changes.
+          const t=Math.hypot((x-cell.x+.13*m)*.87,z-cell.z+.08*rough)
+          pool=Math.max(pool,clamp((.84-t)*2.52))
+        }
+        if(cell.vent){
+          const d=Math.hypot(x-cell.vent.x,z-cell.vent.z)
+          if(d<vent){
+            vent=d
+            feature=cell
+          }
+          cap=Math.max(cap,cell.rim-2.05*Math.max(0,d-.38)+.23*rough+.12*detail)
+        }else if(cell.local){
+          const d=Math.hypot(x-cell.x-cell.dx*.31,z-cell.z-cell.dz*.31)
+          if(d<.76){
+            const peak=cell.local===3
+            const t=clamp(1-d/(.66+.13*rough+.07*detail))
+            const height=(peak?.74:.33)*(cell.island?.64:1)*(.82+.11*cell.peak)
+            facet=Math.max(facet,height*(peak?t**1.16:t*t*(3-2*t)))
+          }
+        }
+        if(cell.relief){
+          relief+=f
+          if(cell.b===3)stone+=f
+          else{
+            const dist=Math.hypot(dx-cell.dx,dz-cell.dz)
+            peaks=Math.max(peaks,(1-dist*.7)*cell.peak*cell.relief)
+          }
+        }
+      }
+    }
+    const ridge=ranges.get(binAt(x,z))
+    if(ridge&&land){
+      // Taper exposed slopes from the crest down to the sea. A broad
+      // land shoulder carries more relief than an isolated headland.
+      const shoulder=clamp((support/weightSum-.16)/.84)
+      const weight=shoulder*clamp((land/sum-.21)*2)
+      const rise=rangeHeight(ridge.items,x,z,seed,rough)*weight
+      peaks=Math.max(peaks,rise)+.25*Math.min(peaks,rise)
+      stone=Math.max(stone,rise*.24)
+    }
+    h=h/sum+.13*m+.067*rough+.02*detail+peaks+(rough*.19+detail*.11)*relief/sum
+    arid[k]=desert/sum
+    treeCover[k]=forest/sum
+    rainCover[k]=rain/sum
+    const cliff=clamp((cliffs/sum-.29)*5)
+    h+=cliff*(.94+.17*rough+.085*detail)
+    if(pool)h=mix(h,-.085,pool**3)
+    // Reshape only the shared face. Preserve the summit, vegetation and
+    // neighboring valley. Use the strongest face where two edges meet.
+    let face=0,rise=0,contribution=0,bedrock=0,summit=0,summitRock=false
+    const local=bins.get(binAt(x,z))
+    if(local)for(const part of local.items){
+      const dx=x-part.x,dz=z-part.z
+      if(part.radius){
+        const ca=Math.cos(part.angle),sa=Math.sin(part.angle)
+        const t=Math.hypot((dx*ca+dz*sa)/part.radius,(dz*ca-dx*sa)/part.width)
+        const d=Math.max(0,t+.19*rough+.12*detail)
+        if(d>2.05)continue
+        // Raised shoals connect below sea level, with open channels
+        // between the irregular emergent peaks.
+        h=Math.max(h,-.08-.28*Math.max(0,d-1))
+        const top=part.top*(1-d**(part.rocky?1.8:1.35))
+        if(top>summit){summit=top;summitRock=part.rocky}
+        continue
+      }
+      const along=dx*part.dx+dz*part.dz+.11*rough+.06*detail
+      const across=Math.abs(dx*part.dz-dz*part.dx)
+      const mask=clamp((.84-across)*3.1)*clamp((.73-Math.abs(along))*3.2)
+      if(mask<=0)continue
+      if(part.wet)bedrock=Math.max(bedrock,mask)
+      if(!part.cliff)continue
+      // Adjacent faces share their grade at corners. Only the lower
+      // shoulder breaks into rock, with a gentler toe below it.
+      const weight=mask*clamp((.65-Math.abs(along))*2.4)
+      const crest=clamp((.27-along)*1.83)
+      const ledge=(crest*crest*(3-2*crest)-.5)*(.11+.26*part.strength)
+      face=Math.max(face,weight)
+      rise+=weight*ledge
+      contribution+=weight
+    }
+    if(contribution)h+=face*rise/contribution
+    if(summit>0)h=Math.max(h,summit)
+    // Keep detail on top of an existing flank from forming a second
+    // vertical step where two scales of relief overlap.
+    h+=facet*(1-.55*clamp((h-.62)*.95))
+    if(feature&&feature.b!==3&&vent<.8){
+      const rim=feature.rim+.105*rough+.054*detail
+      const t=clamp((vent-.24)/(.48+.08*rough+.055*detail))
+      const bowl=clamp((.25-vent)/.15)
+      const depth=feature.island?.14:.22
+      const flank=mix(Math.max(rim,h),Math.max(0,h),t*(1.35-.35*t))
+      h=mix(h,flank-depth*bowl,clamp((.77-vent)*10))
+    }else if(feature?.b===3&&vent<1.2){
+      const apron=clamp((1.2-vent)*2.25)*clamp((land/sum-.42)*2.4)
+      const crest=mix(h,Math.max(h,cap),apron)
+      const bowl=clamp((.39-vent)/.21)
+      h=mix(crest,cap-.39*bowl,clamp((.48-vent)*10))
+    }
+    let light=1+m*.26+rough*.09+detail*.055
+    if(h<=0){
+      col.copy(sea).lerp(shallows,clamp((h+.45)*2.8)**1.5).lerp(foam,clamp((h+.063)*13))
+      col.lerp(abyss,clamp((-.39-h)*4.6))
+      if(coral)col.lerp(reef,clamp(coral/sum*1.2)*(.72+rough*.46))
+      if(pool)col.lerp(oasis,.88)
+      col.lerp(deep,clamp((Math.max(Math.abs(x),Math.abs(z))-19)/12))
+      light=1+.17*(noise(x*.31,z*.31,seed+51)-.5)+.065*m+.06*detail
+    }else{
+      if(land)col.setRGB(rr/land,g/land,b/land)
+      else col.copy(palette[17])
+      if(tint)col.lerp(tint,.82)
+      if(pool)col.lerp(bank,clamp(pool*2.5))
+      if(facet>.18)col.lerp(rock,clamp((facet-.18)*3.45))
+      if(stone>0)col.lerp(rock,clamp((h-1-forest/sum*.6)*2)*clamp(stone*5))
+      col.lerp(snow,clamp((h-2.17+.4*rough+.19*detail)*6))
+      if(cold)col.lerp(snow,clamp(cold/sum)*clamp((h-1.5+rough*.68)*3))
+      if(world.climate){
+        const {cold:polar}=climateAt(world,x,z)
+        col.lerp(snow,polar*clamp(.17+(h-.47)*.93+rough*.46))
+      }
+      if(cliffs)col.lerp(slate,clamp(cliffs/sum*4)).lerp(palette[8],clamp((h-1.27)*6)*.7)
+      if(summit>0)col.copy(summitRock?rock:palette[17])
+      const stoneCoast=Math.max(bedrock,clamp((cliffs+shore)*3/sum),summitRock?1:0)
+      col.lerp(slate,face*.68)
+      col.lerp(sand,clamp((.267-h)*9)*(1-stoneCoast)*(1-pool))
+      col.lerp(slate,stoneCoast*clamp((.44-h)*4)).lerp(foam,clamp(1-h*23))
+      if(feature&&feature.b!==3)vent*=1.55
+      if(vent<1.1){
+        // Let snow and local stone break through the ash on the shoulders.
+        const ash=clamp((.88-vent+.33*rough+.13*detail)*2.25)
+        col.lerp(basalt,ash).lerp(cinder,clamp((.43-vent)*7))
+        col.lerp(lava,clamp((.34-vent)*11)).lerp(magma,clamp((.23-vent)*8))
+      }
+    }
+    col.multiplyScalar(light)
+    base[k]=Math.max(0,h)
+    pos.setY(k,base[k])
+    color.setXYZ(k,col.r,col.g,col.b)
+    col.toArray(dryColors,k*3)
+  }
+
+  function update(w,changes){
+    world=w
+    seed=w.seed
+    const previous=bins,previousRanges=ranges
+    ranges=rangeBins(w)
+    coast=coastPlan(w)
+    bins=coastBins(coast)
+    if(!changes){
+      for(let r=-23;r<=23;r++)for(let q=-34;q<=34;q++)setCell(q,r,w.cells[key(q,r)]??7)
+      for(let j=0;j<=N;j++)for(let i=0;i<=N;i++)compute(i,j)
+    }else{
+      const affected=new Map()
+      for(const [q,r] of changes)for(const c of brush(q,r,1)){
+        const k=key(...c)
+        if(c[0]===q&&c[1]===r||w.features?.[k]?.volcano||w.features?.[k]?.relief)affected.set(k,c)
+      }
+      for(const [k,[q,r]] of affected)setCell(q,r,w.cells[k]??7)
+      const dirty=new Set()
+      function mark(x,z,size){
+        for(let j=Math.max(0,Math.floor((z+32)/step));j<=Math.min(N,Math.ceil((z+32+size)/step));j++)
+        for(let i=Math.max(0,Math.floor((x+32)/step));i<=Math.min(N,Math.ceil((x+32+size)/step));i++)dirty.add(j*stride+i)
+      }
+      for(const [q,r] of affected.values()){
+        const [x,z]=center(q,r)
+        mark(x-2.7,z-2.7,5.4)
+      }
+      // A new connection may divert a ridge farther away than the brush.
+      for(const [old,next] of [[previous,bins],[previousRanges,ranges]]){
+        for(const [k,bin] of old)if(!next.has(k))mark(bin.x,bin.z,2)
+        for(const [k,bin] of next){
+          const prev=old.get(k)?.signatures
+          if(prev?.length!==bin.signatures.length||bin.signatures.some((s,i)=>s!==prev[i]))mark(bin.x,bin.z,2)
+        }
+      }
+      for(const k of dirty)compute(k%stride,Math.floor(k/stride))
+    }
+
+    pos.needsUpdate=color.needsUpdate=true
+    return {coast,vents:cells.filter(cell=>cell?.vent).map(cell=>cell.vent)}
+  }
+  return {update,base,dryColors,arid,treeCover,rainCover}
+}

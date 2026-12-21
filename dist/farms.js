@@ -1,3 +1,4 @@
+import {spatialIndex} from './spatial-index.js'
 import {inSite} from './outlines.js'
 import {homestead} from './homestead.js'
 import {roadAccess,shoulder} from './access.js'
@@ -23,10 +24,14 @@ export function countryside(plan,w,net,height,occupied,river,districts){
     const near=p=>distance(p,site)<reach+1.2
     const neighbors=w.villages.filter(v=>v[5]||near(v))
     const walls=plan.boundaries.filter(poly=>near(poly[0]))
-    const obstacles=plan.lots.filter(l=>near(l.p))
+    const obstacles=spatialIndex()
+    for(const lot of plan.lots)if(near(lot.p))obstacles.insert(lot,lot.p,lot.p,lot.r+.023)
+    const cropsIndex=spatialIndex()
+    const indexField=f=>cropsIndex.insert(f,f.p,f.p,f.r+.025)
     const paths=[...plan.lanes,...plan.tracks].flatMap(line=>line.slice(1).flatMap((b,i)=>near(b)?[[line[i],b]]:[]))
     const planted=(plan.rural??[]).filter(f=>!f.reason&&near(f.p))
     const fields=[...plan.fields.filter(f=>near(f.p)),...planted]
+    fields.forEach(indexField)
     const localLines=[...plan.lanes,...plan.tracks].filter(l=>l.some(near))
     const {nodes,join}=roadAccess(net,localLines,site,reach+.48)
     const ports=plan.ports.filter(d=>near(d.base))
@@ -37,8 +42,8 @@ export function countryside(plan,w,net,height,occupied,river,districts){
       const y=height(...p)
       return y>.118&&y<1.32&&!river(...p)&&outside(p)&&
         !neighbors.some(v=>v!==site&&inSite(v,p,.095))&&
-        !obstacles.some(l=>distance(l.p,p)<l.r+.023)&&!ports.some(d=>distance(d.base,p)<.12)&&
-        !fields.some(f=>distance(f.p,p)<f.r+.025&&inside(p,f.poly,.021))
+        !obstacles.some(p,l=>distance(l.p,p)<l.r+.023)&&!ports.some(d=>distance(d.base,p)<.12)&&
+        !cropsIndex.some(p,f=>distance(f.p,p)<f.r+.025&&inside(p,f.poly,.021))
     }
     function entrance(p,a,road){
       const candidate=road?join(p,road,a):{p,a}
@@ -142,6 +147,7 @@ export function countryside(plan,w,net,height,occupied,river,districts){
       if(cottage)plan.farms.push(cottage)
       mergeEdges([field],fields.filter(f=>f.edges&&distance(p,f.p)<r+f.r+.09))
       fields.push(field)
+      indexField(field)
       district.fields.push(field)
       plan.fields.push(field)
       count++
@@ -158,10 +164,15 @@ export function countryside(plan,w,net,height,occupied,river,districts){
       const line=[p],before=count
       let from=p,angle=a,used=0
       const phase=roll()*Math.PI*2
-      const nearby=paths.filter(([u,v])=>distance(p,closest(p,u,v))<1.55)
+      const nearby=spatialIndex()
+      for(const edge of paths){
+        const [u,v]=edge
+        if(distance(p,closest(p,u,v))<1.55)nearby.insert(edge,u,v,.082)
+      }
       for(let segment=0;segment<3&&count<target;segment++){
         const len=.372+.17*roll()
         let best
+        const minRadius=distance(from,site)-.03
         for(const bend of [0,-.29,.29,-.57,.57]){
           const delta=bend+.29*Math.sin(phase+segment*1.7)
           const samples=[]
@@ -170,9 +181,9 @@ export function countryside(plan,w,net,height,occupied,river,districts){
             const t=(i-.5)/24
             q=offset(q,angle+delta*t,len/24)
             const h=height(...q),d=distance(q,p)
-            if(!usable(q)||Math.abs(h-prev)>.013||distance(q,site)<distance(from,site)-.03)break
+            if(!usable(q)||Math.abs(h-prev)>.013||distance(q,site)<minRadius)break
             if(d>(road?road.width*.87+.045:.05)&&occupied(...q))break
-            if(d>.105&&nearby.some(([u,v])=>distance(q,closest(q,u,v))<.082))break
+            if(d>.105&&nearby.some(q,([u,v])=>distance(q,closest(q,u,v))<.082))break
             samples.push(q)
             rise+=Math.abs(h-prev);prev=h
           }

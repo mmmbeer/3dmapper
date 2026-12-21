@@ -1,0 +1,142 @@
+import {$} from './editor-dom.js'
+import * as T from './lib/three.module.min.js'
+import {terrain} from './terrain.js'
+import {windLayer} from './windmills.js'
+import {clamp} from './world.js'
+
+export function viewport(session,canvas,overlay,pen,clear){
+  if(!canvas.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true})){
+    $('notice').hidden=false
+    $('notice').textContent='This editor requires WebGL 2. Enable hardware acceleration or use another browser.'
+    throw new Error('WebGL 2 unavailable')
+  }
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true})
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+  renderer.shadowMap.enabled=true
+  renderer.shadowMap.type=T.PCFShadowMap
+  renderer.shadowMap.autoUpdate=false
+  const scene=new T.Scene(),cam=new T.PerspectiveCamera(32,1,.2,350)
+  scene.background=new T.Color('#237baa')
+  const sun=new T.DirectionalLight(0xfff5e0,2.32)
+  sun.position.set(-18,28,11)
+  sun.castShadow=true
+  Object.assign(sun.shadow.camera,{left:-23,right:23,top:23,bottom:-23,near:.1,far:90})
+  sun.shadow.mapSize.set(2048,2048)
+  sun.shadow.bias=-.00018;sun.shadow.normalBias=.037
+  scene.add(sun,new T.HemisphereLight(0xe3f2ff,0xa9b7d4,1.52))
+  const land=terrain(scene)
+  let W,H,zoom=1,yaw=0,pitch=53*Math.PI/180,dist=40,target=new T.Vector3(),queued=null
+  const mobile=matchMedia('(max-width:770px),(max-height:555px)')
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+  const wind=windLayer(renderer,scene,cam)
+  let windTimer,shoreTimer
+  function growShore(){
+    if(document.hidden||!land.growing)return
+    if(!session.drag&&land.advance(Date.now()))redraw(true)
+    else shoreTimer=setTimeout(growShore,1200)
+  }
+  function render(){
+    if(queued!==null)cancelAnimationFrame(queued)
+    queued=null
+    clearTimeout(windTimer)
+    clearTimeout(shoreTimer)
+    if(land.growing&&!document.hidden)shoreTimer=setTimeout(growShore,1200)
+    land.detail(cam,H)
+    renderer.render(scene,cam)
+    const motion=land.motion
+    if(motion?.visible(cam)){
+      const animate=!reducedMotion.matches&&!document.hidden
+      if(animate)wind.capture()
+      wind.draw(motion,animate?performance.now()/1000:0,false)
+      function tick(){
+        if(queued!==null||motion!==land.motion||document.hidden||reducedMotion.matches)return
+        wind.draw(motion,performance.now()/1000,true)
+        windTimer=setTimeout(tick,42)
+      }
+      if(animate)windTimer=setTimeout(tick,42)
+    }
+  }
+  document.addEventListener('visibilitychange',()=>document.hidden?clearTimeout(windTimer):redraw())
+  reducedMotion.addEventListener('change',()=>redraw())
+  function redraw(shadows=false){
+    if(shadows)renderer.shadowMap.needsUpdate=true
+    if(queued===null)queued=requestAnimationFrame(()=>{queued=null;render()})
+  }
+  function camera(refresh=true){
+    let narrow=mobile.matches
+    const side=narrow?0:W>1140?200:165
+    const availableH=Math.max(H-(narrow?155:110),H*.64)
+    const size=Math.max((W<600?30.8:34.3)*H/(W-side),18.7*H/availableH)
+    dist=size/(2*Math.tan(cam.fov*Math.PI/360))/zoom
+    cam.aspect=W/H
+    cam.setViewOffset(W,H,-side/2,narrow?Math.min(55,H*.1):-14,W,H)
+    cam.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(dist).add(target)
+    cam.lookAt(target)
+    cam.updateMatrixWorld()
+    if(!refresh)return
+    $('dial').style.transform='rotate('+yaw+'rad)'
+    clear()
+    redraw()
+  }
+  function reset(){
+    zoom=1;yaw=0;pitch=53*Math.PI/180;target.set(0,0,0);camera()
+  }
+  function resize(){
+    if(W===canvas.clientWidth&&H===canvas.clientHeight)return
+    W=canvas.clientWidth;H=canvas.clientHeight
+    renderer.setSize(W,H,false)
+    overlay.width=W*renderer.getPixelRatio();overlay.height=H*renderer.getPixelRatio()
+    pen.setTransform(renderer.getPixelRatio(),0,0,renderer.getPixelRatio(),0,0)
+    camera()
+  }
+  function changeZoom(k){const next=clamp(zoom*k,.43,10);if(next!==zoom){zoom=next;camera()}}
+  function pan(dx,dy){
+    const u=2*dist*Math.tan(cam.fov*Math.PI/360)/H,c=Math.cos(yaw),s=Math.sin(yaw)
+    dy/=Math.sin(pitch)
+    target.x=clamp(target.x-u*(dx*c+dy*s),-28,28)
+    target.z=clamp(target.z-u*(-dx*s+dy*c),-28,28)
+    camera()
+  }
+  function rotate(dx,dy){
+    yaw-=dx*.008;pitch=clamp(pitch+dy*.007,.35,1.565);camera()
+  }
+  const ray=new T.Raycaster()
+  function hit(x,y){
+    ray.setFromCamera(new T.Vector2(2*x/W-1,1-2*y/H),cam)
+    const {origin:o,direction:d}=ray.ray
+    if(d.y>=-.02)return
+    const at=h=>[o.x+(h-o.y)*d.x/d.y,o.z+(h-o.y)*d.z/d.y]
+    const sample=h=>{
+      const [a,b]=at(h)
+      return Math.max(Math.abs(a),Math.abs(b))<31.9?land.elevation(a,b,session.drag?.surface):0
+    }
+    let lo=Math.min(5,o.y),hi=lo,step=Math.max(.012,-d.y*.115)
+    while(lo>0&&sample(lo)<lo){hi=lo;lo=Math.max(0,lo-step)}
+    for(let i=0;i<9;i++){const mid=(lo+hi)/2;if(sample(mid)<mid)hi=mid;else lo=mid}
+    const p=at(lo)
+    if(p.every(n=>Math.abs(n)<=30.45))return p
+  }
+
+  function north(){yaw=0;camera()}
+  function pinchView(now,last){
+    yaw+=now.a-last.a
+    const previous=zoom
+    zoom=clamp(zoom*now.d/Math.max(last.d,1),.43,10)
+    dist*=previous/zoom
+    pan(now.x-last.x,now.y-last.y)
+  }
+  function wheel(x,y,delta){
+    const next=clamp(zoom*Math.exp(-clamp(delta,-220,220)*.0016),.43,10)
+    if(next===zoom)return
+    const p=hit(x,y)
+    zoom=next
+    camera(false)
+    const after=hit(x,y)
+    if(p&&after){
+      target.x=clamp(target.x+p[0]-after[0],-28,28)
+      target.z=clamp(target.z+p[1]-after[1],-28,28)
+      camera()
+    }else {clear();redraw()}
+  }
+  return {land,cam,redraw,render,reset,resize,changeZoom,pan,rotate,hit,mobile,north,pinchView,wheel,get W(){return W},get H(){return H}}
+}
