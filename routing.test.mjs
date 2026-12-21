@@ -83,3 +83,21 @@ test('A painted ridge uses switchbacks, with gentler road grades than the direct
   const stream=land.follow([[-6,1.5],[6,1.5]])
   assert(stream.every(([x,z])=>z>1&&z<2&&land.elevation(x,z)<1))
 })
+
+test('Spring meanders are repeatable, seed-dependent and wider on a floodplain than a steep slope',()=>{
+  const route=(slope,seed)=>drainage(i=>Math.max(0,42-Math.floor(i/321)/5)*slope,320,seed)
+  const plain=route(.015,931),line=plain.trace([0,0])
+  assert.deepEqual(line,plain.trace([0,0]))
+  assert.notDeepEqual(line,route(.015,963).trace([0,0]))
+  assert.deepEqual(line[0],[0,0])
+  assert.deepEqual(line.at(-1),[0,10])
+  assert(line.every((p,i)=>!i||p[1]>line[i-1][1]))
+  const lobes=line.map(([x])=>Math.abs(x)>.22?Math.sign(x):0).filter(Boolean)
+  assert(lobes.filter((side,i)=>i&&side!==lobes[i-1]).length>=4)
+  assert(length(line)>11)
+  assert(length(route(.7,931).trace([0,0]))<length(line)-.5)
+  const guided=plain.follow([[0,0],[0,10]])
+  assert(guided.every(([x])=>Math.abs(x)<1e-6))
+  const existing=[{samples:[{x:0,z:6,h:.06}]}]
+  assert.deepEqual(plain.trace([0,0],existing).at(-1),[0,6])
+})

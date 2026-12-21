@@ -188,3 +188,18 @@ test('A one-hex island grows a short, persistent basalt shelf and clears it on r
   assert(!scene.getObjectByName('Volcanic steam'))
   assert(!scene.getObjectByName('Moving lava'))
 })
+
+test('Lava follows both bends in a winding valley and changes course when the valley moves',()=>{
+  const vent={x:0,z:0,seed:123}
+  for(const side of [1,-1]){
+    const floor=x=>side*.46*Math.sin(2*x)
+    const height=(x,z)=>2.6-.45*x+.8*Math.abs(z-floor(x))
+    const [flow]=lavaFlows(vent,height,()=>false)
+    assert(flow.at(-1).x>3.5)
+    assert(flow.some(p=>p.z>.36)&&flow.some(p=>p.z<-.36))
+    for(const [i,p] of flow.entries()){
+      if(i)assert(p.h<flow[i-1].h)
+      if(p.x>.7)assert(Math.abs(p.z-floor(p.x))<.1)
+    }
+  }
+})
