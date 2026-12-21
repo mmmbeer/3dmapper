@@ -18,6 +18,7 @@ const sand=C('#ffdc93'), foam=C('#caf9e9'),shallows=C('#46d7cf'),sea=C('#176995'
 // displayed mesh, but never write their cuts back into the source field.
 export function heightfield(pos,color){
   const base=new Float32Array(pos.count),depthBelow=new Float32Array(pos.count)
+  const shoreRock=new Uint8Array(pos.count)
   const dryColors=new Float32Array(color.array.length),arid=new Float32Array(pos.count)
   // Geometry, soil and tree cover share one warped neighborhood. Sampling
   // these fields at a tree's actual position also covers adjacent hexes.
@@ -222,6 +223,7 @@ export function heightfield(pos,color){
       h=mix(crest,cap-.39*bowl,clamp((.48-vent)*10))
     }
     let light=1+m*.26+rough*.09+detail*.055
+    shoreRock[k]=0
     if(h<=0){
       col.copy(sea).lerp(shallows,clamp((h+.42)*2.65)**2.2).lerp(foam,clamp((h+.063)*13))
       col.lerp(abyss,clamp((-.44-h)*5.3))
@@ -245,6 +247,7 @@ export function heightfield(pos,color){
       if(cliffs)col.lerp(slate,clamp(cliffs/sum*4)).lerp(palette[8],clamp((h-1.27)*6)*.7)
       if(summit>0)col.copy(summitRock?rock:palette[17])
       const stoneCoast=Math.max(bedrock,clamp((cliffs+shore)*3/sum),summitRock?1:0)
+      shoreRock[k]=Math.round(255*stoneCoast)
       col.lerp(slate,face*.68)
       col.lerp(sand,clamp((.267-h)*9)*(1-stoneCoast)*(1-pool))
       col.lerp(slate,stoneCoast*clamp((.44-h)*4)).lerp(foam,clamp(1-h*23))
@@ -309,7 +312,7 @@ export function heightfield(pos,color){
     pos.needsUpdate=color.needsUpdate=true
     return {coast,vents:cells.filter(cell=>cell?.vent).map(cell=>cell.vent)}
   }
-  const fields={base,depthBelow,dryColors,arid,treeCover,rainCover}
+  const fields={base,depthBelow,shoreRock,dryColors,arid,treeCover,rainCover}
   // Do not recompute the worker's vertices. Keep the original spatial
   // dependencies so the first incremental edit can remove an old ridge.
   function adopt(w,data){

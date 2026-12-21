@@ -78,7 +78,7 @@ export function terrain(scene,events){
   const mesh=new T.Mesh(geometry,mat)
   mesh.receiveShadow=mesh.castShadow=true
   scene.add(mesh)
-  const waves=waterSurface(scene,geometry,depthBelow,tex,N)
+  const waves=waterSurface(scene,geometry,depthBelow,tex,N,fields.shoreRock)
   const ocean=new T.Mesh(new T.PlaneGeometry(600,600).rotateX(-Math.PI/2),new T.MeshLambertMaterial({color:deep}))
   ocean.position.y=-.02;scene.add(ocean)
   let current,surface,tiles,tileScale=defaultScale,clipped
@@ -211,7 +211,7 @@ export function terrain(scene,events){
       }
       const result=restoreRoutes(data,world,vents,base,N,basin,fieldWater)
       basin=result.basin
-      if(data.sea)basin.exposure=data.exposure
+      if(data.sea)basin.waves={exposure:data.exposure,shore:data.shore}
       applyRoutes(result,data.mesh)
       client.places(world,finishLayout,mask)
     }))return
@@ -259,7 +259,7 @@ export function terrain(scene,events){
         markLava(lavaCells,flows)
       }
     }
-    waves.refresh(basin.sea,water?.lakes,basin.exposure)
+    waves.refresh(basin.sea,water?.lakes,basin.waves)
     current=currents(scene,channels,elevation,tex)
   }
   function paintRoutes(){
