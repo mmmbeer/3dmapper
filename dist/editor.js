@@ -431,7 +431,7 @@ function cursor(p,mouse){
       if(!reason&&tool==='Terrain')art=tile(id,category==='Features')
       pad+=Math.min(115,scale*.72)
     }else if(tool==='River'&&spring){
-      trace=land.trace(p)
+      trace=land.previewSpring(p,widths.River)
       if(!trace)reason='Choose higher ground away from water'
       label='Place spring'
     }else if(tool==='Road'||tool==='River'){
@@ -466,7 +466,10 @@ function cursor(p,mouse){
     if(trace){
       pen.lineCap=pen.lineJoin='round'
       pen.beginPath()
-      for(const q of trace)pen.lineTo(...project(...q))
+      for(const part of trace){
+        pen.moveTo(...project(...part[0]))
+        for(let i=1;i<part.length;i++)pen.lineTo(...project(...part[i]))
+      }
       pen.lineWidth=Math.max(4,scale*strokeWeight()*.65)
       pen.strokeStyle='#184971';pen.stroke()
       pen.lineWidth-=2;pen.strokeStyle='#73e4ff';pen.stroke()
@@ -668,7 +671,7 @@ function select(t){
   }
   if(t==='River'){
     content='<div class="river-mode"><button aria-pressed="'+(!spring&&!valley)+'">Draw</button><button aria-pressed="'+valley+'">Valley</button><button aria-pressed="'+spring+'">Spring</button></div>'+
-      (spring?'<p>Tap high ground to follow a valley to a river, lake or coast.</p>':valley?'<p>Drag in either direction. Water follows low ground near your stroke.</p>':'<p>Draw in either direction. Trace a river to merge.</p>')+
+      (spring?'<p>Tap high ground to start a river. Low basins fill and drain through their lowest bank.</p>':valley?'<p>Drag in either direction. Water follows low ground near your stroke.</p>':'<p>Draw in either direction. Trace a river to merge.</p>')+
       '<p>Tributaries widen the river. Flat coasts can form deltas.</p>'
   }
   const slider=route&&!(t==='Road'&&resurfacing)||t==='Terrain'||t==='Erase'&&erasing==='Terrain'
@@ -1226,7 +1229,7 @@ $('help').onclick=()=>modal('Editor controls',`
 <p>Choose Places → Farms to paint a farmstead, a crop field, an orchard or a windmill. Use Brush to paint a row. For fields and orchards, choose Region and drag around the land to fill. Pause to preview or press Esc to cancel. Release to close the outline. Neighboring plots share boundaries. Level fields can get a farmhouse and yard. Nearby roads and town streets attract connecting paths. Painting a road later can add a connection. Fields follow bends in roads, riverbanks and forest edges. Paths enter through gates in hedgerows, fences and low stone walls. Erase → Farmland removes the entire painted region or a single brush plot.</p>
 <p>In Road, choose a surface and drag from start to finish. Draw follows your stroke. Route keeps your bends and looks for passes through ridges. On steep slopes, it uses switchbacks. Footpaths tolerate steeper climbs than paved roads. Both modes cut roadbeds into slopes. Resurface changes an existing road without moving it. Paving size changes surface detail on all roads in this browser. Cobblestone picks up snow on snowfields and high peaks. Choose Snow cobble for a snowy path at any elevation.</p>
 <p>A gold ring marks where a road will join another. Cross a road to make a junction or a river to add a bridge. Connect places adds links on the same landmass. Undo removes the batch.</p>
-<p>In River, drag with Valley to guide water along low ground between mountains. Use Spring to trace downhill from a single point to a river, lake or coast. Use Draw to set your own course across a divide. Flow sets the new stream’s contribution. Draw tributaries into existing rivers to widen them downstream.</p>
+<p>In River, drag with Valley to guide water along low ground between mountains. Use Spring to trace downhill from a single point. Rivers fill low basins and flow over the lowest bank toward the sea. Erase the last feeder to drain a generated pond or lake. Use Draw to set your own course across a divide. Flow sets the new stream’s contribution. Draw tributaries into existing rivers to widen them downstream.</p>
 <p>Retrace a road or river to reuse it. Erase lets you clear roads, rivers or both. Use Undo and Redo in the header to reverse or restore a change.</p>
 <dl>
 <dt>Rotate and tilt</dt><dd>Right drag or arrow keys</dd>

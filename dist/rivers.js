@@ -153,12 +153,13 @@ export function drainage(getHeight,n=320,seed=931){
     for(let p=prev[0];p;p=p.parent)path.push(p.point)
     return path.reverse()
   }
-  function trace(start,channels=[]){
+  function trace(start,channels=[],water){
     const source=index(...start),sinks=new Map()
     for(const c of channels)if(!c.delta)for(const p of c.samples){
       if(p.h>.02&&p.h<=getHeight(source)+.03)sinks.set(index(p.x,p.z),p)
     }
     if(getHeight(source)<.08||sinks.has(source))return null
+    water?.targets(sinks,source)
     return search(start,sinks)
   }
   function search(start,sinks,target,corridor){
@@ -301,7 +302,7 @@ function connect(lines){
   }
 }
 
-function network(lines,height,ocean){
+function network(lines,height,ocean,water){
   connect(lines)
   for(const line of lines)reachSea(line,height,ocean)
   const nodes=[],edges=[],seen=new Set()
@@ -354,7 +355,10 @@ function network(lines,height,ocean){
     if(!outlets.length){
       let low=Infinity,chosen=start
       for(const p of component){
-        const score=(p.adj.length>1?10:0)+p.h-(p.ends ? .08 : 0)
+        // Two feeders ending together inside a lake share an inland
+        // outlet even though their common node has two incident edges.
+        const inland=water?.basinAt(p.x,p.z,p.h)
+        const score=(inland?-1:p.adj.length>1?10:0)+p.h-(p.ends ? .08 : 0)
         if(score<low){low=score;chosen=p}
       }
       outlets.push(chosen)
@@ -376,6 +380,7 @@ function network(lines,height,ocean){
     e.a.down.push(e);e.b.up.push(e)
   }
   nodes.sort(compare)
+  water?.route(nodes,edges)
   for(const p of nodes){
     if(!p.down.length)continue
     const strength=p.down.reduce((s,e)=>s+e.path.width**2,0)
@@ -388,7 +393,7 @@ function network(lines,height,ocean){
       e.out=e.flow+w*w*e.length*.087
       b.flow+=e.out
       b.run=Math.max(b.run,p.run+e.length)
-      if(p.h>.01&&b.h>.01){
+      if(!e.hidden&&p.h>.01&&b.h>.01){
         // Lakes share the sea plane in the renderer. Don't let an outgoing
         // lake fringe force the downstream valley down to sea level.
         const limit=Math.max(.265,p.bed-e.length*.004)
@@ -414,17 +419,56 @@ function network(lines,height,ocean){
   return {nodes,edges}
 }
 
+// Test the whole candidate, including the first bend after the fork.
+// The banks may touch as they separate, but the centerlines may never
+// cross and the banks must stay apart once the branch has cleared them.
+function deltaGuard(edges){
+  const bins=new Map()
+  function add(a,b){
+    for(let x=Math.floor(Math.min(a.x,b.x));x<=Math.max(a.x,b.x);x++)
+    for(let z=Math.floor(Math.min(a.z,b.z));z<=Math.max(a.z,b.z);z++){
+      const id=bin(x,z)
+      if(!bins.has(id))bins.set(id,[])
+      bins.get(id).push([a,b])
+    }
+  }
+  for(const {a,b} of edges)add(a,b)
+  function clear(line){
+    const start=line[0]
+    for(let i=1;i<line.length;i++){
+      const a=line[i-1],b=line[i],dx=b.x-a.x,dz=b.z-a.z
+      const limit=Math.min(.21,distance(start,b)*.25)
+      for(let x=Math.floor(b.x-.27);x<=b.x+.27;x++)
+      for(let z=Math.floor(b.z-.27);z<=b.z+.27;z++){
+        for(const [c,d] of bins.get(bin(x,z))??[]){
+          const u=d.x-c.x,v=d.z-c.z,det=dx*v-dz*u
+          if(Math.abs(det)>1e-10){
+            const t=((c.x-a.x)*v-(c.z-a.z)*u)/det
+            const s=((c.x-a.x)*dz-(c.z-a.z)*dx)/det
+            if(t>1e-7&&t<=1&&s>=0&&s<=1)return false
+          }
+          const f=clamp(((b.x-c.x)*u+(b.z-c.z)*v)/(u*u+v*v||1))
+          if(Math.hypot(c.x+f*u-b.x,c.z+f*v-b.z)<limit)return false
+        }
+      }
+    }
+    return true
+  }
+  return {clear,add}
+}
+
 // Search both banks for actual coastal outlets, following low ground. The
 // upstream fork stays fixed, so no islands appear in a lake or on a cliff.
-function fan(last,height,ocean,seed,villages){
+function fan(last,height,ocean,seed,villages,guard,water){
   let fork=last,reach=0
   const trunk=[]
   while(fork&&reach<2.55){
-    if(fork.a.h<=.001||fork.a.h>.56||fork.a.up.length>1||fork.a.down.length>1)break
+    if(fork.hidden||fork.a.h<=.001||fork.a.h>.56||fork.a.up.length>1||fork.a.down.length>1)break
     trunk.push(fork);reach+=fork.length
     fork=fork.a.up[0]
   }
-  if(reach<1.25||last.end<.255)return []
+  // Preserve one channel below a lake and at small stream mouths.
+  if(last.overflow||reach<1.25||last.end<.255||(last.path.width<=.32&&last.end<.4))return []
   const origin=trunk.at(-1).a,end=last.b
   const extent=distance(origin,end)
   if(extent<1.1||origin.h/extent>.29)return []
@@ -432,7 +476,8 @@ function fan(last,height,ocean,seed,villages){
   const r=rand(Math.round(origin.x*9),Math.round(origin.z*9),seed)
   for(const sign of [-1,1]){
     // Stagger the bifurcations so the distributaries leave at separate bends.
-    const offset=sign===1&&reach>1.8?Math.round(trunk.length*(.16+.15*r)):0
+    const offset=sign===1&&reach>1.8?Math.round(trunk.length*(.30+.1*r)):0
+    if(!offset&&branches.length)continue
     const start=trunk.at(-1-offset).a,length=distance(start,end)
     if(length<.9)continue
     const dx=(end.x-start.x)/length,dz=(end.z-start.z)/length
@@ -443,11 +488,11 @@ function fan(last,height,ocean,seed,villages){
       let high=0,climb=0,flat=0,blocked=false
       for(let k=1;k<=75;k++){
         const t=k/40,along=t*length
-        const bend=(.09+.11*r)*Math.sin(Math.min(1,t)*Math.PI*1.6)*sign
+        const bend=(.09+.11*r)*Math.sin(Math.min(1,t)*Math.PI*1.6)
         const side=spread*factor*(.68*Math.min(t,1.15)+.32*ease(t)+bend)
         const ripple=.05*(noise(start.x+sign*4,t*4,seed)-.5)*ease(t*3)
         const x=start.x+dx*along-dz*(side+ripple),z=start.z+dz*along+dx*(side+ripple)
-        if(!inside(x,z)||villages.some(v=>Math.hypot(v[0]-x,v[1]-z)<.74)){blocked=true;break}
+        if(!inside(x,z)||water?.wet(x,z)||villages.some(v=>Math.hypot(v[0]-x,v[1]-z)<.74)){blocked=true;break}
         const h=height(x,z)
         high=Math.max(high,h)
         climb+=Math.max(0,h-line.at(-1).h)
@@ -458,10 +503,11 @@ function fan(last,height,ocean,seed,villages){
       }
       const tip=line.at(-1)
       if(blocked||flat<9||tip.h>.001||!ocean(tip.x,tip.z)||distance(tip,end)<.83)continue
-      if(line.some((p,i)=>i>line.length*.52&&trunk.some(e=>distance(p,e.a)<.42)))continue
+      if(!guard.clear(line)||line.some((p,i)=>i>line.length*.52&&trunk.some(e=>distance(p,e.a)<.42)))continue
       const score=high*.8+climb+Math.abs(1-factor)*.45+Math.abs(line.length-41)*.012
       if(score<best){best=score;channel=line}
     }
+    if(channel)for(let j=1;j<channel.length;j++)guard.add(channel[j-1],channel[j])
     if(channel)branches.push({samples:channel,path:last.path,delta:true,offset,share:sign<0?.23+.065*r:.225+.065*(1-r)})
   }
   if(!branches.length)return []
@@ -471,7 +517,7 @@ function fan(last,height,ocean,seed,villages){
   const limit=w=>Math.min(w,.26)+.14*Math.tanh(Math.max(0,w-.26)/.28)
   const incoming=trunk.at(-1).start,approach=2.1
   let upstream=trunk.at(-1).a,run=0
-  while(upstream.up.length===1&&upstream.down.length===1&&run<approach){
+  while(upstream.up.length===1&&!upstream.up[0].hidden&&upstream.down.length===1&&run<approach){
     const e=upstream.up[0]
     e.end=mix(limit(e.end),e.end,ease(run/approach))
     run+=e.length
@@ -511,12 +557,13 @@ function point(p,width,seed,flow=p.flow){
   const variation=1+.10*(noise(p.x*2,p.z*2,seed+113)-.5)
   return {x:p.x,z:p.z,h:p.h,bed:p.bed,bend:p.bend??0,width:Math.min(1.75,width*variation),flow}
 }
-export function rivers(paths,height,ocean,seed=931,villages=[]){
+export function rivers(paths,height,ocean,seed=931,villages=[],water){
   const lines=paths.filter(p=>p.type==='River'&&p.points.length>=2).map(samples)
-  const {edges}=network(lines,height,ocean)
+  const {edges}=network(lines,height,ocean,water)
   const branches=[]
+  let guard
   for(const e of edges){
-    if(e.a.h>.001&&e.b.h<=.001&&e.b.sea)branches.push(...fan(e,height,ocean,seed,villages))
+    if(e.a.h>.001&&e.b.h<=.001&&e.b.sea)branches.push(...fan(e,height,ocean,seed,villages,guard??=deltaGuard(edges),water))
   }
   const reaches=edges.map(e=>({path:e.path,mouth:e.delta,samples:[point(e.a,e.start,seed,e.startFlow),point(e.b,e.end,seed,e.endFlow)]}))
   return [...reaches,...branches]

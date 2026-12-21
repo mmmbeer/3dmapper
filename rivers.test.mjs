@@ -99,3 +99,15 @@ test('Delta channels taper and conserve the original discharge even at high flow
     assert(result.flatMap(c=>c.samples).every(p=>Number.isFinite(p.width)&&p.width>0))
   }
 })
+
+test('Delta branches stay on their own bank from the fork, including the first bend',()=>{
+  for(let seed=916;seed<946;seed++){
+    const result=rivers([main],grade,coast,seed)
+    for(const {samples} of result.filter(c=>c.delta)){
+      const side=Math.sign(samples.at(-1).x)
+      assert(samples.slice(1).every(p=>side*p.x>0))
+    }
+  }
+  const small={...main,width:.32}
+  assert(!rivers([small],grade,coast).some(c=>c.delta))
+})
