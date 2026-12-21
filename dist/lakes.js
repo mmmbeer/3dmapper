@@ -6,9 +6,8 @@ import {Queue} from './priority-queue.js'
 // lowest water level at which it has a connected escape to the ocean.
 // Follow the six actual triangle edges so a diagonal can't cut a ridge.
 export function watershed(base,n,ocean){
-  const stride=n+1,step=64/n,count=base.length
-  const point=k=>[k%stride*step-32,Math.floor(k/stride)*step-32]
-  const index=(x,z)=>clamp(Math.round((x+32)/step),0,n)+stride*clamp(Math.round((z+32)/step),0,n)
+  const stride=n+1,count=base.length
+  const {point,step}=grid(n)
   const level=new Float64Array(count),next=new Int32Array(count).fill(-1)
   const queue=new Queue(),seen=new Uint8Array(count)
   function adjacent(k,visit){
@@ -54,7 +53,18 @@ export function watershed(base,n,ocean){
     }
     pools.push({id,cells,depth,spill,surface,meanDepth:volume/cells.length,area:cells.length*step*step})
   }
-  return {pools,labels,next,point,index,level,step,stride,base}
+  return restoreWatershed(base,n,{pools,labels,next,level})
+}
+
+function grid(n){
+  const stride=n+1,step=64/n
+  const point=k=>[k%stride*step-32,Math.floor(k/stride)*step-32]
+  const index=(x,z)=>clamp(Math.round((x+32)/step),0,n)+stride*clamp(Math.round((z+32)/step),0,n)
+  return {stride,step,point,index}
+}
+
+export function restoreWatershed(base,n,values){
+  return {...values,...grid(n),base,snapshot:()=>values}
 }
 
 // Re-evaluate river occupancy on every edit, reusing the terrain flood

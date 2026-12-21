@@ -7,10 +7,11 @@ import {roadSurface} from './roadbed.js'
 import {regionProposal} from './regions.js'
 import {ruralProposal} from './rural.js'
 import {canMove} from './landmarks.js'
-import {riverWeight} from './scale.js'
+import {generationClient} from './generation-client.js'
+import {solveRoutes,restoreRoutes,pondMask,sampleGrid} from './generation-core.js'
 import * as T from './lib/three.module.min.js'
-import {center,hex,key,span,noise,rand,clamp} from './world.js'
-import {watershed,reservoirs,drawLakes} from './lakes.js'
+import {center,hex,span,noise,rand,clamp} from './world.js'
+import {watershed,drawLakes} from './lakes.js'
 import {currents} from './currents.js'
 import {floodWeight,carve,drainage,drawRivers,rivers} from './rivers.js'
 import {roadNetwork,roadPlanner,drawRoads} from './roads.js'
@@ -25,7 +26,15 @@ const stride=N+1, step=span/N
 const C=h=>new T.Color(h)
 const fertile=C('#61ac42')
 const bank=C('#9ac556'),sand=C('#ffdc93'),shallows=C('#46d7cf'),deep=C('#17588a')
-export function terrain(scene){
+export function terrain(scene,events){
+  const client=generationClient(events,stage=>{
+    if(stage==='routes')synchronous(world.paths)
+    else {
+      if(stage==='places')paintRoutes()
+      layout()
+    }
+    scenery()
+  })
   const geometry=new T.PlaneGeometry(span,span,N,N).rotateX(-Math.PI/2)
   const pos=geometry.attributes.position
   let basin,fieldWater,water,channels=[]
@@ -86,10 +95,7 @@ export function terrain(scene){
       const y=fine.sample(x,z)
       if(y!==undefined)return y
     }
-    let a=(x+32)/step,b=(z+32)/step,i=Math.floor(a),j=Math.floor(b),k=j*stride+i
-    a-=i;b-=j
-    return a+b<=1 ? field.getY(k)*(1-a-b)+field.getY(k+1)*a+field.getY(k+stride)*b :
-     field.getY(k+1)*(1-b)+field.getY(k+stride)*(1-a)+field.getY(k+stride+1)*(a+b-1)
+    return sampleGrid(x,z,field,N)
   }
   function clearSurface(){
     current?.dispose()
@@ -100,6 +106,8 @@ export function terrain(scene){
     surface=undefined
   }
   function ground(w,changes){
+    client.invalidate()
+    clipped=undefined
     clearLava()
     clearSurface()
     basin=fieldWater=water=null
@@ -117,7 +125,7 @@ export function terrain(scene){
   function follow(guide){return hydrology().follow(guide)}
   function ponds(roads=network??roadNetwork(world.paths)){
     fieldWater??=watershed(base,N,hydrology().ocean)
-    return reservoirs(fieldWater,roads,world.villages,vents,(x,z)=>world.cells[key(...hex(x,z))]===6)
+    return pondMask(fieldWater,roads,world,vents)
   }
   function trace(point,width=defaultRiver){
     water??=ponds()
@@ -185,9 +193,28 @@ export function terrain(scene){
   const lavaCells=new Set()
   const lavaKey=(x,z)=>Math.round(x*8)+512+1024*Math.round(z*8)
   function paths(list){
+    if(list===world.paths&&client.routes({world,base,n:N,vents,basin,field:fieldWater},data=>{
+      const result=restoreRoutes(data,world,vents,base,N,basin,fieldWater)
+      basin=result.basin
+      applyRoutes(result)
+      client.places(world,finishLayout,{pos,mask,surface,bridges})
+    }))return
+    client.invalidate()
+    synchronous(list)
+  }
+  function synchronous(list){
+    applyRoutes(solveRoutes(world,vents,base,N,hydrology(),fieldWater,list))
+    layout()
+  }
+  function applyRoutes(result){
     clearLava()
     clearSurface()
-    shapeChannels(list)
+    network=result.network
+    water=result.water
+    channels=result.channels
+    fieldWater=result.field
+    for(let k=0;k<pos.count;k++)pos.setY(k,base[k])
+    carve(channels,base,pos,N)
     colorBanks()
     levelTowns()
     color.needsUpdate=true
@@ -195,18 +222,7 @@ export function terrain(scene){
     planner=null
     gradeRoads()
     if(vents.length)routeLava()
-    layout()
     current=currents(scene,channels,elevation,tex)
-  }
-  function shapeChannels(list){
-    for(let k=0;k<pos.count;k++)pos.setY(k,base[k])
-    network=roadNetwork(list)
-    water=list.some(p=>p.type==='River')?ponds():null
-    channels=rivers(list,(x,z)=>elevation(x,z,field),hydrology().ocean,world.seed,world.villages,water)
-    // Preserve drainage, tributary flow and saved stroke parameters.
-    // Scale the finished channels before painting, carving or siting bridges.
-    for(const c of channels)for(const p of c.samples)p.width=riverWeight(p.width)
-    carve(channels,base,pos,N)
   }
   function colorBanks(){
     // Keep this layer reversible. Moving or erasing a channel restores the
@@ -293,9 +309,13 @@ export function terrain(scene){
     drawRivers(ctx,channels)
     if(water?.lakes.size)drawLakes(ctx,fieldWater,water.lakes)
   }
-  function layout(){
+  function finishLayout(result){
+    layout(result)
+    scenery()
+  }
+  function layout(result){
     lastTown=undefined
-    plan=planPlaces(world,network,elevation,nearPath,onRiver,{
+    plan=result??planPlaces(world,network,elevation,nearPath,onRiver,{
       channels,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12)
     })
     drawStreets(ctx,plan)
@@ -307,8 +327,15 @@ export function terrain(scene){
   // Farms and landmark moves cannot alter road grading, drainage, or
   // bridges. Repaint streets without another readback or mesh rebuild.
   function refreshPlaces(){
-    if(vents.length||!clipped)paths(world.paths)
-    else {paintRoutes();layout()}
+    if(vents.length||!clipped||client.pending)paths(world.paths)
+    else {
+      if(client.places(world,result=>{
+        paintRoutes()
+        finishLayout(result)
+      }))return
+      paintRoutes()
+      layout()
+    }
     scenery()
   }
   const nearPath=(x,z)=>water?.wet(x,z)||mask.near(x,z)||lavaCells.has(lavaKey(x,z))||onBridge(bridges,x,z,.08)
@@ -323,6 +350,7 @@ export function terrain(scene){
   const cover={trees:sampleField(treeCover),rain:sampleField(rainCover),dry:sampleField(arid)}
   const wetAt=sampleField(wet)
   function scenery(){
+    if(client.pending||!plan)return
     objects.children.forEach(m=>m.dispose?.());objects.clear()
     const mills=populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.clearance,wetAt,cover)
     const plume=smoke(objects,vents,elevation)
@@ -376,6 +404,14 @@ export function terrain(scene){
     return enoughLots(sample,site)
   }
   function rebuild(w){ground(w);paths(w.paths);scenery()}
+  function replay(w,{layer,cells}){
+    world=w
+    if(layer==='metadata')return
+    if(layer==='places')return refreshPlaces()
+    if(layer==='ground'||layer==='world')ground(w,cells)
+    paths(w.paths)
+    scenery()
+  }
   const suggestSites=walls=>chooseSites(world,network,elevation,onRiver,canBuild,walls)
   function setPavingScale(scale){
     if(tileScale===scale)return
@@ -398,7 +434,7 @@ export function terrain(scene){
   const movable=(p,id)=>canMove(plan,world,elevation,nearPath,p,id)
   const previewRegion=item=>regionProposal(item,plan,world,network,elevation,nearPath,onRiver)
   return {
-    refreshPlaces,advance,
+    refreshPlaces,advance,finishPending:client.finish,get pending(){return client.pending},
     get growing(){return !!delta?.growing},
     setPavingScale,detail:(cam,h)=>tiles?.update(cam,h),previewRegion,previewRural,
     get motion(){return motion},get flows(){return flows},
@@ -407,6 +443,6 @@ export function terrain(scene){
     trace,previewSpring,follow,seedRivers,
     get lakes(){return [...(water?.lakes??[])]},get channels(){return channels},
     snapshot:()=>Object.assign(pos.clone(),{surface}),
-    mesh,grid,elevation,ground,paths,scenery,rebuild
+    mesh,grid,elevation,ground,paths,scenery,rebuild,replay
   }
 }

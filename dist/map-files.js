@@ -65,6 +65,7 @@ export function bindFiles(session,view,store,canvas,select){
   }
   $('json').onclick=()=>download(new Blob([store.snapshot()],{type:'application/json'}),'.json')
   $('png').onclick=()=>{
+    view.land.finishPending()
     const old=view.land.grid.value
     view.land.grid.value=0;view.render()
     canvas.toBlob(blob=>download(blob,'.png'))

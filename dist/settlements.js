@@ -51,6 +51,13 @@ export function chooseSites(world,net,height,river,canBuild,walled){
 // Grow access streets first, then block edges and smaller lanes. Allocate
 // lots on both sides of each frontage after all rights of way are known.
 export function planPlaces(w,net,height,occupied,river,water={}){
+  const plan=planDistricts(w,net,height,occupied,river,water)
+  return finishPlaces(plan,w,net,height,occupied,river,water)
+}
+
+// Fields and landmark positions depend on the streets. Streets do not
+// depend on those layers, so retain the clean district plan between edits.
+export function planDistricts(w,net,height,occupied,river,water){
   const districts=[]
   // Keep the derived geometry for each site together. A hover can then
   // check adjacent parcels without replanning every town on every frame.
@@ -171,6 +178,12 @@ export function planPlaces(w,net,height,occupied,river,water={}){
     }
     fortify(poly,streets,net,plan,suitable,occupied,block.lots)
   }
+  return plan
+}
+
+export function finishPlaces(plan,w,net,height,occupied,river,water){
+  const {districts}=plan
+  const context=water.context??[]
   if(!water.noStops)addStops(plan,w,net,water.channels??[],height,occupied,river)
   if(!water.noFarms){
     if(!water.focus)plant(plan,w,net,height,occupied,river)
@@ -184,7 +197,7 @@ export function planPlaces(w,net,height,occupied,river,water={}){
       surroundings.tracks.push(...surroundings.rural.flatMap(f=>f.tracks))
       surroundings.lots.push(...(water.stops??[]))
     }
-    countryside(surroundings,w,net,height,occupied,river,districts.filter(d=>!d.painted))
+    countryside(surroundings,w,net,height,occupied,river,districts.filter(d=>!d.painted),water.farms)
     if(water.focus){
       plan.fields=districts.flatMap(d=>d.fields)
       plan.tracks=districts.flatMap(d=>d.tracks)

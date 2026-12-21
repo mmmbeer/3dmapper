@@ -70,6 +70,7 @@ input[type=range]::-moz-range-thumb{background:var(--hot);border:none;border-rad
 #hint b{font-weight:inherit}
 #hint .lucide{height:17px;width:17px;color:#d2e1eb}
 #hint span+span{border-left:1px solid #ffffff38;padding-left:15px;margin-left:15px}
+#generating{right:var(--edge);top:calc(var(--edge) + 110px);border-radius:12px;padding:8px 13px;font-size:13px;pointer-events:none}
 #notice{bottom:82px;font-size:14px}
 dialog{width:min(92vw,420px);margin:auto;padding:22px;color:inherit}
 dialog::backdrop{background:#08162488;backdrop-filter:blur(3px)}

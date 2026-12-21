@@ -157,7 +157,9 @@ test('Every app module has one cache key, is reachable and fits the script budge
   const html=readFileSync(new URL('index.html',dir),'utf8')
   const {imports}=JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1])
   const files=readdirSync(dir).filter(f=>f.endsWith('.js')&&f!=='paving-kit.js').map(f=>'./'+f)
-  const seen=new Set(['./editor.js'])
+  const queue=readFileSync(new URL('generation-queue.js',dir),'utf8')
+  const entry=queue.match(/new URL\('([^']+)'.*import.meta.url/)[1].split('?')[0]
+  const seen=new Set(['./editor.js',entry])
   for(const file of seen){
     const src=readFileSync(new URL(file,dir),'utf8')
     assert(src.trimEnd().split('\n').length<=500,file)
@@ -168,5 +170,5 @@ test('Every app module has one cache key, is reachable and fits the script budge
     }
   }
   assert.deepEqual(seen,new Set(files))
-  assert.deepEqual(seen,new Set(['./editor.js',...Object.keys(imports)]))
+  assert.deepEqual(seen,new Set(['./editor.js',entry,...Object.keys(imports)]))
 })

@@ -19,13 +19,9 @@ function crossing({a,b},{a:c,b:d}){
 function sample(path){
   return centerline(path).map(vertex)
 }
-function groups(n){
-  const parent=Array.from({length:n},(_,i)=>i)
-  function root(i){
-    while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}
-    return i
-  }
-  return {root,join:(a,b)=>{parent[root(a)]=root(b)}}
+function representative(parent,i){
+  while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}
+  return i
 }
 
 // Derive connectivity from the same curves used for painting and bridges.
@@ -35,12 +31,12 @@ export function roadNetwork(paths){
   const strokes=paths.filter(p=>p.type==='Road'&&p.points.length>1).map((path,id)=>({
     path,id,width:roadWeight(path.width),kind:path.kind??'dirt',samples:sample(path)
   }))
-  const bins=new Map(),nodes=new Map(),components=groups(strokes.length)
+  const bins=new Map(),nodes=new Map(),parent=strokes.map(r=>r.id)
   function meet(p,s,t){
     const k=p.map(v=>Math.round(v*1e5)).join(',')
     if(!nodes.has(k))nodes.set(k,{p,angles:[],roads:new Set(),width:0})
     const node=nodes.get(k)
-    components.join(s.road.id,t.road.id)
+    parent[representative(parent,s.road.id)]=representative(parent,t.road.id)
     for(const {a,b,road} of [s,t]){
       node.roads.add(road)
       if(road.width>node.width){node.width=road.width;node.kind=road.kind}
@@ -77,6 +73,13 @@ export function roadNetwork(paths){
     }
   }
   const junctions=[...nodes.values()].filter(n=>n.angles.length>=3)
+  return roadQueries({strokes,junctions,bins,parent})
+}
+
+// Reconnect spatial queries after structured cloning the worker's graph.
+export function roadQueries(graph){
+  const {strokes,junctions,bins,parent}=graph
+  const component=i=>representative(parent,i)
   function nearest(p,radius,accept=()=>true){
     let best
     for(const s of nearby(bins,p,radius)){
@@ -107,5 +110,5 @@ export function roadNetwork(paths){
     for(const s of nearby(bins,b,.005))if(ids.has(s.road.id)&&project(b,s).d<1e-5)return true
     return false
   }
-  return {strokes,junctions,segments:(p,r)=>nearby(bins,p,r),nearest,snap,sameRoad,component:components.root}
+  return {strokes,junctions,segments:(p,r)=>nearby(bins,p,r),nearest,snap,sameRoad,component,snapshot:()=>graph}
 }
