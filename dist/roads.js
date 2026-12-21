@@ -1,3 +1,5 @@
+import {inside} from './outlines.js'
+import {roadWeight} from './scale.js'
 import {surfaces,radiusOf} from './biomes.js'
 import {centerline} from './strokes.js'
 import {clamp,hex,key,noise,mix} from './world.js'
@@ -89,7 +91,7 @@ function groups(n){
 // road. Adjacent segments that touch at a sample contribute only one arm.
 export function roadNetwork(paths){
   const strokes=paths.filter(p=>p.type==='Road'&&p.points.length>1).map((path,id)=>({
-    path,id,width:path.width,kind:path.kind??'dirt',samples:sample(path)
+    path,id,width:roadWeight(path.width),kind:path.kind??'dirt',samples:sample(path)
   }))
   const bins=new Map(),nodes=new Map(),components=groups(strokes.length)
   function meet(p,s,t){
@@ -344,6 +346,15 @@ export function connectVillages(world,planner,kind,width){
   for(;;){
     const net=roadNetwork([...world.paths,...added])
     const entries=villages.map(([x,z],i)=>{
+      const poly=villages[i][5]
+      if(poly){
+        let best
+        for(const road of net.strokes)for(const p of road.samples){
+          const d=Math.hypot(p.x-x,p.z-z)
+          if((!best||d<best.d)&&inside([p.x,p.z],poly))best={d,p:[p.x,p.z],id:net.component(road.id)}
+        }
+        return best??{p:[x,z],id:-i-1}
+      }
       const near=net.nearest([x,z],radiusOf(villages[i])+.08)
       const gate=[x,z+.32]
       return near?{p:near.p,id:net.component(near.road.id)}:{p:planner.accessible(gate)?gate:[x,z],id:-i-1}
@@ -385,7 +396,7 @@ export function connectVillages(world,planner,kind,width){
     if(!points)continue
     if(points.length>budget||world.paths.length+added.length>=2500)return {added,complete:false,full:true}
     budget-=points.length
-    planner.indexRoad({samples:points.map(vertex),width})
+    planner.indexRoad({samples:points.map(vertex),width:roadWeight(width)})
     added.push({type:'Road',kind,width,routed:true,points})
   }
 }

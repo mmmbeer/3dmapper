@@ -1,12 +1,16 @@
+import {regionProposal} from './regions.js'
+import {ruralProposal} from './rural.js'
+import {canMove} from './landmarks.js'
+import {riverWeight} from './scale.js'
 import * as T from './lib/three.module.min.js'
-import {center,hex,key,span,root,noise,rand,mix,clamp} from './world.js'
+import {center,hex,key,span,root,noise,rand,localSeed,mix,clamp} from './world.js'
 import {carve,drainage,drawRivers,rivers} from './rivers.js'
 import {roadNetwork,roadPlanner,drawRoads} from './roads.js'
 import {coastPlan,coastBins,binAt} from './coast.js'
 import {planBridges,onBridge} from './bridges.js'
 import {populate} from './scenery.js'
 import {surfaces,isWater,defaultRiver} from './biomes.js'
-import {planPlaces,drawStreets,chooseSites} from './settlements.js'
+import {planPlaces,drawStreets,chooseSites,enoughLots} from './settlements.js'
 const N=320, stride=N+1, step=span/N
 const C=h=>new T.Color(h)
 const palette=surfaces.map(b=>C(b.tint))
@@ -55,8 +59,8 @@ export function terrain(scene){
   let cells=[],seed,world,coast,bins
   const idx=(q,r)=>(r+25)*96+q+48
   function setCell(q,r,b){
-    const [x,z]=center(q,r)
-    cells[idx(q,r)]={x,z,b,h:surfaces[b].level,relief:surfaces[b].relief,water:isWater(b)||b===17,c:palette[b],dx:(rand(q,r,seed+3)-.5)*.69,dz:(rand(q,r,seed+2)-.5)*.72,peak:1.1+rand(q,r,seed)*1.65}
+    const [x,z]=center(q,r),seed=localSeed(world,key(q,r))
+    cells[idx(q,r)]={x,z,b,variant:world.variants?.[key(q,r)]?seed:null,h:surfaces[b].level,relief:surfaces[b].relief,water:isWater(b)||b===17,c:palette[b],dx:(rand(q,r,seed+3)-.5)*.69,dz:(rand(q,r,seed+2)-.5)*.72,peak:1.1+rand(q,r,seed)*1.65}
   }
   const col=C(0)
   function compute(i,j){
@@ -66,7 +70,7 @@ export function terrain(scene){
     const u=x+.48*m+.17*rough,v=z+.47*(noise(.66*x,.66*z,seed+16)-.5)+.17*detail
     const r=Math.round(v/1.5)
     let h=0,rr=0,g=0,b=0,sum=0,peaks=0,stone=0,relief=0,land=0
-    let cliffs=0,shore=0,desert=0,coral=0,isle=0,pool=0,cold=0
+    let cliffs=0,shore=0,desert=0,coral=0,pool=0,cold=0
     for(let y=r-1;y<=r+1;y++){
       const q=Math.round(u/root-y/2)
       for(let a=q-1;a<=q+1;a++){
@@ -83,11 +87,15 @@ export function terrain(scene){
         if(cell.b===20)coral+=f
         if(cell.b===4||cell.b===9||cell.b===14)desert+=f
         if(cell.b===10||cell.b===12)cold+=f
-        if(cell.b===14||cell.b===17){
+        if(cell.variant!==null){
+          const ripple=noise(x*2.1,z*2.1,cell.variant)-.5
+          h+=f*ripple*(cell.water?.065:.15)
+          if(cell.water)coral+=f*(ripple+.5)*.24
+        }
+        if(cell.b===14){
           // Keep tiny features anchored even when the surrounding sea or sand changes.
           const t=Math.hypot((x-cell.x+.13*m)*.87,z-cell.z+.08*rough)
-          if(cell.b===17)isle=Math.max(isle,clamp((.92-t)*1.9))
-          else pool=Math.max(pool,clamp((.84-t)*2.52))
+          pool=Math.max(pool,clamp((.84-t)*2.52))
         }
         if(cell.relief){
           const dist=Math.hypot(dx-cell.dx,dz-cell.dz)
@@ -101,7 +109,6 @@ export function terrain(scene){
     arid[k]=desert/sum
     const cliff=clamp((cliffs/sum-.29)*5)
     h+=cliff*(.94+.17*rough+.085*detail)
-    if(isle)h=mix(h,.36+.13*rough,isle)
     if(pool)h=mix(h,-.085,pool**3)
     // Reshape only the shared face. Preserve the summit, vegetation and
     // neighboring valley. Use the strongest face where two edges meet.
@@ -233,8 +240,12 @@ export function terrain(scene){
     }
   }
   function paths(list){
+    lastTown=undefined
     for(let k=0;k<pos.count;k++)pos.setY(k,base[k])
     channels=rivers(list,(x,z)=>elevation(x,z,field),hydrology().ocean,world.seed,world.villages)
+    // Preserve drainage, tributary flow and saved stroke parameters.
+    // Scale the finished channels before painting, carving or siting bridges.
+    for(const c of channels)for(const p of c.samples)p.width=riverWeight(p.width)
     carve(channels,base,pos,N)
     // Keep this layer reversible. Moving or erasing a channel restores the
     // original dune colors and never modifies the saved biome decisions.
@@ -268,13 +279,15 @@ export function terrain(scene){
     drawRoads(ctx,crossings.network)
     drawRivers(ctx,channels)
     mask=ctx.getImageData(0,0,atlas.width,atlas.height).data
-    plan=planPlaces(world,network,elevation,nearPath,onRiver)
+    plan=planPlaces(world,network,elevation,nearPath,onRiver,{
+      channels,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12)
+    })
     drawStreets(ctx,plan)
     tex.needsUpdate=true
   }
   const objects=new T.Group()
   scene.add(objects)
-  let mask,plan
+  let mask,plan,mills
   const pixel=(x,z)=>4*(Math.floor((x+32)*scale)+atlas.width*Math.floor((z+32)*scale))
   const nearPath=(x,z)=>mask[pixel(x,z)+3]>15||onBridge(bridges,x,z,.08)
   const onRiver=(x,z)=>{
@@ -283,11 +296,40 @@ export function terrain(scene){
   }
   function scenery(){
     objects.children.forEach(m=>m.dispose?.());objects.clear()
-    populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast)
+    mills=populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast)
+  }
+  // Moving the pointer within a painted region previews the same update.
+  // Reuse it until a map redraw, a different site or a new tool option.
+  let lastTown
+  function previewSite(site,old,joined){
+    if(joined?.length)return previewLayout(site,old,joined)
+    if(!old?.[5])return previewLayout(site,old)
+    const key=site.slice(2,5).join('/')
+    if(lastTown?.plan!==plan||lastTown.old!==old||lastTown.key!==key){
+      lastTown={plan,old,key,sample:previewLayout(site,old)}
+    }
+    return lastTown.sample
+  }
+  function previewLayout(site,old,joined){
+    const villages=world.villages.filter(v=>v!==old&&!joined?.includes(v)&&(v[5]||Math.hypot(v[0]-site[0],v[1]-site[1])<3))
+    const index=old?world.villages.indexOf(old):world.villages.length
+    const context=plan.districts.filter(d=>villages.includes(world.villages[d.index])).map(d=>({
+      ...d,before:d.index<index
+    }))
+    const rural=plan.rural.filter(f=>!f.reason&&Math.hypot(f.p[0]-site[0],f.p[1]-site[1])<3)
+    const stops=plan.landmarks.filter(l=>Math.hypot(l.p[0]-site[0],l.p[1]-site[1])<2.5)
+    villages.push(site)
+    const sample=planPlaces({...world,villages},network,elevation,nearPath,onRiver,{
+      channels,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12),noStops:true,focus:site,context,stops,rural
+    })
+    return enoughLots(sample,site)?sample:null
   }
   function canBuild(site){
-    const sample=planPlaces({...world,villages:[site]}, {...network,strokes:[]},elevation,nearPath,onRiver)
-    return sample.lots.length>=({Village:2,Town:5,City:10})[site[2]]
+    if(onRiver(site[0],site[1]))return false
+    const sample=planPlaces({...world,villages:[site]},network,elevation,nearPath,onRiver,{
+      channels,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12),noStops:true,noFarms:true
+    })
+    return enoughLots(sample,site)
   }
   function rebuild(w){ground(w);paths(w.paths);scenery()}
   const suggestSites=walls=>chooseSites(world,network,elevation,onRiver,canBuild,walls)
@@ -298,5 +340,8 @@ export function terrain(scene){
       return a===q&&b===r
     })
   }
-  return {hasIslet,setModels,roads,canBuild,suggestSites,get bridges(){return bridges},get network(){return network},trace,seedRivers,get channels(){return channels},snapshot:()=>pos.clone(),mesh,grid,elevation,ground,paths,scenery,rebuild}
+  const previewRural=(item,extra=[])=>ruralProposal(item,plan,world,network,elevation,nearPath,onRiver,[...plan.rural,...extra])
+  const movable=(p,id)=>canMove(plan,world,elevation,nearPath,p,id)
+  const previewRegion=item=>regionProposal(item,plan,world,network,elevation,nearPath,onRiver)
+  return {previewRegion,previewRural,get mills(){return mills},previewSite,onRiver,movable,get plan(){return plan},hasIslet,setModels,roads,canBuild,suggestSites,get bridges(){return bridges},get network(){return network},trace,seedRivers,get channels(){return channels},snapshot:()=>pos.clone(),mesh,grid,elevation,ground,paths,scenery,rebuild}
 }

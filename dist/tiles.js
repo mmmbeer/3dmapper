@@ -82,3 +82,29 @@ export function placeTile(type){
     type==='Town'?home(45,43,1.46,'#758597')+home(73,45,.74,'#dd9354'):'')+
     home(29,51,.91,'#bc5033')+home(60,54,1.03,'#e36d43')+'</svg>'
 }
+
+// Miniature isometric farm tools use the map's soil, roof and sail colors.
+export function ruralTile(kind){
+  const field=kind==='Field',farm=kind==='Farm',mill=kind==='Windmill'
+  let body=path('M5 43L50 23L95 43V51L50 72L5 51Z','#965f37')+
+    path('M50 64L95 43V51L50 72Z','#774531')+
+    path('M5 43L50 22L95 43L50 64Z',field?'#b97b37':'#8bae43')
+  if(field||farm)for(let i=0;i<(farm?4:7);i++){
+    body+='<path d="M'+(49+i*6)+' '+(26+i*2.8)+'l-35 17" fill="none" stroke="'+(i%2?'#ffc659':'#ffe384')+'" stroke-width="4"/>'
+  }
+  if(kind==='Orchard'){
+    for(let j=0;j<3;j++)for(let i=0;i<3;i++)body+='<g transform="translate('+(50+(i-j)*14)+' '+(29+(i+j)*6.9)+')">'+
+      path('M-2 0v-12h4V0Z','#744733')+path('M-9 -12L-6 -19L1 -22L8 -18L9 -9L2 -6L-6 -7Z','#29683c')+
+      path('M-9 -12L-6 -19L1 -22L8 -18L2 -11Z','#74b542')+path('M-5 -14h3v3h-3ZM3 -17h3v3H3Z','#ff8150')+'</g>'
+  }
+  if(farm)body+=path('M36 28L49 15L65 25V46L36 46Z','#fff0d1')+
+    path('M65 25L82 20V38L65 46Z','#c26636')+path('M29 29L48 9L68 28H61L48 17L37 29Z','#883224')+
+    path('M48 9L67 5L86 22L68 28Z','#da4a31')+path('M43 46V32H56V46Z','#744328')
+  if(mill){
+    body+=path('M38 48L42 17H59L65 48L52 54Z','#ffe9bd')+path('M55 19H59L65 48L52 54Z','#d1a071')+
+      path('M36 20L50 4L65 20L50 24Z','#bc412c')+path('M46 51V41H52V53Z','#694534')
+    for(let i=0;i<4;i++)body+='<g transform="translate(48 30) rotate('+(i*90+32)+')">'+path('M-1 0V-25H2V0Z','#6d3828')+path('M2 -24H9V-9H2Z','#fff6da')+'</g>'
+    body+='<circle cx="48" cy="30" r="3.5" fill="#6d3828"/>'
+  }
+  return '<svg class="tile" viewBox="0 0 100 76" aria-hidden="true">'+body+'</svg>'
+}

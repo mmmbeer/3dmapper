@@ -1,9 +1,16 @@
+import {inSite} from './outlines.js'
+import {windmills} from './windmills.js'
+import {between,furrows,inside} from './parcels.js'
+import {fieldDetails} from './edges.js'
+import {details,sceneryShapes} from './details.js'
 import {placeBuildings} from './models.js'
 import * as T from './lib/three.module.min.js'
-import {surfaces,isWater,radiusOf} from './biomes.js'
+import {surfaces,isWater} from './biomes.js'
 import {buildPlaces} from './settlements.js'
-import {center,rand,hex,key} from './world.js'
+import {center,rand,hex,key,localSeed} from './world.js'
 const shapes={
+ ...sceneryShapes,
+ millCap:new T.ConeGeometry(1,1,8),
  pine:new T.ConeGeometry(1,1,7),
  trunk:new T.CylinderGeometry(.72,1,1,6),
  rock:new T.DodecahedronGeometry(1,0),
@@ -11,7 +18,7 @@ const shapes={
  cube:new T.BoxGeometry(),
  roof:new T.ConeGeometry(1,1,4).rotateY(Math.PI/4),
 }
-const material=new T.MeshPhongMaterial({flatShading:true,specular:0x000000})
+const material=new T.MeshPhongMaterial({flatShading:true,specular:0x000000,side:T.DoubleSide})
 const detailed=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specular:0x000000,side:T.DoubleSide})
 const pines=['#1c6950','#28794a','#165d4a','#358a4e','#196954','#509944']
 const oak=['#88bb36','#bace45','#6ba93c','#669f2d','#e5ad39']
@@ -65,9 +72,53 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
         .26*size,.048*size,.09*size,-a,(j%2?-.24:.28))
     }
   }
+  // Street painting happens after the main route mask is captured.
+  // Index local approaches separately so roadside trees cannot hide them.
+  const approaches=new Set(),bucket=(x,z)=>Math.round(x*7)*1024+Math.round(z*7)
+  for(const line of [...(plan.lanes??[]),...(plan.tracks??[])])for(const [x,z] of line){
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)approaches.add(bucket(x,z)+i*1024+j)
+  }
+  // Follow the parcel instead of clearing a square around every vertex.
+  // Keep a crown-width verge for mature trees, including at concave banks.
+  const plots=new Set()
+  function reservePlot({p:[x,z],r,poly}){
+    const range=r+.31
+    for(let u=Math.ceil((x-range)*7);u<=(x+range)*7;u++){
+      for(let v=Math.ceil((z-range)*7);v<=(z+range)*7;v++){
+        if(inside([u/7,v/7],poly,.287))plots.add(u*1024+v)
+      }
+    }
+  }
+  for(const plot of plan.rural??[])if(!plot.reason)reservePlot(plot)
+  for(const field of plan.fields??[]){
+    reservePlot(field)
+    // The terrain atlas provides the soil color at a distance. Short
+    // pieces of raised crop rows retain detail at close zoom on slopes.
+    fieldDetails(field,height,place)
+    if(!field.orchard)for(const [start,end] of furrows(field)){
+      const pieces=Math.ceil(Math.hypot(start[0]-end[0],start[1]-end[1])/.068)
+      let a=start
+      for(let j=1;j<=pieces;j++){
+        const b=between(start,end,j/pieces)
+        const dx=b[0]-a[0],dz=b[1]-a[1],y=height(...a),h=height(...b)
+        place('cube',field.crop[1],(a[0]+b[0])/2,(y+h)/2+.003,(a[1]+b[1])/2,
+          .018,.009,Math.hypot(dx,dz)+.001,Math.atan2(dx,dz),0,h-y)
+        a=b
+      }
+    }
+    for(const {p:[x,z],size:s,tint} of field.trees){
+      const y=height(x,z)
+      place('trunk',0x734228,x,y+.32*s,z,.078*s,.79*s,.078*s)
+      place('rock',tint<.33?0x53862f:tint<.67?0x76a330:0x99b537,x,y+.85*s,z,.51*s,.58*s,.51*s,tint*6)
+      for(const a of [tint*6,tint*6+2.6]){
+        place('rock',0xff7135,x+.43*s*Math.cos(a),y+1.06*s,z+.43*s*Math.sin(a),.109*s,.11*s,.11*s)
+      }
+    }
+  }
   function reserved(x,z){
-    return w.villages.some(v=>Math.hypot(x-v[0],z-v[1])<radiusOf(v)+.18)||
-      plan.stops.some(([u,v])=>Math.hypot(x-u,z-v)<.55)
+    return approaches.has(bucket(x,z))||plots.has(bucket(x,z))||w.villages.some(v=>inSite(v,[x,z],.18))||
+      plan.stops.some(([u,v])=>Math.hypot(x-u,z-v)<.35)||
+      plan.ports?.some(d=>Math.hypot(x-d.boat[0],z-d.boat[1])<.37||Math.hypot(x-d.base[0],z-d.base[1])<.25)
   }
   function allowed(x,z){
     return !reserved(x,z)&&!trail(x,z)&&!trail(x+.12,z)&&!trail(x-.12,z)&&!trail(x,z+.12)&&!trail(x,z-.12)
@@ -89,7 +140,7 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
     if(isWater(id)&&id!==20)continue
     const [q,r]=k.split(',').map(Number)
     const [cx,cz]=center(q,r)
-    seed=rand(q,r,w.seed+24)*2**31|0;serial=0
+    seed=rand(q,r,localSeed(w,k)+24)*2**31|0;serial=0
     if(id===20){
       const start=rng()*6,amount=7+Math.floor(rng()*7)
       for(let i=0;i<amount;i++){
@@ -111,12 +162,12 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
       }
       continue
     }
-    if(id===14||id===17){
+    if(id===17)continue
+    if(id===14){
       for(let i=0;i<5;i++){
-        const a=i*1.257+.23*rng(),d=id===14?.59:.21
+        const a=i*1.257+.23*rng(),d=.59
         const x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d,y=height(x,z)
         if(y>.105&&allowed(x,z))palm(x,y,z,.49+.17*rng())
-        if(id===17&&i===1)break
       }
       continue
     }
@@ -233,11 +284,15 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
       }else place('crag',choose(stones),u,base+h*.39,v,size*.55,h*.63,size*.44,a)
     }
   }
-  for(const {x,z,radius,angle,rocky} of coast?.islets??[]){
+  for(const {x,z,radius,angle,rocky,family} of [...(coast?.islets??[]),...(coast?.painted??[])]){
     const y=height(x,z)
     if(y<.06||!allowed(x,z))continue
     seed=rand(Math.round(x*64),Math.round(z*64),w.seed+409)*2**31|0;serial=0
-    if(!rocky&&radius>.39){palm(x,y,z,radius*1.18);continue}
+    if(family==='grove'){
+      tree(x,y,z,radius*1.14,true,false)
+      continue
+    }
+    if(!rocky&&radius>(family ? .245 : .39)){palm(x,y,z,radius*1.18);continue}
     if(rocky&&radius>.43&&rng()<.42)tree(x,y,z,radius*1.09,true,false)
     else if(models)place(rocky?'boulder':'rockpile',choose(stones),x,y-radius*.4,z,radius*1.12,radius*.77,radius*.73,-angle)
     else place('crag',choose(stones),x,y,z,radius*.54,radius*.46,radius*.38,-angle)
@@ -295,7 +350,7 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
       if(!(Y>.13)||trail(X,Z)||posts.some(p=>Math.hypot(p[0]-X,p[1]-Z)<.82))continue
       if(reserved(X,Z))continue
       posts.push([X,Z])
-      if(models){place('sign',0xffffff,X,Y-.035,Z,.205,.32,.19,-a);break}
+      if(models){place('sign',0xffffff,X,Y-.026,Z,.147,.237,.139,-a);break}
       place('cube',0x674125,X,Y+.125,Z,.038,.29,.038)
       for(let j=0;j<2;j++){
         const u=a+gap*j
@@ -321,9 +376,11 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
   serial=0;seed=w.seed
   if(models)placeBuildings(plan,height,place)
   else buildPlaces(plan,height,place)
+  const mills=[]
+  details(plan,height,place,mills)
   for(let i=0;i<4300;i++){
     let x=rng()*60-30,z=rng()*60-30
-    if(height(x,z)>.001||trail(x,z))continue
+    if(height(x,z)>.001||trail(x,z)||plan.ports?.some(d=>Math.hypot(x-d.boat[0],z-d.boat[1])<.27))continue
     const s=.045+rng()**2*.34
     place('cube',choose(['#77d4ec','#6db5d8','#b7ffff','#68bad9']),x,.009,z,s,.006,.016+rng()*.021)
     if(rng()<.16)place('cube','#bcf5ff',x+.1,.009,z+.067,s*.72,.005,.024)
@@ -335,4 +392,5 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
     m.castShadow=m.receiveShadow=true
     group.add(m)
   }
+  return windmills(group,mills)
 }

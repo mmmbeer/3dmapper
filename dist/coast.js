@@ -1,3 +1,4 @@
+import {islands} from './islands.js'
 // Derived geometry only. The saved map remains a set of editable biomes.
 // Use the six shared edges to estimate relief and the local seaward normal.
 // Ocean connectivity prevents island chains growing into inland lakes.
@@ -58,7 +59,8 @@ function ridge(cells,seed,tip,sea){
   return islets
 }
 
-export function coastPlan({cells,seed}){
+export function coastPlan(world){
+  const {cells,seed}=world
   const edges=[],tips=[],islets=[]
   const sea=openSea(cells)
   for(const [k,id] of Object.entries(cells)){
@@ -114,15 +116,15 @@ export function coastPlan({cells,seed}){
     islets.push(...chain)
   }
   edges.sort((a,b)=>a.x-b.x||a.z-b.z)
-  return {edges,islets}
+  return {edges,islets,painted:islands(world)}
 }
 
 // Bin by map units so an edit can invalidate both old and new locations,
 // even when closing a strait changes a distant chain in the same bay.
 export const binAt=(x,z)=>Math.floor(x/2)+32+64*(Math.floor(z/2)+32)
-export function coastBins({edges,islets}){
+export function coastBins({edges,islets,painted=[]}){
   const bins=new Map()
-  for(const feature of [...edges,...islets]){
+  for(const feature of [...edges,...islets,...painted]){
     const {x,z}=feature
     for(let i=Math.floor((x-1.3)/2);i<=Math.floor((x+1.3)/2);i++)
     for(let j=Math.floor((z-1.3)/2);j<=Math.floor((z+1.3)/2);j++){

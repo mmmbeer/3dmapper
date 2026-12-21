@@ -72,7 +72,7 @@ export function planBridges(network,channels,height){
   for(const road of network.strokes){
     const points=track(road,wet),{width,kind}=road
     const deckWidth=width*1.28+.035
-    const landing=clamp(width*.38,.05,.11),gap=landing*2+.08
+    const landing=clamp(width*.38,.082,.11),gap=landing*2+.08
     // Discard probe points on dry stretches to preserve the road's
     // original joins and dash spacing outside the approaches.
     function segment(lo,hi){

@@ -1,12 +1,24 @@
+import {windLayer} from './windmills.js'
+import {placement} from './placement.js'
+import {sketch} from './preview.js'
+import {surfaces} from './biomes.js'
+import {roadWeight,riverWeight,hexMiles} from './scale.js'
 import {loadModels} from './models.js'
 import {groups,settlementSizes,radiusOf,defaultRiver} from './biomes.js'
 import * as T from './lib/three.module.min.js'
-import {biomes,generate,key,hex,brush,center,clamp,validate} from './world.js'
+import {biomes,generate,key,hex,brush,center,clamp,validate,reroll} from './world.js'
 import {terrain} from './terrain.js'
 import {styles,connectVillages,drawRoads,drawnRoad} from './roads.js'
 import {editHistory} from './history.js'
 import {mergePaths,clearPaths} from './strokes.js'
-import {tile,placeTile} from './tiles.js'
+import {regionGesture} from './gesture.js'
+import {applyTown} from './expansion.js'
+import {proposeTown} from './town-region.js'
+import {inSite,intersectsSite} from './outlines.js'
+import {spacing as farmSpacing} from './rural.js'
+import {inside} from './farms.js'
+import {ruralKinds,ruralLimit} from './world.js'
+import {tile,placeTile,ruralTile} from './tiles.js'
 const $=id=>document.getElementById(id)
 const canvas=$('view'), overlay=$('overlay'), pen=overlay.getContext('2d')
 const storeKey='hexgrove.map.v1'
@@ -61,10 +73,29 @@ scene.add(sun,new T.HemisphereLight(0xe3f2ff,0xa9b7d4,1.52))
 const land=terrain(scene)
 let W,H,zoom=1,yaw=0,pitch=53*Math.PI/180,dist=40,target=new T.Vector3(),queued=false
 const mobile=matchMedia('(max-width:770px),(max-height:555px)')
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+const wind=windLayer(renderer,scene,cam)
+let windTimer
 function render(){
   queued=false
+  clearTimeout(windTimer)
   renderer.render(scene,cam)
+  const mills=land.mills
+  if(mills?.visible(cam)){
+    const animate=!reducedMotion.matches&&!document.hidden
+    if(animate)wind.capture()
+    wind.draw(mills,animate?performance.now()/1000:0,false)
+    function tick(){
+      if(queued||mills!==land.mills||document.hidden||reducedMotion.matches)return
+      wind.draw(mills,performance.now()/1000,true)
+      windTimer=setTimeout(tick,42)
+    }
+    if(animate)windTimer=setTimeout(tick,42)
+  }
+  if(moving()&&!drag)markers()
 }
+document.addEventListener('visibilitychange',()=>document.hidden?clearTimeout(windTimer):redraw())
+reducedMotion.addEventListener('change',()=>redraw())
 function redraw(shadows=false){
   if(shadows)renderer.shadowMap.needsUpdate=true
   if(!queued){queued=true;requestAnimationFrame(render)}
@@ -94,7 +125,7 @@ function resize(){
   pen.setTransform(renderer.getPixelRatio(),0,0,renderer.getPixelRatio(),0,0)
   camera()
 }
-function changeZoom(k){zoom=clamp(zoom*k,.43,5);camera()}
+function changeZoom(k){zoom=clamp(zoom*k,.43,10);camera()}
 function pan(dx,dy){
   const u=2*dist*Math.tan(cam.fov*Math.PI/360)/H,c=Math.cos(yaw),s=Math.sin(yaw)
   dy/=Math.sin(pitch)
@@ -121,14 +152,186 @@ function hit(x,y){
   const p=at(lo)
   if(p.every(n=>Math.abs(n)<=30.45))return p
 }
-function clear(){pen.clearRect(0,0,W,H)}
+const hint=$('paintHint')
+let pendingHover
+function clear(){
+  if(pendingHover){cancelAnimationFrame(pendingHover);pendingHover=null}
+  hint.hidden=true
+  pen.clearRect(0,0,W,H)
+  if(moving()&&!drag&&land.plan)markers()
+  if(tool==='Erase'&&erasing==='Farmland'&&land.plan){
+    for(const f of land.plan.rural){
+      if(!f.reason){outline(f.poly,'#ffdf99');continue}
+      const [x,y]=project(...f.p)
+      pen.save()
+      pen.fillStyle='#90302b'
+      pen.beginPath();pen.arc(x,y,8,0,Math.PI*2);pen.fill()
+      pen.fillStyle='#fff';pen.font='bold 14px Inter';pen.fillText('×',x-5,y+5)
+      pen.restore()
+    }
+  }
+}
+function moving(){return tool==='Places'&&placeMode==='move'}
+function farming(){return tool==='Places'&&placeMode==='farms'}
+function towns(){return tool==='Places'&&placeMode==='build'}
+function regionMode(){
+  return towns()?townPaint||!!drag?.autoRegion:farming()&&regionPaint&&['Field','Orchard'].includes(ruralKind)
+}
+function ruralHit(p){
+  return land.plan.rural.find(f=>f.reason?distance(f.p,p)<.13:inside(p,f.poly,.025))
+}
+function proposeFarm(p){
+  if((map.rural?.length??0)+(drag?.plots?.length??0)>=ruralLimit)return {reason:'Farm brush limit reached'}
+  return land.previewRural([...p,ruralKind],drag?.plots)
+}
+function outline(points,color){
+  pen.save()
+  pen.lineWidth=2
+  pen.beginPath()
+  for(const q of points)pen.lineTo(...project(...q))
+  pen.closePath()
+  pen.strokeStyle=color;pen.stroke()
+  pen.restore()
+}
+const labels={camp:'Camp',mill:'Windmill',inn:'Inn',post:'Trading post',stall:'Market',hut:'Fishing hut'}
+function pickMarker(mouse){
+  let best,limit=22
+  for(const l of land.plan.landmarks){
+    const d=distance(mouse,project(...l.p))
+    if(d<limit){limit=d;best=l}
+  }
+  return best
+}
+function markers(mouse,p){
+  pen.clearRect(0,0,W,H)
+  const active=drag?.marker||mouse&&pickMarker(mouse)
+  pen.save()
+  pen.shadowBlur=0
+  function mark([x,y],color,r){
+    pen.beginPath();pen.arc(x,y,r,0,Math.PI*2)
+    pen.fillStyle='#172331';pen.fill()
+    pen.lineWidth=2;pen.strokeStyle=color;pen.stroke()
+    pen.beginPath();pen.arc(x,y,r*.4,0,Math.PI*2);pen.fillStyle=color;pen.fill()
+  }
+  for(const l of land.plan.landmarks){
+    if(l!==active)mark(project(...l.p),l.p!==l.home?'#7cf0c1':'#ffc276',7)
+  }
+  if(active){
+    const destination=drag?.marker&&p&&drag.moved
+    const pt=project(...(destination?p:active.p))
+    const valid=!destination||land.movable(p,active.id)
+    if(destination){
+      pen.lineWidth=2;pen.setLineDash([5,4]);pen.strokeStyle='#fff'
+      pen.beginPath();pen.moveTo(...project(...active.p));pen.lineTo(...pt);pen.stroke();pen.setLineDash([])
+    }
+    const color=valid?'#ffd48e':'#ff8067'
+    mark(pt,color,10)
+    const label=valid?labels[active.role]:'Choose open land'
+    pen.font='600 14px Inter, sans-serif'
+    const width=pen.measureText(label).width+22,left=clamp(pt[0]-width/2,5,W-width-5),top=pt[1]<51?pt[1]+16:pt[1]-47
+    pen.fillStyle='#172331';pen.beginPath();pen.roundRect(left,top,width,28,7);pen.fill()
+    pen.fillStyle=color;pen.fillText(label,left+11,top+19)
+  }
+  pen.restore()
+}
 function project(x,z){
   const v=new T.Vector3(x,land.elevation(x,z)+.025,z).project(cam)
   return [(1+v.x)*W/2,(1-v.y)*H/2]
 }
-function cursor(p){
+function strokeWeight(){
+  return tool==='Road'?roadWeight(widths.Road):riverWeight(widths.River)
+}
+function badge([x,y],label,reason,art='',pad=24){
+  const text=reason||label
+  if(hint.lastElementChild.textContent!==text||hint.art!==art){
+    hint.lastElementChild.textContent=text
+    hint.firstElementChild.innerHTML=art
+    hint.art=art
+  }
+  hint.hidden=false
+  hint.classList.toggle('blocked',!!reason)
+  const w=hint.offsetWidth,h=hint.offsetHeight
+  const palette=$('palette')
+  const edge=palette.hidden||mobile.matches?5:palette.getBoundingClientRect().right+6
+  const left=clamp(x-w/2,edge,W-w-5)
+  let top=y-pad-h
+  if(top<84)top=y+pad
+  hint.style.left=left+'px'
+  hint.style.top=clamp(top,4,H-h-5)+'px'
+}
+function pathHits(p){
+  const hits=new Set()
+  for(const c of land.channels)if(c.samples.some((v,i)=>i&&segmentDistance(p,[c.samples[i-1].x,c.samples[i-1].z],[v.x,v.z])<.22+v.width/2))hits.add(c.path)
+  const road=land.network.nearest(p,.95)
+  if(road&&road.d<.23+road.road.width*.67)hits.add(road.road.path)
+  return hits
+}
+function hover(x,y){
+  const p=hit(x,y)
+  if(tool==='Move'){clear();return}
+  if(!p){clear();badge([x,y],'','Outside the map');return}
+  cursor(p,[x,y])
+}
+function regionItem(){
+  const hits=drag.hits??=new WeakMap()
+  return regionGesture(drag.samples,towns()?settlement:ruralKind,point=>{
+    if(!hits.has(point))hits.set(point,hit(...point))
+    return hits.get(point)
+  },towns())
+}
+function tracePointer(x,y){
+  const samples=drag.samples
+  if(samples.length&&distance(samples.at(-1),[x,y])<1.5)return
+  samples.push([x,y])
+  drag.preview=null
+}
+function drawRegion(){
+  const item=regionItem(),path=item?.[3]
+  const outlinePoints=path?path.map(q=>project(...q)):drag.samples
+  pen.save()
+  pen.beginPath()
+  for(const q of outlinePoints)pen.lineTo(...q)
+  pen.fillStyle=towns()?'#ff9c6244':ruralKind==='Field'?'#ffb94844':'#7ace5a50'
+  pen.fill('evenodd')
+  pen.lineWidth=2.5;pen.strokeStyle='#fff6d6';pen.lineJoin='round'
+  pen.stroke()
+  pen.setLineDash([6,5]);pen.beginPath();pen.moveTo(...outlinePoints.at(-1));pen.lineTo(...outlinePoints[0]);pen.stroke()
+  pen.beginPath();pen.arc(...outlinePoints[0],5,0,2*Math.PI);pen.fillStyle='#ffb059';pen.fill()
+  pen.restore()
+  const end=drag.samples.at(-1)
+  clearTimeout(drag.previewTimer)
+  if(!item){badge(end,'Trace around the area');return}
+  badge(end,towns()?'Release to build a '+settlement.toLowerCase():'Release to plant '+(ruralKind==='Field'?'fields':'orchards'))
+  const current=drag
+  drag.previewTimer=setTimeout(()=>{
+    if(current!==drag)return
+    const sample=regionSample(item)
+    current.preview=sample
+    if(sample.reason){badge(end,'',sample.reason);return}
+    const [x,z]=path[0]
+    sketch(pen,sample.plan??sample,project,distance(project(x,z),project(x+1,z)))
+    outline(sample.site?.[5]??path,'#b0ffd4')
+    badge(end,regionLabel(sample))
+  },180)
+}
+function regionLabel({fields,farms,plan,site,joined}){
+  if(plan)return (joined.length?'Expanded ':'')+site[2]+' · '+plan.lots.length+' buildings'+(site[3]?' · Walled':'')
+  const noun=ruralKind.toLowerCase()
+  return fields.length+' '+noun+(fields.length===1?'':'s')+(farms.length?' · '+farms.length+' farmhouse'+(farms.length===1?'':'s'):'')
+}
+function regionSample(item){
+  if(towns())return proposeTown(map,land,item[3],settlement,walls)
+  if((map.rural?.length??0)>=ruralLimit)return {reason:'Farm brush limit reached'}
+  return land.previewRegion(item)
+}
+function cursor(p,mouse){
   clear()
   pen.shadowBlur=0
+  if(regionMode()){
+    if(drag?.samples)drawRegion()
+    else if(mouse)badge(mouse,'Drag to outline '+(towns()?settlement.toLowerCase():ruralKind==='Field'?'fields':'orchards'))
+    return
+  }
   let snapped
   if(tool==='Road'&&p){
     snapped=land.network.snap(p)
@@ -136,8 +339,8 @@ function cursor(p){
   }
   if(drag?.path?.points.length>1){
     const [x,z]=drag.last
-    const a=project(x,z),b=project(x+widths[tool],z)
-    pen.lineWidth=distance(a,b)*(tool==='River' ? .48 : 1)
+    const a=project(x,z),b=project(x+strokeWeight(),z)
+    pen.lineWidth=Math.max(1,distance(a,b))
     pen.lineCap=pen.lineJoin='round'
     pen.strokeStyle=tool==='Road'?styles[roadKind].colors[2]:'#42bce0'
     pen.beginPath()
@@ -154,6 +357,110 @@ function cursor(p){
     pen.fillStyle='#ffb059';pen.strokeStyle='#352416';pen.lineWidth=2
     pen.beginPath();pen.arc(x,y,5,0,2*Math.PI);pen.fill();pen.stroke()
   }
+  if(mouse){
+    let reason,label,art='',pad=drag?.positioning?78:26,proposal,trace
+    const [u,v]=p
+    const scale=Math.max(distance(project(u-.5,v),project(u+.5,v)),distance(project(u,v-.5),project(u,v+.5)))
+    if(farming()){
+      const plot=proposeFarm(p)
+      if(!plot.reason){
+        sketch(pen,plot,project,scale)
+        outline(plot.poly,'#94ffbf')
+        const link=plot.to==='town'?'Town path':plot.to?'Road access':'Standalone'
+        badge(mouse,ruralKind+' · '+link,null,scale<175?ruralTile(ruralKind):'',pad+Math.min(120,scale*plot.r*.78))
+        return
+      }
+      reason=plot.reason
+    }else if(tool==='Places'){
+      proposal=placement(map,land,p,settlement,walls)
+      p=proposal.center
+      reason=proposal.reason
+      if(!reason){
+        const port=proposal.plan.ports[0]
+        const verb=proposal.repeat?'Regenerate':proposal.old?'Update':'Place'
+        label=verb+' '+(walls?'walled ':'')+settlement.toLowerCase()+(port?port.kind==='river'?' · Pier':' · Harbor':'')
+        if(scale*settlementSizes[settlement]<36)art=placeTile(settlement)
+        pad+=Math.min(142,scale*settlementSizes[settlement]*.82)
+      }
+    }else if(tool==='Terrain'||tool==='Erase'&&erasing==='Terrain'){
+      const cells=brush(...hex(...p),radius)
+      const id=tool==='Erase'?7:biome
+      const same=cells.every(c=>(map.cells[key(...c)]??7)===id&&!(id===7&&land.hasIslet(...c)))
+      if(!cells.length)reason='Outside the map'
+      else if(same&&(tool==='Erase'||radius>0))reason=tool==='Erase'?'No terrain here':'Already '+biomes[id].toLowerCase()
+      label=tool==='Erase'?'Erase terrain':(same?'Regenerate ':'Paint ')+biomes[id].toLowerCase()
+      if(!reason&&tool==='Terrain')art=tile(id)
+      pad+=Math.min(115,scale*.72)
+    }else if(tool==='River'&&spring){
+      trace=land.trace(p)
+      if(!trace)reason='Choose higher ground away from water'
+      label='Place spring'
+    }else if(tool==='Road'||tool==='River'){
+      if(tool==='Road'&&routing&&!land.roads().accessible(p))reason='Start on connected land'
+      label=tool==='Road'?(snapped?'Join road':styles[roadKind].name):'Draw river'
+      const ink=tool==='Road'?styles[roadKind].colors[2]:'#42bce0'
+      art='<svg viewBox="0 0 42 32"><path d="M3 24 C12 -2 29 35 39 7" fill="none" stroke="'+ink+'" stroke-width="'+clamp(strokeWeight()*47,2,11)+'" stroke-linecap="round"/></svg>'
+    }else if(tool==='Erase'){
+      if(erasing==='Farmland'){
+        const f=ruralHit(p)
+        if(f){
+          if(f.item[3]){
+            for(const plot of land.plan.rural)if(plot.item===f.item&&!plot.reason)outline(plot.poly,'#ff9973')
+          }else if(!f.reason)outline(f.poly,'#ff9973')
+          badge(mouse,'Erase '+f.item[2].toLowerCase()+(f.item[3]?' region':''))
+          return
+        }
+        reason='No painted farmland here'
+      }else if(erasing==='Places'){
+        const town=map.villages.find(v=>inSite(v,p))
+        if(town?.[5]){outline(town[5],'#ff9973');badge(mouse,'Erase '+town[2].toLowerCase()+' region');return}
+        if(town){label='Erase '+(town[2]??'Village').toLowerCase();p=town.slice(0,2)}
+        else reason='No settlement here'
+      }else{
+        const hits=pathHits(p)
+        if(!hits.size)reason='No road or river here'
+        else label=hits.size===1?'Erase '+[...hits][0].type.toLowerCase():'Erase '+hits.size+' paths'
+      }
+    }
+    badge(mouse,label,reason,art,pad)
+    pen.save()
+    if(trace){
+      pen.lineCap=pen.lineJoin='round'
+      pen.beginPath()
+      for(const q of trace)pen.lineTo(...project(...q))
+      pen.lineWidth=Math.max(4,scale*strokeWeight()*.65)
+      pen.strokeStyle='#184971';pen.stroke()
+      pen.lineWidth-=2;pen.strokeStyle='#73e4ff';pen.stroke()
+    }
+    if(proposal?.plan)sketch(pen,proposal.plan,project,scale)
+    pen.restore()
+    if(reason||proposal||trace){
+      const [a,b]=project(...p)
+      pen.save()
+      pen.beginPath()
+      if(proposal?.old?.[5]){
+        for(const q of proposal.old[5])pen.lineTo(...project(...q))
+        pen.closePath()
+      }else if(proposal){
+        const r=settlementSizes[settlement]
+        for(let i=0;i<48;i++){
+          const t=i*Math.PI/24
+          pen.lineTo(...project(p[0]+r*Math.cos(t),p[1]+r*Math.sin(t)))
+        }
+        pen.closePath()
+      }else pen.arc(a,b,9,0,Math.PI*2)
+      pen.lineWidth=3.5;pen.strokeStyle='#162939bb';pen.stroke()
+      pen.lineWidth=2;pen.strokeStyle=reason?'#ff947c':'#93ffbf';pen.stroke()
+      if(reason){
+        pen.fillStyle='#ef524842';pen.fill()
+        pen.beginPath()
+        for(const sign of [-1,1]){pen.moveTo(a-5,b-sign*5);pen.lineTo(a+5,b+sign*5)}
+        pen.strokeStyle='#fff';pen.stroke()
+      }
+      pen.restore()
+      return
+    }
+  }
   if(snapped){
     const [x,y]=project(...p)
     pen.beginPath();pen.arc(x,y,8,0,2*Math.PI)
@@ -161,9 +468,14 @@ function cursor(p){
     pen.lineWidth=2;pen.strokeStyle='#ffcd78';pen.stroke()
     return
   }
+  if(tool==='Erase'&&erasing==='Farmland'&&!mouse)return
+  if(farming()&&drag?.plots){
+    for(const f of drag.plots)sketch(pen,f,project,distance(project(...f.p),project(f.p[0]+1,f.p[1])))
+    return
+  }
   if(!p||tool==='Move')return
-  pen.strokeStyle=tool==='Erase'?'#ff8463':'#fff5ce'
-  pen.fillStyle=tool==='Erase'?'#fe674950':'#fff4b941'
+  pen.strokeStyle=tool==='Erase'?'#ff8463':mouse?'#afffc7':'#fff5ce'
+  pen.fillStyle=tool==='Erase'?'#fe674950':tool==='Terrain'?surfaces[biome].tint+'99':'#fff4b941'
   pen.lineWidth=2;pen.shadowColor='#123a5599';pen.shadowBlur=3
   const isHex=tool==='Terrain'||tool==='Erase'&&erasing==='Terrain'
   const tiles=isHex?brush(...hex(...p),radius):[p]
@@ -173,7 +485,7 @@ function cursor(p){
     for(let j=0;j<36;j++){
       let a=Math.PI*(j/18-1/6)
       let r=isHex?Math.cos(Math.PI/6)/Math.cos((j%6-3)*Math.PI/18):
-        tool==='Places'?settlementSizes[settlement]:tool==='Erase'?.55:widths[tool]/2
+        tool==='Places'?settlementSizes[settlement]:tool==='Erase'?.55:strokeWeight()/2
       pen.lineTo(...project(x+r*Math.cos(a),z+r*Math.sin(a)))
     }
     pen.closePath();pen.fill();pen.stroke()
@@ -200,7 +512,7 @@ function commit(before){
 }
 function restore(w){
   map=w;land.rebuild(map);redraw(true);clear()
-  if(tool==='Road'&&!drag)select(tool)
+  if((tool==='Road'||moving())&&!drag)select(tool)
 }
 function historyStep(redo){
   if(drag||$('dialog').open)return
@@ -231,7 +543,8 @@ function clearLayer(kind){
   })
   $('cancelClear').onclick=()=>$('dialog').close()
 }
-let category='Land',settlement='Village',walls=false
+let regionPaint=false,townPaint=false
+let category='Land',settlement='Village',walls=false,placeMode='build',ruralKind='Farm'
 let roadKind='dirt',routing=false
 const roadWidths=Object.fromEntries(Object.entries(styles).map(([k,v])=>[k,v.width]))
 let spring=false,tool='Terrain',biome=1,radius=0,erasing='Paths',widths={Road:styles.dirt.width,River:defaultRiver}
@@ -252,22 +565,41 @@ function select(t){
   if(t==='Move'&&mobile.matches)toast('Drag to rotate. Pan or pinch with two fingers.')
   $('heading').textContent=t==='Terrain'?'Biomes':t
   $('action').textContent=t==='River'&&spring?'Place a spring':t==='Road'&&routing?'Drag to guide the route':actions[tools.indexOf(t)]
-  canvas.style.cursor=t==='Move'?'grab':'crosshair'
+  canvas.style.cursor=t==='Move'||moving()?'grab':'crosshair'
+  if(moving())$('action').textContent='Drag a marked landmark'
   let content=''
   if(t==='Terrain'){
     content='<div class="river-mode categories">'+Object.keys(groups).map(g=>
       '<button data-group="'+g+'" aria-pressed="'+(g===category)+'">'+g+'</button>').join('')+'</div>'+
       '<div id="tiles">'+groups[category].map(i=>'<button data-biome="'+i+'">'+tile(i)+biomes[i]+icon('check')+'</button>').join('')+'</div>'
   }
-  if(t==='Terrain'&&category==='Coast')content+='<p>Hills and mountains form rocky shores and cliffs. Headlands can create island chains.</p>'
-  if(t==='Erase')content=['Paths','Places','Terrain'].map(name=>'<button class="choice" aria-pressed="'+(erasing===name)+'">'+name+'</button>').join('')+'<p>'+(erasing==='Terrain'?'Replace painted terrain with water.':erasing==='Paths'?'Touch a road or river to remove the whole stroke.':'Touch a settlement to remove it.')+'</p>'
+  if(t==='Terrain')content+='<p class="reroll">'+(category==='Coast'?'Paint Tiny island again for a different island or chain.':'Click a hex with the same biome to regenerate it.')+'</p>'
+  if(t==='Erase')content=['Paths','Places','Farmland','Terrain'].map(name=>'<button class="choice" aria-pressed="'+(erasing===name)+'">'+name+'</button>').join('')+'<p>'+(erasing==='Terrain'?'Replace painted terrain with water.':erasing==='Farmland'?'Erase one plot or a whole painted region. A red × marks a plot blocked by a later edit.':erasing==='Paths'?'Touch a road or river to remove the whole stroke.':'Touch a settlement to remove it.')+'</p>'
   if(t==='Places'){
-    const subtitles={Village:'Cottages and a green',Town:'Market and town hall',City:'Districts and a keep'}
-    content='<div class="places">'+Object.keys(settlementSizes).map(type=>
+    content='<div class="river-mode place-mode">'+Object.entries({build:'Towns',farms:'Farms',move:'Landmarks'}).map(([mode,label])=>
+      '<button data-places="'+mode+'" aria-pressed="'+(placeMode===mode)+'">'+label+'</button>').join('')+'</div>'
+    if(farming()){
+      $('action').textContent=regionMode()?'Trace a region and release':'Click or drag to paint'
+      content+='<div class="places farm-tools">'+ruralKinds.map(kind=>
+        '<button data-rural="'+kind+'" aria-pressed="'+(kind===ruralKind)+'">'+ruralTile(kind)+'<span>'+kind+'</span></button>').join('')+'</div>'+
+        (['Field','Orchard'].includes(ruralKind)?'<div class="river-mode farm-mode"><button data-fill="brush" aria-pressed="'+!regionPaint+'">Brush</button><button data-fill="region" aria-pressed="'+regionPaint+'">Region</button></div>':'')+
+        (regionMode()?'<p>Trace an outline, drag diagonally for a rectangle or drag straight for a strip. Pause to preview. Release to plant.</p>':
+        '<p>Click to place one or drag to paint several. Paths join nearby roads and towns.</p>')+
+        (ruralKind==='Field'?'<p class="road-note">Farmhouses appear on level ground with room for a yard.</p>':'')
+    }else if(moving()){
+      const total=land.plan.landmarks.length
+      content+='<p>'+(total?'Drag a gold marker to move a landmark onto open land. Moved landmarks appear in green.':'Draw a longer road or river across open land to generate landmarks.')+'</p>'+
+        '<button class="choice" id="resetMoves" '+(Object.keys(map.moves??{}).length?'':'disabled')+'>Reset positions</button>'
+    }else{
+      $('action').textContent=townPaint?'Trace a settlement and release':'Click to place or drag a region'
+      const subtitles={Village:'Cottages and a green',Town:'Market and town hall',City:'Districts and a keep'}
+      content+='<div class="places">'+Object.keys(settlementSizes).map(type=>
       '<button data-place="'+type+'" aria-pressed="'+(type===settlement)+'">'+placeTile(type)+'<span>'+type+'<small>'+subtitles[type]+'</small></span></button>').join('')+'</div>'+
+      '<div class="river-mode farm-mode"><button data-town-fill="single" aria-pressed="'+!townPaint+'">Single</button><button data-town-fill="region" aria-pressed="'+townPaint+'">Region</button></div>'+
       '<button id="walls" aria-pressed="'+walls+'">City walls<span></span></button>'+
-      '<p>Click dry land to build. Click an existing settlement to apply this size and wall setting.</p>'+
+      (townPaint?'<p>Trace a boundary or drag a rectangle. Touch or overlap a settlement to expand it. Pause to preview.</p>':'<p>Click to place or update. Drag to build or expand a settlement. Click again for a new layout.</p>')+
       '<button id="populate">'+icon('house')+'Generate places</button><p class="road-note">Add up to 7 settlements on open land. The wall setting applies to generated cities.</p>'
+    }
   }
   const route=t==='River'||t==='Road'
   if(t==='Road'){
@@ -305,7 +637,7 @@ function select(t){
     el.oninput=()=>{
       if(route)widths[t]=Number(el.value)/100;else radius=Number(el.value)
       if(t==='Road')roadWidths[roadKind]=widths.Road
-      $('sizeText').textContent=t==='River'?Math.round((widths.River/.48)**2*100)+'%':route?widths[t].toFixed(2)+' units':radius===0?'1 hex':(3*radius*(radius+1)+1)+' hexes'
+      $('sizeText').textContent=t==='River'?Math.round((widths.River/.48)**2*100)+'%':route?Math.round(widths[t]/styles[roadKind].width*100)+'%':radius===0?'1 hex':(3*radius*(radius+1)+1)+' hexes'
       el.style.setProperty('--value',100*(el.value-el.min)/(el.max-el.min)+'%')
     }
     el.oninput()
@@ -320,6 +652,16 @@ $('options').onclick=e=>{
     category=b.dataset.group
     if(!groups[category].includes(biome))biome=groups[category][0]
     select('Terrain');return
+  }
+  if(b.dataset.townFill){townPaint=b.dataset.townFill==='region';select('Places');return}
+  if(b.dataset.fill){regionPaint=b.dataset.fill==='region';select('Places');return}
+  if(b.dataset.rural){ruralKind=b.dataset.rural;select('Places');return}
+  if(b.dataset.places){placeMode=b.dataset.places;select('Places');return}
+  if(b.id==='resetMoves'){
+    const before=snapshot()
+    delete map.moves
+    land.paths(map.paths);land.scenery();redraw(true);commit(before);select('Places')
+    return
   }
   if(b.dataset.place){settlement=b.dataset.place;select('Places');return}
   if(b.id==='populate'){
@@ -395,6 +737,7 @@ function planRoad(p,final=false){
 }
 function stroke(p){
   if(!p)return
+  if(regionMode())return
   const prev=drag.last||p
   const spacing=tool==='Road' ? (routing ? .065 : .012) : .09
   if(drag.last&&distance(p,prev)<spacing)return
@@ -407,14 +750,20 @@ function stroke(p){
         let k=key(a,b)
         // Explicit water over a derived island keeps it submerged on reload.
         const submerge=id===7&&land.hasIslet(a,b)
-        if((map.cells[k]??7)===id&&!submerge)continue
+        if((map.cells[k]??7)===id&&!submerge){
+          if(tool==='Terrain'&&radius===0&&!drag.firstCell)drag.repeat=[a,b]
+          drag.firstCell=true
+          continue
+        }
+        drag.firstCell=true
+        if(map.variants)delete map.variants[k]
         if(id===7&&!submerge)delete map.cells[k];else map.cells[k]=id
         changes.push([a,b])
       }
     }
     if(!changes.length)return
     land.ground(map,changes)
-    map.villages=map.villages.filter(([x,z])=>!changes.some(c=>distance(center(...c),[x,z])<2.7)||land.elevation(x,z)>.18)
+    map.villages=map.villages.filter(v=>v[5]||!changes.some(c=>distance(center(...c),v)<2.7)||land.elevation(v[0],v[1])>.18)
     if(performance.now()-drag.lastUpdate>180){land.scenery();drag.lastUpdate=performance.now()}
   }else if(tool==='Road'){
     planRoad(p)
@@ -431,37 +780,48 @@ function stroke(p){
     if(!drag.path)drag.path={type:tool,width:widths[tool],points:[]}
     drag.path.points.push(p)
     return // Preview on the overlay until release.
+  }else if(farming()){
+    const step=farmSpacing[ruralKind]
+    const start=drag.stamp??p
+    const len=distance(start,p)
+    if(drag.stamp&&len<step)return
+    const n=drag.stamp?Math.floor(len/step):1
+    for(let i=1;i<=n;i++){
+      const t=len?i*step/len:1
+      const q=[start[0]+(p[0]-start[0])*t,start[1]+(p[1]-start[1])*t]
+      drag.stamp=q
+      const plot=proposeFarm(q)
+      if(plot.reason){
+        if(!drag.moved)toast(plot.reason+'.')
+        continue
+      }
+      ;(drag.plots??=[]).push(plot)
+    }
+    return
   }else if(tool==='Places'){
     if(drag.placed)return
     drag.placed=true
-    const old=map.villages.find(v=>distance(v,p)<radiusOf(v))
-    const center=old?old.slice(0,2):p
-    const r=settlementSizes[settlement]
-    if(!old&&map.villages.length>=800){toast('Settlement limit reached.');return}
-    if(Math.max(...center.map(Math.abs))>Math.min(30,31.65-r)||land.elevation(...center)<.2||
-      map.villages.some(v=>v!==old&&distance(v,center)<radiusOf(v)+r+.08)){
-      toast('Choose open, dry land with room for this '+settlement.toLowerCase()+'.');return
-    }
-    const site=[...center,settlement,walls]
-    if(!land.canBuild(site)){
-      toast('Too little level ground. Try a smaller settlement or a flatter site.');return
-    }
+    const {old,site,repeat,reason}=placement(map,land,p,settlement,walls)
+    if(reason){toast(reason+'.');return}
     if(old)map.villages[map.villages.indexOf(old)]=site
     else map.villages.push(site)
-    if(old)toast(settlement+' updated'+(walls?' with walls.':'.'))
+    if(old)toast(repeat?settlement+' regenerated.':settlement+' updated'+(walls?' with walls.':'.'))
   }else if(tool==='Erase'){
-    if(erasing==='Paths'){
+    if(erasing==='Farmland'){
+      const f=ruralHit(p)
+      if(!f)return
+      map.rural=map.rural.filter(item=>item!==f.item)
+      if(!map.rural.length)delete map.rural
+      land.paths(map.paths);land.scenery()
+    }else if(erasing==='Paths'){
       const count=map.paths.length
-      const hits=new Set()
-      for(const c of land.channels)if(c.samples.some((v,i)=>i&&segmentDistance(p,[c.samples[i-1].x,c.samples[i-1].z],[v.x,v.z])<.22+v.width/2))hits.add(c.path)
-      const road=land.network.nearest(p,.95)
-      if(road&&road.d<.23+road.road.width*.67)hits.add(road.road.path)
+      const hits=pathHits(p)
       map.paths=map.paths.filter(s=>!hits.has(s))
       if(count===map.paths.length)return
       land.paths(map.paths)
     }else{
       const count=map.villages.length
-      map.villages=map.villages.filter(v=>segmentDistance(v,prev,p)>radiusOf(v))
+      map.villages=map.villages.filter(v=>v[5]?!intersectsSite([prev,p],v,.04):segmentDistance(v,prev,p)>radiusOf(v))
       if(count!==map.villages.length){land.paths(map.paths);land.scenery()}
     }
   }
@@ -469,9 +829,35 @@ function stroke(p){
 }
 function finish(cancel=false){
   if(!drag)return
+  clearTimeout(drag.previewTimer)
   if(drag.before){
-    if(cancel)restore(JSON.parse(drag.before))
-    else{
+    if(cancel){
+      if(snapshot()!==drag.before)restore(JSON.parse(drag.before))
+    }else{
+      if(drag.plots?.length)(map.rural??=[]).push(...drag.plots.map(plot=>plot.item))
+      if(regionMode()&&drag.samples){
+        const item=regionItem()
+        const sample=drag.preview??(item?regionSample(item):{reason:'Drag around a larger area'})
+        if(sample.reason)toast(sample.reason+'.')
+        else if(sample.site){
+          applyTown(map,sample)
+          toast(regionLabel(sample))
+        }else{
+          ;(map.rural??=[]).push(sample.item)
+          toast('Planted '+regionLabel(sample)+'.')
+        }
+      }
+      if(drag.repeat&&!drag.moved&&snapshot()===drag.before){
+        reroll(map,key(...drag.repeat))
+        land.ground(map,[drag.repeat])
+      }
+      if(drag.marker&&drag.moved){
+        const p=drag.destination,id=drag.marker.id
+        if(land.movable(p,id)){
+          if(distance(p,drag.marker.home)<.05){if(map.moves)delete map.moves[id]}
+          else (map.moves??={})[id]=p
+        }else toast('Choose open land away from routes and buildings.')
+      }
       if(drag.path){
         if(drag.start)planRoad(drag.last,true)
         if(drag.reused)toast('Already part of this road.')
@@ -486,7 +872,9 @@ function finish(cancel=false){
       }
     }
   }
-  drag=null;clear();canvas.style.cursor=tool==='Move'?'grab':'crosshair'
+  const refresh=moving()&&drag.marker
+  drag=null;clear();canvas.style.cursor=tool==='Move'||moving()?'grab':'crosshair'
+  if(refresh)select('Places')
 }
 const xy=e=>[e.clientX,e.clientY-canvas.getBoundingClientRect().top]
 function pinch(){
@@ -505,9 +893,28 @@ canvas.onpointerdown=e=>{
   }
   if(drag)return
   let mode=e.button===2||e.altKey?'orbit':space||e.button===1||e.shiftKey?'pan':tool==='Move'?(e.pointerType==='touch'?'orbit':'pan'):'edit'
-  drag={x,y,id:e.pointerId,mode,lastUpdate:-200}
+  drag={x,y,down:[x,y],id:e.pointerId,mode,lastUpdate:-200}
   if(mode==='edit'){
+    clear()
     drag.before=snapshot()
+    if(moving()){
+      drag.marker=pickMarker([x,y])
+      if(!drag.marker){drag.mode='pan';delete drag.before}
+      canvas.style.cursor='grabbing';markers([x,y]);return
+    }
+    // Keep the pointer-down sample even when the hit is a valid plot.
+    // A drag can take over until release without undoing a first stamp.
+    if(regionMode()||towns()){
+      drag.samples=[[x,y]]
+      if(regionMode())drawRegion()
+      else hover(x,y)
+      return
+    }
+    if(e.pointerType==='touch'&&(tool==='Places'||tool==='River'&&spring||tool==='Terrain')){
+      drag.positioning=true
+      hover(x,y)
+      return
+    }
     // Sample against a stable surface for the whole stroke. A raised mountain
     // must not intercept the next pick while the pointer crosses its ridge.
     if(tool==='Terrain'||tool==='Erase'&&erasing==='Terrain')drag.surface=land.snapshot()
@@ -525,11 +932,33 @@ canvas.onpointermove=e=>{
     changeZoom(now.d/Math.max(gesture.d,1));pan(now.x-gesture.x,now.y-gesture.y)
     gesture=now;return
   }
-  if(!drag){if(e.pointerType!=='touch')cursor(hit(x,y));return}
+  if(!drag){
+    if(moving()){markers([x,y]);canvas.style.cursor=pickMarker([x,y])?'grab':'default'}
+    else if(e.pointerType!=='touch'){
+      if(pendingHover)cancelAnimationFrame(pendingHover)
+      pendingHover=requestAnimationFrame(()=>{pendingHover=null;hover(x,y)})
+    }
+    return
+  }
   if(drag.id!==e.pointerId)return
+  if(distance(drag.down,[x,y])>5)drag.moved=true
+  if(drag.mode==='edit'&&tool==='Places'&&drag.samples){
+    if(drag.moved)drag.autoRegion=true
+    for(const sample of e.getCoalescedEvents?.()??[])tracePointer(...xy(sample))
+    tracePointer(x,y)
+    if(regionMode()){clear();drawRegion()}
+    return
+  }
+  if(drag.positioning){
+    if((tool!=='Terrain'&&!farming())||!drag.moved){hover(x,y);return}
+    drag.positioning=false
+    if(tool==='Terrain')drag.surface=land.snapshot()
+    stroke(hit(...drag.down))
+  }
+  if(drag.marker){markers([x,y],hit(x,y));return}
   if(drag.mode==='edit'){
     // Browsers may batch several pen or touch samples into one move.
-    if(tool==='Road'&&!routing&&e.getCoalescedEvents){
+    if((tool==='Road'&&!routing||farming())&&e.getCoalescedEvents){
       for(const event of e.getCoalescedEvents())stroke(hit(...xy(event)))
     }
     const point=hit(x,y)
@@ -542,6 +971,26 @@ canvas.onpointermove=e=>{
 canvas.onpointerup=e=>{
   touches.delete(e.pointerId)
   if(drag?.id!==e.pointerId)return
+  if(drag.mode==='edit'&&tool==='Places'&&drag.samples){
+    const end=xy(e)
+    if(distance(drag.down,end)>5)drag.autoRegion=true
+    tracePointer(...end)
+    if(!regionMode())stroke(hit(...drag.down))
+    finish()
+    return
+  }
+  if(farming()&&drag.mode==='edit'&&distance(drag.down,xy(e))>5){
+    drag.moved=true
+    if(drag.positioning){drag.positioning=false;stroke(hit(...drag.down))}
+  }
+  if(drag.positioning){
+    const p=hit(...xy(e))
+    if(!p){finish(true);return}
+    if(tool==='Terrain')drag.surface=land.snapshot()
+    stroke(p)
+  }
+  if(farming()&&drag.mode==='edit'&&drag.moved&&!drag.positioning)stroke(hit(...xy(e)))
+  if(drag.marker)drag.destination=hit(...xy(e))
   if(drag.path?.type==='River'&&!spring){
     const p=hit(...xy(e))
     if(p&&distance(p,drag.last)>.01)drag.path.points.push(p)
@@ -556,12 +1005,12 @@ canvas.onpointerup=e=>{
 canvas.onpointercancel=e=>{touches.delete(e.pointerId);if(drag?.id===e.pointerId)finish(true)}
 canvas.onpointerleave=clear
 canvas.onwheel=e=>{e.preventDefault();if(drag)return;const [x,y]=xy(e),p=hit(x,y);changeZoom(Math.exp(-clamp(e.deltaY,-220,220)*.0016));const after=hit(x,y);if(p&&after){target.x=clamp(target.x+p[0]-after[0],-28,28);target.z=clamp(target.z+p[1]-after[1],-28,28);camera()}}
-canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)finish()}
-window.onblur=()=>{space=false;touches.clear();finish()}
+canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)finish(!!drag.positioning||!!drag.samples&&tool==='Places')}
+window.onblur=()=>{space=false;touches.clear();finish(!!drag?.marker||!!drag?.positioning||!!drag?.samples&&tool==='Places');clear()}
 window.onkeyup=e=>{if(e.code==='Space')space=false}
 window.onkeydown=e=>{
   if($('dialog').open)return
-  if(e.key==='Escape'){finish(true);menus();return}
+  if(e.key==='Escape'){finish(true);clear();menus();return}
   if(drag)return
   if(e.ctrlKey||e.metaKey){
     if(e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
@@ -578,6 +1027,7 @@ window.onkeydown=e=>{
   if(e.key==='ArrowDown')rotate(0,-10)
   if(e.key==='ArrowUp')rotate(0,10)
 }
+$('scale').textContent=hexMiles+' mi / hex'
 window.onresize=resize
 resize();land.rebuild(map);redraw(true);select(tool);state()
 // Map editing and local recovery still work while the model pack loads.
@@ -645,8 +1095,11 @@ $('png').onclick=()=>{
   land.grid.value=old;redraw()
 }
 $('help').onclick=()=>modal('Editor controls',`
-<p>Drag to paint. Regions includes mixed forests, tundra and desert oases. Rivers green the low banks of deserts. Hills and mountains form rocky shores and cliffs where they meet water. Headlands can form chains of small islands. Use Coast → Tiny island to place one by hand, or paint Water over a chain to clear it.</p>
-<p>Use Places to build or resize a settlement. Choose its size and wall setting, then click the settlement to apply. Generate places looks for gentle slopes near roads and water. Roads leave gates in walls. Inns and trading posts appear automatically along long routes.</p>
+<p>Neighboring hex centers are 60 miles apart. Towns, routes and trees use enlarged map symbols. Zoom in for streets, arched gates, piers and boats.</p>
+<p>Hover to preview a brush. A check marks a valid spot. A cross explains why a feature won’t fit. On touchscreens, tap to place a settlement or drag to paint its region. Hold and slide to position a spring.</p>
+<p>Drag to paint. With the one-hex brush, click the same biome again to regenerate just that hex. Regions includes mixed forests, tundra and desert oases. Rivers green the low banks of deserts. Hills and mountains form rocky shores and cliffs where they meet water. Headlands can form chains of small islands. Use Coast → Tiny island to place one by hand, or paint Water over a chain to clear it.</p>
+<p>In Places → Towns, click to place a settlement or use Region to trace its boundary. Pause to preview and release to build. Drag a straight line for a strip or a diagonal for a rectangle. Touch or overlap a settlement to expand it. Joined settlements keep the largest type and any existing walls around the new perimeter. Undo restores the original layouts. The streets follow usable ground and join existing roads. Click inside a region in Single mode to update its buildings or walls without changing its outline. Choose its size and wall setting, then click the settlement to apply. Repeat with the same settings to regenerate only its layout. Generate places looks for gentle slopes near roads and water. Streets join nearby roads. Walls follow the outer blocks and gate arches span the entrances. Only settlements beside the water add docks and boats. Farm tracks branch from streets and nearby roads. Fields, orchards, barns and windmills grow on gentle slopes outside the walls. Choose Landmarks and drag a marker to move a generated inn, market, camp or other stop. Reset positions returns them to their original sites.</p>
+<p>Choose Places → Farms to paint a farmstead, a crop field, an orchard or a windmill. Use Brush to paint a row. For fields and orchards, choose Region and drag around the land to fill. Pause to preview or press Esc to cancel. Release to close the outline. Neighboring plots share boundaries. Level fields can get a farmhouse and yard. Nearby roads and town streets attract connecting paths. Painting a road later can add a connection. Fields follow bends in roads, riverbanks and forest edges. Paths enter through gates in hedgerows, fences and low stone walls. Erase → Farmland removes the entire painted region or a single brush plot.</p>
 <p>In Road, choose a surface and drag from start to finish. Draw follows your stroke. Route uses your bends as waypoints and follows the terrain between them.</p>
 <p>A gold ring marks where a road will join another. Cross a road to make a junction or a river to add a bridge. Connect places adds links on the same landmass. Undo removes the batch.</p>
 <p>Use River → Spring to trace from high ground. Flow sets the new stream’s contribution. Draw tributaries into existing rivers to widen them downstream.</p>

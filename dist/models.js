@@ -35,26 +35,29 @@ export async function loadModels(){
 }
 
 // Width, height, depth and the portion of the foundation below grade.
-const footprints={
+export const footprints={
   house:[.55,.82,.57,.16],cottage:[.53,.75,.57,.17],hut:[.43,.72,.57,.16],manor:[.49,.9,.5,.14],
   barn:[.59,.74,.53,.16],keep:[.69,1.51,.69,.06],hall:[.58,1.12,.71,.16],
   stall:[.43,.43,.52,.025],post:[.56,.59,.55,.035],inn:[.77,.81,.78,.17]
 }
+const houses=['cottage','manor','house','hut','house']
+export const modelName=(role,tint)=>role==='house'?houses[Math.floor(tint*houses.length)]:role
 export function placeBuildings(plan,height,place){
   for(const {p,q,gate} of plan.walls){
     const [x,z]=p,y=height(x,z)
     if(q){
       const [u,v]=q,h=height(u,v),length=Math.hypot(u-x,v-z)
-      place('wall',0xffffff,(x+u)/2,Math.min(y,h)-.1,(z+v)/2,length+.023,.45+Math.abs(y-h),.155,-Math.atan2(v-z,u-x))
+      place('wall',0xffffff,(x+u)/2,Math.min(y,h)-.034,(z+v)/2,length+.006,.145+Math.abs(y-h),.043,-Math.atan2(v-z,u-x))
     }else{
-      place(gate?'tower':'round',0xffffff,x,y-.11,z,.284,.62,.284)
-      if(gate)place('spire',0xffffff,x,y+.46,z,.316,.425,.316)
+      place(gate?'tower':'round',0xffffff,x,y-.035,z,.081,.20,.081)
+      if(gate)place('spire',0xffffff,x,y+.15,z,.096,.115,.096)
     }
   }
-  const houses=['cottage','manor','house','hut','house']
-  for(const {p:[x,z],role,size:s,angle,tint} of plan.lots){
-    const name=role==='house'?houses[Math.floor(tint*houses.length)]:role
+  for(const {p:[x,z],role,size:s,angle,tint,high} of [...plan.lots,...(plan.farms??[])]){
+    if(role==='camp'||role==='mill')continue
+    const name=modelName(role,tint)
     const [w,h,d,sink]=footprints[name]
-    place(name,0xffffff,x,height(x,z)-sink*s,z,w*s,h*s,d*s,angle)
+    const grade=height(x,z),floor=high??grade
+    place(name,0xffffff,x,floor-sink*s,z,w*s,h*s,d*s,angle)
   }
 }

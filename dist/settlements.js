@@ -1,10 +1,20 @@
-import {rand,center} from './world.js'
+import {paintedDistrict} from './town-region.js'
+import {inSite} from './outlines.js'
+import {plant} from './rural.js'
+import {countryside,drawFarms} from './farms.js'
+import {subdivide,enclosure} from './urban.js'
+import {offset,distance,bearing,ring,closest,waterfront,addStops} from './landmarks.js'
+import {miles,laneWidth} from './scale.js'
+import {rand,center,hex,key,localSeed} from './world.js'
 import {isWater,radiusOf,settlementSizes} from './biomes.js'
 
 const tau=2*Math.PI
-const offset=([x,z],a,d)=>[x+Math.cos(a)*d,z+Math.sin(a)*d]
-const distance=([x,z],[u,v])=>Math.hypot(x-u,z-v)
-const ring=(p,r,n,start=0)=>Array.from({length:n},(_,i)=>offset(p,start+i*tau/n,r))
+// A painted region has its own capacity. The thresholds for automatic
+// placement would discard complete blocks inside a small lasso.
+export function enoughLots(sample,site){
+  const minimum=site[5]?2:({Village:3,Town:9,City:16})[site[2]]
+  return sample.lots.length>=minimum
+}
 
 // Rank dry sites by slope, nearby waterways and access to roads. Towns
 // need more contiguous ground. Villages can fill smaller gaps in valleys.
@@ -26,7 +36,7 @@ export function chooseSites(world,net,height,river,canBuild,walled){
   for(const type of ['City','Town','Town','Village','Village','Village','Village']){
     if(sites.length+world.villages.length>=800)break
     for(const {p} of candidates){
-      const tooClose=v=>distance(v,p)<radiusOf(v)+settlementSizes[type]+1.45
+      const tooClose=v=>inSite(v,p,settlementSizes[type]+1.45)
       if(world.villages.some(tooClose)||sites.some(tooClose))continue
       const site=[...p,type,walled&&type==='City']
       if(canBuild(site)){sites.push(site);break}
@@ -35,128 +45,200 @@ export function chooseSites(world,net,height,river,canBuild,walled){
   return sites
 }
 
-// Generate plans in map units so route changes, history and file reloads all
-// produce the same streets. The route atlas is sampled before adding lanes.
-export function planPlaces(w,net,height,occupied,river){
-  const lots=[],walls=[],lanes=[],plazas=[],stops=[]
-  const dry=p=>Math.max(Math.abs(p[0]),Math.abs(p[1]))<31.8&&height(...p)>.12
-  const empty=(p,r)=>{
-    const samples=[p,...ring(p,r,10)]
-    if(samples.some(v=>!dry(v)||occupied(...v)))return false
-    const levels=samples.map(v=>height(...v))
-    return Math.max(...levels)-Math.min(...levels)<r*1.2
-  }
-  for(const site of w.villages){
-    const [x,z,type='Village',fortified=false]=site,center=[x,z],radius=radiusOf(site)
-    const local=rand(Math.round(x*137),Math.round(z*137),w.seed)*1e8|0
+// Grow access streets first, then block edges and smaller lanes. Allocate
+// lots on both sides of each frontage after all rights of way are known.
+export function planPlaces(w,net,height,occupied,river,water={}){
+  const districts=[]
+  // Keep the derived geometry for each site together. A hover can then
+  // check adjacent parcels without replanning every town on every frame.
+  const context=water.context??[]
+  const previous=context.filter(d=>d.before).flatMap(d=>d.ports)
+  const plan={districts,fields:[],farms:[],tracks:[],lots:[],walls:[],gates:[],boundaries:[],lanes:[],plazas:[],stops:[],landmarks:[],ports:[]}
+  const {lots,walls,gates,lanes,plazas,ports}=plan
+  const dry=p=>Math.max(...p.map(Math.abs))<31.8&&height(...p)>.095
+  for(const site of water.focus?[water.focus]:w.villages){
+    const startLots=lots.length,startLanes=lanes.length,startPorts=ports.length
+    const [x,z,type='Village',fortified=false]=site,origin=[x,z],radius=radiusOf(site)
+    if(!site[5]&&!dry(origin))continue
     const rank=['Village','Town','City'].indexOf(type)
-    const road=net.nearest(center,radius+.55)
-    const angle=road&&road.d>.04?Math.atan2(road.p[1]-z,road.p[0]-x):rand(local,1,3)*tau
-    const axes=rank+2,streets=[]
-    if(dry(center)&&!river(x,z))plazas.push({center,r:rank===0?.16:.245})
-    for(let i=0;i<axes;i++){
-      const a=angle+i*tau/axes+(i?rand(local,i,0)*.46-.23:0)
-      const end=i===0&&road?Math.max(radius-.23,road.d):
-        fortified&&road&&road.d<radius-.12?radius-.23:radius+.09
-      const points=[center]
-      for(let d=.065;d<end+.065;d+=.065){
-        const p=offset(center,a,Math.min(d,end))
-        if(!dry(p)||river(...p)||river(x,z))break
-        points.push(p)
-      }
-      if(points.length>1){
-        lanes.push(points)
-        streets.push({a,length:distance(center,points.at(-1))})
-      }
+    const seed=localSeed(w,key(...hex(x,z)))+Math.imul(site[4]??0,13649)
+    const local=rand(Math.round(x*137),Math.round(z*137),seed)*1e8|0
+    let serial=0
+    const roll=()=>rand(local,serial++,13)
+    if(site[5]){
+      // Replay the original seeds against today's roads and terrain. Only
+      // surviving streets and lots are inputs. Old walls are discarded.
+      const cores=site[6]?.cores
+      const inherited=cores?.length?planPlaces({...w,villages:cores},net,height,occupied,river,{
+        ...water,focus:null,context:[],noStops:true,noFarms:true
+      }):{districts:[],plazas:[],lots:[]}
+      paintedDistrict(site,w,net,height,occupied,river,plan,roll,rank,local,inherited)
+      continue
     }
-    // Side streets wrap the inner blocks. Break arcs at water instead
-    // of drawing a street over the sea or across a channel.
-    for(let block=0;block<rank;block++){
-      const r=.73+.5*block,loop=ring(center,r,52,angle)
-      let lane=[]
-      for(const p of [...loop,loop[0]]){
-        if(dry(p)&&!river(...p)){
-          if(!lane.length)lanes.push(lane)
-          lane.push(p)
-        }else lane=[]
-      }
-    }
-    // Narrow frontages on inner rings, larger plots at the outskirts.
-    const rings=[[[.53,6]],[[.47,7],[.98,13]],[[.48,7],[.98,14],[1.48,21]]][rank]
-    const start=lots.length
-    for(const [row,[d,n]] of rings.entries()){
-      const phase=angle+(row%2?.28:.5)*tau/n
-      for(let i=0;i<n;i++){
-        const a=phase+(i+.26*(rand(local,i,row+11)-.5))*tau/n
-        const p=offset(center,a,d+.095*(rand(local,i,row+35)-.5))
-        const size=.59+.12*rand(local,i,row+7),r=.267*size
-        if(!empty(p,r)||streets.some(s=>d*Math.abs(Math.sin(a-s.a))<r+.045&&Math.cos(a-s.a)>0&&s.length>d-r))continue
-        if(lots.slice(start).some(l=>distance(l.p,p)<r+l.r+.025))continue
-        const role=lots.length===start&&rank>0?(rank===2?'keep':'hall'):
-          rank>0&&row===0&&i%2?'stall':rank===0&&i===4?'barn':'house'
-        lots.push({p,r,size,role,angle:-a-Math.PI/2,tint:rand(local,i,row+71)})
-      }
-    }
-    if(rank>0&&lots.length>start+1&&!lots.slice(start).some(l=>l.role==='stall'))lots[start+1].role='stall'
-    if(!fortified)continue
-    // Leave openings at actual road and river crossings, including curved
-    // approaches. Gate towers flank each entrance on buildable ground.
-    const n=16*(rank+2),points=ring(center,radius,n,angle)
-    const open=points.map((p,i)=>{
-      const a=angle+tau*i/n
-      return streets.some(s=>s.length>=radius-.08&&distance(p,offset(center,s.a,radius))<.145)||
-        [p,...ring(p,.12,8)].some(v=>!dry(v)||occupied(...v))
-    })
-    // If a road terminates inside the walls, retain a gate out of town.
-    if(!open.some(Boolean)){
-      open[0]=true;open[1]=true
-      lanes.push([offset(center,angle,radius-.26),offset(center,angle,radius+.08)])
-    }
-    for(let i=0;i<n;i++){
-      const next=(i+1)%n,prev=(i+n-1)%n
-      if(open[i])continue
-      const p=points[i],q=points[next],gate=open[next]||open[prev]
-      if(!open[next])walls.push({p,q})
-      if(gate||i%8===0&&!open[(i+2)%n]&&!open[(i+n-2)%n])walls.push({p,gate})
-    }
-  }
-  // Sample by distance, not vertex count. Try both shoulders, skipping
-  // short tracks, steep parcels, bridges and existing neighborhoods.
-  for(const road of net.strokes){
-    const {samples,width,kind}=road
-    let run=0,next=kind==='trail'?3.4:1.85
-    for(let i=1;i<samples.length;i++){
-      const a=samples[i-1],b=samples[i],dx=b.x-a.x,dz=b.z-a.z
-      const len=Math.hypot(dx,dz)
-      if(!len)continue
-      const normal=Math.atan2(dz,dx)+Math.PI/2
-      while(next<=run+len){
-        const t=(next-run)/len,p=[a.x+t*dx,a.z+t*dz]
-        next+=.35
-        if(!dry(p)||river(...p)||w.villages.some(v=>distance(p,v)<radiusOf(v)+.78)||
-          stops.some(v=>distance(p,v)<3.4)||net.junctions.some(j=>distance(p,j.p)<.75))continue
-        for(const angle of [normal,normal+Math.PI]){
-          const at=offset(p,angle,.39+width*.76)
-          if(!empty(at,.285)||w.villages.some(v=>distance(at,v)<radiusOf(v)+.52))continue
-          const role=rand(Math.round(at[0]*8),Math.round(at[1]*8),w.seed)>.5?'post':'inn'
-          lots.push({p:at,r:.32,role,size:role==='post'?.61:.77,angle:-angle-Math.PI/2,tint:.45})
-          stops.push(at)
-          next+=kind==='trail'?6.65:4.35
+    const style=Math.floor(roll()*4)
+    const rotation=roll()*tau
+    const dryStreet=p=>Math.max(...p.map(Math.abs))<31.8&&height(...p)>.006&&!river(...p)
+    const hub=[offset(origin,rotation,radius*(.05+.15*roll())),origin,...ring(origin,radius*.38,9)].find(p=>dry(p)&&!river(...p))
+    if(!hub)continue
+    const plaza=radius*(rank ? .13 : .15)
+    plazas.push({center:hub,r:plaza})
+    const streets=[],arms=[]
+    function lane(from,to,bend,required=false){
+      const a=bearing(from,to),d=distance(from,to),n=Math.max(2,Math.ceil(d/.021))
+      const line=[from]
+      for(let i=1;i<=n;i++){
+        const t=i/n
+        const p=i===n?to:offset(offset(from,a,d*t),a+Math.PI/2,Math.sin(t*Math.PI)*bend*(1+.27*Math.cos(2*Math.PI*t)))
+        if(!dryStreet(p)||w.villages.some(v=>v!==site&&inSite(v,p,.035))){
+          if(required)return
           break
         }
+        line.push(p)
       }
-      run+=len
+      if(distance(from,line.at(-1))<.035)return
+      streets.push(line)
+      lanes.push(line)
+      return line
+    }
+    function approach(p){
+      const line=lane(hub,p,(roll()-.5)*radius*.31,true)||lane(hub,p,0,true)
+      if(line)arms.push(line)
+      return line
+    }
+    for(const port of waterfront(site,w,height,river,water,[...previous,...ports])){
+      if(approach(port.base)||distance(hub,port.base)<plaza)ports.push(port)
+    }
+    // Project to real polylines. Preserve a direct connection to each
+    // reachable road in range with a distinct approach to the settlement.
+    const seen=new Set()
+    for(let i=0;i<3;i++){
+      const road=net.nearest(hub,radius+miles(33),r=>!seen.has(r))
+      if(!road)break
+      seen.add(road.road)
+      if(road.d<plaza||arms.some(line=>distance(line.at(-1),road.p)<.06))continue
+      if(!approach(road.p)){
+        // A bend may dodge a river or a cove blocking the nearest point.
+        for(const p of ring(hub,radius*.76,8,rotation)){
+          const q=net.nearest(p,miles(32),r=>r===road.road)
+          if(q&&approach(q.p))break
+        }
+      }
+    }
+    const count=2+rank+(style===1?1:0)+(rank===2&&roll()>.58?1:0)
+    const start=arms.length?bearing(hub,arms[0].at(-1)):rotation
+    for(let i=0;i<count;i++){
+      const a=start+tau*i/count+(roll()-.5)*.53
+      if(arms.some(line=>Math.cos(bearing(hub,line.at(-1))-a)>.88&&distance(hub,line.at(-1))>radius*.5))continue
+      const exit=fortified&&arms.filter(line=>distance(origin,line.at(-1))>radius+.15).length<(rank?2:1)
+      const end=offset(origin,a,exit?radius+.23:radius*(fortified?.84:.83+.28*roll()))
+      const line=lane(hub,end,(roll()-.5)*radius*(style===2?.12:.45))
+      if(line)arms.push(line)
+    }
+    // Unequal transverse connections avoid perfect concentric street rings.
+    const nodes=arms.map(line=>line[Math.min(line.length-1,Math.round((.4+roll()*.27)*radius/.021))])
+    nodes.sort((a,b)=>bearing(hub,a)-bearing(hub,b))
+    if(rank&&nodes.length>2)for(let i=0;i<nodes.length;i++){
+      const a=nodes[i],b=nodes[(i+1)%nodes.length]
+      if(roll()>(rank===2?.87:.6)||distance(closest(hub,a,b),hub)<plaza*1.38)continue
+      lane(a,b,(roll()-.63)*radius*.22,true)
+    }
+    if(style!==2||rank)for(const p of nodes){
+      if(roll()>.32+rank*.2)continue
+      const end=offset(origin,bearing(origin,p)+(roll()>.5?1:-1)*(.32+.38*roll()),radius*.8)
+      lane(p,end,(roll()-.5)*radius*.22)
+    }
+    const block=subdivide({origin,hub,radius,plaza,rank,style,roll,rotation,streets,net,height,occupied,
+      dry:p=>dry(p)&&!river(...p),ports,fortified})
+    lots.push(...block.lots)
+    streets.push(...block.alleys)
+    lanes.push(...block.alleys)
+    if(!block.lots.length)continue
+    const district={index:w.villages.indexOf(site),arms,hub,rank,local,lots:lots.slice(startLots),lanes:lanes.slice(startLanes),
+      ports:ports.slice(startPorts),boundaries:[],fields:[],tracks:[]}
+    districts.push(district)
+    if(!fortified)continue
+    const poly=enclosure(block.lots,hub,block.axis)
+    district.boundaries.push(poly)
+    plan.boundaries.push(poly)
+    const points=[],corners=new Set()
+    for(let i=0;i<poly.length;i++){
+      const p=poly[i],q=poly[(i+1)%poly.length]
+      const count=Math.ceil(distance(p,q)/.037)
+      corners.add(points.length)
+      for(let j=0;j<count;j++)points.push(offset(p,bearing(p,q),distance(p,q)*j/count))
+    }
+    const n=points.length
+    const gatesAt=[]
+    // Only streets that pass through the wall need a gate. A cul-de-sac
+    // near the inside face should not knock a hole in the defenses.
+    for(const line of streets)for(let j=1;j<line.length;j++){
+      const p=line[j-1],q=line[j]
+      for(let i=0;i<poly.length;i++){
+        const a=poly[i],b=poly[(i+1)%poly.length]
+        const dx=b[0]-a[0],dz=b[1]-a[1]
+        const side=v=>dx*(v[1]-a[1])-dz*(v[0]-a[0])
+        const s=side(p),t=side(q)
+        if(s*t>0||s===t)continue
+        const f=s/(s-t),cross=[p[0]+(q[0]-p[0])*f,p[1]+(q[1]-p[1])*f]
+        if(distance(cross,closest(cross,a,b))<.001)gatesAt.push(cross)
+      }
+    }
+    const gaps=points.map(p=>{
+      const samples=[p,...ring(p,.041,8)]
+      if(samples.some(v=>!dry(v)||river(...v)))return 'water'
+      // Do not enclose empty ground across a channel from the town.
+      const a=bearing(hub,p),d=distance(hub,p)
+      for(let t=.025;t<d;t+=.025)if(!dryStreet(offset(hub,a,t)))return 'water'
+      return samples.some(v=>occupied(...v))||gatesAt.some(q=>distance(q,p)<.054)||net.nearest(p,.23)?.d<=.064?'road':''
+    })
+    // Close a one-post sliver between neighboring entrances.
+    for(let i=0;i<n;i++)if(!gaps[i]&&gaps[(i+n-1)%n]==='road'&&gaps[(i+1)%n]==='road')gaps[i]='road'
+    const towers=[]
+    for(let i=0;i<n;i++){
+      if(gaps[i])continue
+      const p=points[i],next=(i+1)%n,prev=(i+n-1)%n
+      if(!gaps[next])walls.push({p,q:points[next]})
+      if(gaps[next]==='road'){
+        let j=next
+        while(gaps[j]==='road')j=(j+1)%n
+        const q=points[j]
+        if(!gaps[j]&&distance(p,q)<radius*1.38&&distance(p,q)>.077)gates.push({p,q})
+      }
+      const gate=gaps[next]==='road'||gaps[prev]==='road'
+      if(gate||(corners.has(i)||i%15===0)&&towers.every(v=>distance(v,p)>.165)&&
+        [-4,-3,-2,-1,1,2,3,4].every(j=>!gaps[(i+j+n)%n])){
+        walls.push({p,gate});towers.push(p)
+      }
     }
   }
-  return {lots,walls,lanes,plazas,stops}
+  if(!water.noStops)addStops(plan,w,net,water.channels??[],height,occupied,river)
+  if(!water.noFarms){
+    if(!water.focus)plant(plan,w,net,height,occupied,river)
+    const surroundings={...plan}
+    if(water.focus){
+      for(const k of ['lots','boundaries','lanes','ports','fields','tracks']){
+        const nearby=k==='fields'||k==='tracks'?context.filter(d=>d.before):context
+        surroundings[k]=[...plan[k],...nearby.flatMap(d=>d[k])]
+      }
+      surroundings.rural=water.rural??[]
+      surroundings.tracks.push(...surroundings.rural.flatMap(f=>f.tracks))
+      surroundings.lots.push(...(water.stops??[]))
+    }
+    countryside(surroundings,w,net,height,occupied,river,districts.filter(d=>!d.painted))
+    if(water.focus){
+      plan.fields=districts.flatMap(d=>d.fields)
+      plan.tracks=districts.flatMap(d=>d.tracks)
+    }
+  }
+  return plan
 }
 
 export function drawStreets(ctx,plan){
   ctx.save()
   ctx.globalCompositeOperation='destination-over'
-  ctx.lineWidth=.105
-  ctx.strokeStyle='#d6b27e'
-  ctx.fillStyle='#debb89'
+  ctx.lineWidth=laneWidth
+  ctx.strokeStyle='#f8d39d'
+  ctx.fillStyle='#e7b77b'
   for(const lane of plan.lanes){
     ctx.beginPath()
     for(const p of lane)ctx.lineTo(...p)
@@ -165,7 +247,15 @@ export function drawStreets(ctx,plan){
   for(const {center,r} of plan.plazas){
     ctx.beginPath();ctx.arc(...center,r,0,tau);ctx.fill()
   }
+  ctx.lineWidth=laneWidth*1.59
+  ctx.strokeStyle='#885634'
+  for(const lane of plan.lanes){
+    ctx.beginPath()
+    for(const p of lane)ctx.lineTo(...p)
+    ctx.stroke()
+  }
   ctx.restore()
+  drawFarms(ctx,plan)
 }
 
 export function buildPlaces(plan,height,place){
@@ -175,17 +265,17 @@ export function buildPlaces(plan,height,place){
     if(q){
       const [u,v]=q,top=Math.max(y,height(u,v)),bottom=Math.min(y,height(u,v))
       const angle=-Math.atan2(v-z,u-x),length=distance(p,q)
-      place('cube',brick,(x+u)/2,(top+bottom)/2+.09,(z+v)/2,length+.025,top-bottom+.38,.115,angle)
-      place('cube',0xe2d5bc,(x+u)/2,top+.29,(z+v)/2,length+.025,.05,.137,angle)
-      for(const f of [.23,.73])place('cube',brick,x+(u-x)*f,top+.34,z+(v-z)*f,.07,.08,.115,angle)
+      place('cube',brick,(x+u)/2,(top+bottom)/2+.045,(z+v)/2,length+.006,top-bottom+.135,.042,angle)
+      place('cube',0xe2d5bc,(x+u)/2,top+.11,(z+v)/2,length+.006,.014,.049,angle)
     }else{
-      place('trunk',0xd1c6ad,x,y+.17,z,.147,.64,.147)
-      place('trunk',brick,x,y+.48,z,.161,.095,.161)
-      place('pine',gate?0x953f2d:slate,x,y+.635,z,.185,.29,.185)
+      place('trunk',0xd1c6ad,x,y+.06,z,.048,.198,.048)
+      place('trunk',brick,x,y+.15,z,.05,.03,.05)
+      place('pine',gate?0x953f2d:slate,x,y+.21,z,.056,.091,.056)
     }
   }
   const roofs=[0xa13728,0xbd482b,0xd6743d,0x884032,0x476278]
-  for(const {p:[x,z],role,size:s,angle:a,tint} of plan.lots){
+  for(const {p:[x,z],role,size:s,angle:a,tint} of [...plan.lots,...(plan.farms??[])]){
+    if(role==='camp'||role==='mill')continue
     const y=height(x,z),c=Math.cos(a),d=Math.sin(a)
     function part(shape,color,u,h,v,w,b,l){
       place(shape,color,x+(u*c+v*d)*s,y+h*s,z+(v*c-u*d)*s,w*s,b*s,l*s,a)
