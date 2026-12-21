@@ -2,8 +2,8 @@ import {landform} from './layers.js'
 import {islands} from './islands.js'
 // Derived geometry only. The saved map remains a set of editable biomes.
 // Use the six shared edges to estimate relief and the local seaward normal.
-// Ocean connectivity prevents island chains growing into inland lakes.
-import {bound,center,clamp,hex,key,noise,rand,root} from './world.js'
+// Only open water can host automatically generated islets.
+import {bound,center,clamp,key,noise,rand,root} from './world.js'
 import {isWater,surfaces} from './biomes.js'
 
 const dirs=[[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]].map(([q,r])=>{
@@ -29,35 +29,38 @@ function openSea(cells){
   return sea
 }
 
-// Continue a headland as an eroded ridge. Each surviving summit has its
-// own ellipse, but the chain shares a bearing, curvature and bedrock.
-function ridge(cells,seed,tip,sea){
+// Sample neighboring water cells independently. A companion sits around
+// the coast from the first islet, never farther out along the same ray.
+function shoreIslets(cells,seed,tip,sea){
   const {q,r,x,z,angle,rocky}=tip
   const roll=i=>rand(q,r,seed+330+i)
-  const bend=(roll(0)-.5)*.48
-  const count=3+Math.floor(roll(1)*3),islets=[]
-  let u=x,v=z
-  for(let i=0;i<count;i++){
-    const a=angle+bend*i+(roll(3+i)-.5)*.35
-    const radius=(.53-.067*i)*(.87+.21*roll(20+i))
-    const step=i===0?2.18+roll(9)*.23:islets[i-1].radius+radius+.34+.32*roll(10+i)
-    u+=Math.cos(a)*step;v+=Math.sin(a)*step
-    if(Math.max(Math.abs(u),Math.abs(v))>bound-radius)break
-    // Explicit water, deep water, coral and hand-painted islands take
-    // precedence. Check the whole summit plus a channel back to shore.
-    const [aq,ar]=hex(u,v)
-    let clear=true
-    for(const d of dirs){
-      const id=cells[key(aq+d.q,ar+d.r)]
-      if(id===undefined||id===19)continue
-      const [cx,cz]=center(aq+d.q,ar+d.r)
-      if(Math.hypot(cx-u,cz-v)<radius+(isWater(id)?1:1.52))clear=false
-    }
-    if(!clear||!sea.has(key(aq,ar))||![undefined,19].includes(cells[key(aq,ar)]))break
-    islets.push({x:u,z:v,angle:a,radius,width:radius*(.63+.25*roll(30+i)),rocky,
-      top:(rocky?.84:.58)*radius*(.86+.35*roll(40+i)),source:key(q,r)})
+  const candidates=dirs.map((d,i)=>({
+    d,i,score:d.x*Math.cos(angle)+d.z*Math.sin(angle)+.74*roll(i)
+  })).sort((a,b)=>b.score-a.score)
+  const result=[]
+  const count=roll(7)<.28?2:1
+  for(const {d,i} of candidates){
+    const aq=q+d.q,ar=r+d.r,k=key(aq,ar)
+    if(!sea.has(k)||cells[k]!==undefined&&cells[k]!==19)continue
+    const outward=root+.09+.23*roll(10+i),side=(roll(20+i)-.5)*.48
+    const u=x+outward*d.x-side*d.z,v=z+outward*d.z+side*d.x
+    const radius=.29+.18*roll(30+i)
+    if(Math.max(Math.abs(u),Math.abs(v))>bound-radius)continue
+    if(result.length&&Math.hypot(u-result[0].x,v-result[0].z)>2.45)continue
+    // Keep a strip of open water around rock, land and painted exclusions.
+    const overlaps=dirs.some(n=>{
+      const id=cells[key(aq+n.q,ar+n.r)]
+      if(id===undefined||id===19)return false
+      const [cx,cz]=center(aq+n.q,ar+n.r)
+      return Math.hypot(cx-u,cz-v)<radius+(isWater(id)?1:1.39)
+    })
+    if(overlaps)continue
+    result.push({x:u,z:v,angle:Math.atan2(d.z,d.x)+Math.PI/2+roll(40+i)-.5,
+      radius,width:radius*(.57+.31*roll(50+i)),rocky,
+      top:(rocky?.7:.49)*radius*(.88+.32*roll(60+i)),source:key(q,r)})
+    if(result.length===count)break
   }
-  return islets
+  return result
 }
 
 export function coastPlan(world){
@@ -65,6 +68,7 @@ export function coastPlan(world){
   const cells={...world.cells}
   for(const [k,f] of Object.entries(world.features??{})){
     // Small features follow the coast of their base hex.
+    if(f.volcano&&isWater(cells[k]))cells[k]=17
     if(f.volcano||f.relief)continue
     cells[k]=landform(world,k)
   }
@@ -99,19 +103,12 @@ export function coastPlan(world){
       edges.push({x:u,z:v,dx:d.x,dz:d.z,wet,cliff,
         strength:clamp(.32*drop+.28*fetch+.22*hardness,.32,1),source:k})
     }
-    // Require a convex cape, not a straight coastline, a spit between
-    // two bays, a lone painted cell or a flat stretch of marsh.
-    if(water<3||water>5||[6,13,14].includes(id))continue
+    // Favor capes but allow an occasional islet along a quiet shore.
+    if(water<2||water>5||[6,13,14].includes(id))continue
     const length=Math.hypot(nx,nz)
-    if(length<.95||water===3&&(!upland||!backing))continue
-    // A straight hex shore can alternate between two and three wet
-    // sides. Check both shoulders a full hex farther along the coast.
-    if(water===3){
-      const side=sign=>key(...hex(x+sign*3*nz/length,z-sign*3*nx/length))
-      if(!sea.has(side(-1))&&!sea.has(side(1)))continue
-    }
-    const score=(water-3)*.21+(upland?.35:0)+(backing?.17:0)+rand(q,r,seed+317)*.55
-    if(score<.65)continue
+    if(length<.95)continue
+    const score=(water-3)*.2+(upland?.29:0)+(backing?.11:0)+rand(q,r,seed+317)*.65
+    if(score<.68)continue
     tips.push({q,r,x,z,score,angle:Math.atan2(nz,nx),rocky:upland||backing>0})
   }
   // Order by local suitability, independent of paint/save order.
@@ -119,10 +116,10 @@ export function coastPlan(world){
   tips.sort((a,b)=>b.score-a.score||a.q-b.q||a.r-b.r)
   for(const tip of tips){
     if(chosen.some(t=>Math.hypot(t.x-tip.x,t.z-tip.z)<6.6))continue
-    const chain=ridge(cells,seed,tip,sea)
-    if(chain.length<2||chain.some(a=>islets.some(b=>Math.hypot(a.x-b.x,a.z-b.z)<2.2)))continue
+    const group=shoreIslets(cells,seed,tip,sea)
+    if(!group.length||group.some(a=>islets.some(b=>Math.hypot(a.x-b.x,a.z-b.z)<3.4)))continue
     chosen.push(tip)
-    islets.push(...chain)
+    islets.push(...group)
   }
   edges.sort((a,b)=>a.x-b.x||a.z-b.z)
   return {edges,islets,painted:islands(world)}

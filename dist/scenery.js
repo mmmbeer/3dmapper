@@ -326,33 +326,31 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
       }
     }
   }
-  // Align contiguous blocks to the exposed face. Probe the finished
-  // surface so the foot follows the waterline and clears river mouths.
-  for(const edge of coast?.edges??[]){
-    const {x,z,dx,dz,cliff,wet,strength}=edge
+  // Place outcrops at the actual waterline. A low, partially buried
+  // boulder follows the grade without hiding the mountain behind a wall.
+  for(const {x,z,dx,dz,cliff,wet,strength} of coast?.edges??[]){
     seed=rand(Math.round(x*32),Math.round(z*32),w.seed+401)*2**31|0;serial=0
-    const count=cliff?3:5
+    const count=2+Math.floor(rng()*3)
     for(let j=0;j<count;j++){
-      const t=(j+.23+.54*rng())/count-.5
+      const t=(j+.16+.68*rng())/count-.5
       let u=x-t*dz,v=z+t*dx
-      if(wet&&!cliff){
-        // Find the last dry point along the shore normal.
-        let offset=-.48
-        while(offset<.72&&height(u+offset*dx,v+offset*dz)>.055)offset+=.08
-        if(offset>=.72||offset<=-.48)continue
-        u+=offset*dx;v+=offset*dz
-      }else{u+=dx*.09;v+=dz*.09}
+      if(wet){
+        let offset=-.58
+        while(offset<.75&&height(u+offset*dx,v+offset*dz)>.06)offset+=.06
+        if(offset>=.75||offset<=-.58)continue
+        offset-=cliff?.03+.14*rng():.04
+        u+=dx*offset;v+=dz*offset
+      }
       if(!allowed(u,v))continue
-      const base=height(u+dx*.14,v+dz*.14)
-      const top=height(u-dx*.21,v-dz*.21)
-      if(cliff&&top-base<.29)continue
-      const size=cliff?.36+.19*rng():.14+(.16+.21*strength)*rng()
-      const h=cliff?Math.min(1.65,top-base+.07+.15*rng()):size*(.36+.35*rng())
-      const a=Math.atan2(dx,dz)+(rng()-.5)*.52
+      const base=height(u+dx*.11,v+dz*.11),top=height(u-dx*.15,v-dz*.15)
+      const size=(cliff?.25:.13)+(.16+.11*strength)*rng()
+      const h=Math.min(size*1.07,size*(.36+.31*rng())+.39*Math.max(0,top-base))
+      const a=Math.atan2(dx,dz)+(rng()-.5)*1.36
+      const foot=Math.min(base, height(u,v))-.22*h
       if(models){
-        const name=cliff?(rng()<.16?'pillar':'cliff'):(rng()<.54?'cluster':'rockpile')
-        place(name,choose(stones),u,base-.075,v,size,h,size*.79,a)
-      }else place('crag',choose(stones),u,base+h*.39,v,size*.55,h*.63,size*.44,a)
+        const name=cliff&&rng()<.46?'boulder':rng()<.54?'cluster':'rockpile'
+        place(name,choose(stones),u,foot,v,size,h,size*(.64+.32*rng()),a)
+      }else place('crag',choose(stones),u,foot+h*.38,v,size*.55,h*.63,size*.44,a)
     }
   }
   for(const {x,z,radius,angle,rocky,family} of [...(coast?.islets??[]),...(coast?.painted??[])]){

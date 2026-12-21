@@ -156,3 +156,20 @@ test('Adjacent volcanoes keep separate bowls and a high connecting saddle',t=>{
     assert(Math.max(...rim)>land.elevation(x,0)+.12)
   }
 })
+
+test('A single mountain keeps its crest when it meets a lower feature',t=>{
+  const {w,land,paint,mesh}=plain(t)
+  paint(0,0)
+  land.ground(w)
+  const before=land.elevation(0,0)
+  for(const c of brush(0,0,1)){
+    if(!c[0]&&!c[1])continue
+    const k=key(...c)
+    paintCell(w,k,editCell(w,k,3))
+    land.ground(w,[c])
+    assert(land.elevation(0,0)>=before-.01)
+  }
+  const changed=mesh()
+  land.ground(w)
+  assert.deepEqual(mesh(),changed)
+})

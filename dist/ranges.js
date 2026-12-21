@@ -27,6 +27,7 @@ export function rangeBins(w){
       const along=Math.abs(Math.cos(Math.atan2(b.z-a.z,b.x-a.x)-bearing))
       const straight=Number(nodes.has(key(a.q-q,a.r-r)))+Number(nodes.has(key(b.q+q,b.r+r)))
       const rank=.35*straight+.54*along+.46*noise(x*.93,z*.93,w.seed+151)
+        -(a.small||b.small?2:0)
       edges.push({a,b,rank})
     }
   }
@@ -51,7 +52,8 @@ export function rangeBins(w){
     const p=root(a.k),q=root(b.k)
     if(p===q)continue
     parent.set(p,q)
-    a.joined=b.joined=true
+    // A narrow spur cannot replace the summit of a full mountain.
+    if(a.small===b.small)a.joined=b.joined=true
     link(a,b)
   }
   const isolated=[...nodes.values()].filter(a=>!a.joined)

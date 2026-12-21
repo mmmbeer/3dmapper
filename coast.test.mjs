@@ -28,15 +28,14 @@ test('Relief creates directional cliffs, rocky foreshores and soft lowlands',()=
   assert(!edges({'0,0':3,'1,0':2}).some(e=>e.dx===1))
 })
 
-test('Chains extend seaward from a headland, respect painted features and avoid lakes',()=>{
+test('Shore islets stay close, respect painted features and avoid lakes',()=>{
   const w=cape(),islets=fromTip(w)
-  assert(islets.length>=3&&islets.length<=5)
-  assert(islets.every((p,i)=>p.rocky&&p.x>2&&(!i||p.x>islets[i-1].x)))
-  assert(islets.at(-1).radius<islets[0].radius)
+  assert(islets.length>=1&&islets.length<=2)
+  assert(islets.every(p=>p.rocky&&Math.hypot(p.x,p.z)<2.1))
   const k=key(...hex(islets[0].x,islets[0].z))
   for(const id of [7,17,18,20,0]){
     w.cells[k]=id
-    assert.equal(fromTip(w).length,0)
+    assert(!fromTip(w).some(p=>key(...hex(p.x,p.z))===k))
   }
   w.cells[k]=19
   assert.deepEqual(fromTip(w),islets)
@@ -51,7 +50,7 @@ test('Chains extend seaward from a headland, respect painted features and avoid 
 
 test('Seeded coasts survive paint order and JSON round trips without writing new biomes',()=>{
   for(const mode of ['example','island','archipelago']){
-    let chains=0
+    let singles=0,pairs=0
     for(let seed=931;seed<941;seed++){
       const w=generate(seed,mode),before=JSON.stringify(w)
       const plan=coastPlan(w)
@@ -61,21 +60,27 @@ test('Seeded coasts survive paint order and JSON round trips without writing new
       copy.cells=Object.fromEntries(Object.entries(copy.cells).reverse())
       assert.deepEqual(coastPlan(copy),plan)
       const groups=Object.groupBy(plan.islets,p=>p.source)
-      for(const [source,chain] of Object.entries(groups)){
+      for(const [source,group] of Object.entries(groups)){
         const [x,z]=center(...source.split(',').map(Number))
-        assert(chain.length>=2&&chain.length<=5)
-        for(const p of chain){
-          assert(Math.hypot(x-p.x,z-p.z)<8)
+        assert(group.length===1||group.length===2)
+        if(group.length===1)singles++
+        else{
+          pairs++
+          assert(Math.hypot(group[0].x-group[1].x,group[0].z-group[1].z)<2.46)
+        }
+        for(const p of group){
+          assert(Math.hypot(x-p.x,z-p.z)<2.1)
+          const [q,r]=hex(p.x,p.z),[a,b]=hex(x,z)
+          assert.equal(Math.max(Math.abs(q-a),Math.abs(r-b),Math.abs(q+r-a-b)),1)
           assert([7,19].includes(w.cells[key(...hex(p.x,p.z))]??7))
         }
-        chains++
       }
     }
-    assert(chains>0)
+    assert(singles>pairs&&pairs>0)
   }
 })
 
-test('Editing a cape removes distant geometry and matches a full rebuild, including color',t=>{
+test('Editing a cape removes its islets and matches a full rebuild, including color',t=>{
   // Only the terrain mesh is needed here. No WebGL context or path atlas.
   const previous=globalThis.document
   t.after(()=>{globalThis.document=previous})
@@ -88,11 +93,13 @@ test('Editing a cape removes distant geometry and matches a full rebuild, includ
     assert(land.hasIslet(...hex(x,z)))
     assert(land.elevation(x,z)>.04)
   }
-  assert(land.elevation(.68,0)-land.elevation(1.14,0)>.75)
+  const slope=Array.from({length:7},(_,i)=>land.elevation(i*.2,0))
+  assert(slope[0]>1&&slope.at(-1)===0)
+  assert(slope.slice(1).every((h,i)=>h<=slope[i]&&slope[i]-h<.55))
   delete w.cells['0,0']
   land.ground(w,[[0,0]])
   const edited=land.snapshot().array,tints=colors()
-  // The next hill now forms a shorter cape. The old outer islets must disappear.
+  // The old islets disappear with the headland.
   assert.equal(land.elevation(islets.at(-1).x,islets.at(-1).z),0)
   land.ground(w)
   assert.deepEqual(edited,land.snapshot().array)
