@@ -11,6 +11,7 @@ import {canMove} from './landmarks.js'
 import {riverWeight} from './scale.js'
 import * as T from './lib/three.module.min.js'
 import {brush,center,hex,key,span,root,noise,rand,localSeed,mix,clamp} from './world.js'
+import {watershed,reservoirs,drawLakes} from './lakes.js'
 import {currents} from './currents.js'
 import {floodWeight,carve,drainage,drawRivers,rivers} from './rivers.js'
 import {roadNetwork,roadPlanner,drawRoads} from './roads.js?v=20'
@@ -33,7 +34,7 @@ export function terrain(scene){
   const geometry=new T.PlaneGeometry(span,span,N,N).rotateX(-Math.PI/2)
   const pos=geometry.attributes.position
   const base=new Float32Array(pos.count),field={getY:i=>base[i]}
-  let basin,channels=[]
+  let basin,fieldWater,water,channels=[]
   const color=new T.BufferAttribute(new Float32Array(pos.count*3),3)
   geometry.setAttribute('color',color)
   const dryColors=new Float32Array(color.array.length),arid=new Float32Array(pos.count)
@@ -313,7 +314,7 @@ export function terrain(scene){
   function ground(w,changes){
     clearLava()
     clearSurface()
-    basin=null
+    basin=fieldWater=water=null
     const previous=bins,previousRanges=ranges
     ranges=rangeBins(w)
     coast=coastPlan(w)
@@ -354,10 +355,27 @@ export function terrain(scene){
   }
   const scale=atlas.width/span
   let bridges=[],network,planner,models
-  function roads(){return planner??=roadPlanner(world,elevation,channels,network)}
+  function roads(){return planner??=roadPlanner(world,(x,z)=>water?.wet(x,z)?0:elevation(x,z),channels,network)}
   function hydrology(){return basin??=drainage(field.getY,N,world.seed)}
   function follow(guide){return hydrology().follow(guide)}
-  function trace(point){return hydrology().trace(point,channels)}
+  function ponds(roads=network??roadNetwork(world.paths)){
+    fieldWater??=watershed(base,N,hydrology().ocean)
+    return reservoirs(fieldWater,roads,world.villages,vents)
+  }
+  function trace(point){
+    water??=ponds()
+    return water.wet(...point)?null:hydrology().trace(point,channels,water)
+  }
+  function previewSpring(point,width){
+    const points=trace(point)
+    if(!points)return null
+    if(!points.some(([x,z])=>water.basinAt(x,z,elevation(x,z,field))))return [points]
+    // Preview the inlet and the spillway as separate strokes. Keep the
+    // lake and its outlet derived, so they follow later terrain edits.
+    const draft={points,width,type:'River',linear:true}
+    const parts=rivers([draft],(x,z)=>elevation(x,z,field),hydrology().ocean,world.seed,world.villages,ponds())
+    return parts.map(c=>c.samples.map(p=>[p.x,p.z]))
+  }
   // New islands start with a few well-separated headwaters. Commit them
   // as editable paths only once, so deleting a river survives reloads.
   function seedRivers(w){
@@ -370,20 +388,23 @@ export function terrain(scene){
     }
     const chosen=[]
     let draws=[]
+    const roads=roadNetwork(w.paths)
+    let drainageWater=ponds(roads)
     // Favor peaks with room for a long valley over isolated coastal peaks.
     const sources=peaks.sort((a,b)=>b.h-a.h).slice(0,18)
     for(const p of sources){
-      const path=hydrology().trace([p.x,p.z])
+      const path=hydrology().trace([p.x,p.z],[],drainageWater)
       p.score=p.h+Math.min(48,path?.length||0)*.075
     }
     for(const p of sources.sort((a,b)=>b.score-a.score)){
       if(chosen.length===4)break
       if(chosen.some(a=>Math.hypot(a.x-p.x,a.z-p.z)<3.4))continue
-      const points=hydrology().trace([p.x,p.z],draws)
+      const points=hydrology().trace([p.x,p.z],draws,drainageWater)
       if(!points||points.length<12)continue
       w.paths.push({type:'River',linear:true,points,width:chosen.length ? .28 : defaultRiver})
       chosen.push(p)
-      draws=rivers(w.paths,(x,z)=>elevation(x,z,field),hydrology().ocean,w.seed)
+      drainageWater=ponds(roads)
+      draws=rivers(w.paths,(x,z)=>elevation(x,z,field),hydrology().ocean,w.seed,w.villages,drainageWater)
     }
   }
   const wet=new Float32Array(base.length)
@@ -408,7 +429,9 @@ export function terrain(scene){
     clearSurface()
     lastTown=undefined
     for(let k=0;k<pos.count;k++)pos.setY(k,base[k])
-    channels=rivers(list,(x,z)=>elevation(x,z,field),hydrology().ocean,world.seed,world.villages)
+    network=roadNetwork(list)
+    water=list.some(p=>p.type==='River')?ponds():null
+    channels=rivers(list,(x,z)=>elevation(x,z,field),hydrology().ocean,world.seed,world.villages,water)
     // Preserve drainage, tributary flow and saved stroke parameters.
     // Scale the finished channels before painting, carving or siting bridges.
     for(const c of channels)for(const p of c.samples)p.width=riverWeight(p.width)
@@ -416,9 +439,19 @@ export function terrain(scene){
     // Keep this layer reversible. Moving or erasing a channel restores the
     // original dune colors and never modifies the saved biome decisions.
     color.array.set(dryColors)
-    for(let k=0;k<pos.count;k++)natural[k]=pos.getY(k)
     protectedBank.fill(0)
     wet.fill(0)
+    water?.fill(pos,protectedBank,wet)
+    // Color the permanently wet soil too. It shows at the margins of
+    // the water texture and greens the exposed edges of desert lakes.
+    if(water?.lakes.size)for(let k=0;k<pos.count;k++){
+      if(!protectedBank[k])continue
+      if(wet[k]&&arid[k])col.fromArray(dryColors,k*3).lerp(bank,.88*arid[k])
+      else if(!wet[k])col.copy(shallows)
+      else continue
+      color.setXYZ(k,col.r,col.g,col.b)
+    }
+    for(let k=0;k<pos.count;k++)natural[k]=pos.getY(k)
     for(const {samples} of channels)for(const p of samples){
       if(p.h<.002)continue
       const reach=1.21+p.width*1.3+.43*(p.bend??0)
@@ -458,12 +491,12 @@ export function terrain(scene){
     ctx.clearRect(-32,-32,64,64)
     ctx.lineCap=ctx.lineJoin='round'
     planner=null
-    network=roadNetwork(list)
     const crossings=planBridges(network,channels,elevation)
     bridges=crossings.bridges
     clipped=crossings.network
     drawRoads(ctx,clipped)
     drawRivers(ctx,channels)
+    if(water?.lakes.size)drawLakes(ctx,fieldWater,water.lakes)
     mask=ctx.getImageData(0,0,atlas.width,atlas.height).data
     lavaCells.clear()
     surface=roadSurface(scene,geometry,mat,crossings.network,elevation,onRiver,world.villages,N)
@@ -491,8 +524,9 @@ export function terrain(scene){
   scene.add(objects)
   let mask,plan,motion
   const pixel=(x,z)=>4*(Math.floor((x+32)*scale)+atlas.width*Math.floor((z+32)*scale))
-  const nearPath=(x,z)=>mask[pixel(x,z)+3]>15||lavaCells.has(lavaKey(x,z))||onBridge(bridges,x,z,.08)
+  const nearPath=(x,z)=>water?.wet(x,z)||mask[pixel(x,z)+3]>15||lavaCells.has(lavaKey(x,z))||onBridge(bridges,x,z,.08)
   const onRiver=(x,z)=>{
+    if(water?.wet(x,z))return true
     const i=pixel(x,z)
     return mask[i+3]>20&&mask[i+2]>mask[i]
   }
@@ -579,5 +613,5 @@ export function terrain(scene){
   const previewRural=(item,extra=[])=>ruralProposal(item,plan,world,network,elevation,nearPath,onRiver,[...plan.rural,...extra])
   const movable=(p,id)=>canMove(plan,world,elevation,nearPath,p,id)
   const previewRegion=item=>regionProposal(item,plan,world,network,elevation,nearPath,onRiver)
-  return {advance,get growing(){return !!delta?.growing},setPavingScale,detail:(cam,h)=>tiles?.update(cam,h),previewRegion,previewRural,get motion(){return motion},get flows(){return flows},previewSite,onRiver,movable,get plan(){return plan},hasIslet,setModels,roads,canBuild,suggestSites,get bridges(){return bridges},get network(){return network},trace,follow,seedRivers,get channels(){return channels},snapshot:()=>Object.assign(pos.clone(),{surface}),mesh,grid,elevation,ground,paths,scenery,rebuild}
+  return {advance,get growing(){return !!delta?.growing},setPavingScale,detail:(cam,h)=>tiles?.update(cam,h),previewRegion,previewRural,get motion(){return motion},get flows(){return flows},previewSite,onRiver,movable,get plan(){return plan},hasIslet,setModels,roads,canBuild,suggestSites,get bridges(){return bridges},get network(){return network},trace,previewSpring,follow,seedRivers,get lakes(){return [...(water?.lakes??[])]},get channels(){return channels},snapshot:()=>Object.assign(pos.clone(),{surface}),mesh,grid,elevation,ground,paths,scenery,rebuild}
 }
