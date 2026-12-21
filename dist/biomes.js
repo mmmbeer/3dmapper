@@ -2,7 +2,7 @@ import {townRadius} from './scale.js'
 // IDs are part of the original map format. Append new brushes, never reorder.
 // Surface tint, base level, routing cost, detail attempts and relief multiplier.
 const profiles=[
- ['Grassland','#a6cd60',.36,0,2],
+ ['Grasslands','#a6cd60',.36,0,2],
  ['Forest','#508f48',.52,.52,17],
  ['Hills','#87b34e',.9,.21,4,.25],
  ['Mountains','#777989',1.08,1.5,5,1],
@@ -28,7 +28,8 @@ const profiles=[
 ]
 export const surfaces=profiles.map(([name,tint,level,cost,count,relief=0])=>({name,tint,level,cost,count,relief}))
 export const biomes=surfaces.map(s=>s.name)
-export const groups={Land:[0,1,2,3,4,5,6,7],Regions:[8,9,10,11,12,13,14,21],Coast:[7,18,19,20,17]}
+export const groups={Land:[0,4,21,6,5],Features:[1,2,3,22,14],Coast:[7,18,19,20,17]}
+export const brushNames=[...biomes,'Volcano']
 export const isWater=id=>id===7||id>=18&&id<=20
 export const settlementSizes={Village:townRadius(1.5),Town:townRadius(3.5),City:townRadius(7.5)}
 export const radiusOf=p=>settlementSizes[p[2]??'Village']

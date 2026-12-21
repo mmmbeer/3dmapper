@@ -1,3 +1,5 @@
+import {reliefAt} from './relief.js'
+import {landform,wooded} from './layers.js'
 import {inside} from './outlines.js'
 import {roadWeight} from './scale.js'
 import {surfaces,radiusOf} from './biomes.js'
@@ -9,9 +11,11 @@ import {Queue} from './rivers.js'
 // Wide roads favor long sightlines. Walkers can take short, steep bends.
 export const styles={
   dirt:{name:'Dirt road',width:.18,slope:8,turn:.38,rough:.8,wander:.64,colors:['#805132','#ca854b','#ffda91']},
-  stone:{name:'Stone road',width:.25,slope:12,turn:1.15,rough:1.25,wander:.28,colors:['#514747','#95877b','#e0d7bc']},
+  stone:{name:'Cobblestone',width:.25,slope:12,turn:1.15,rough:1.25,wander:.28,colors:['#514747','#95877b','#e0d7bc']},
   cart:{name:'Cart track',width:.20,slope:10,turn:.6,rough:1,wander:.53,colors:['#79502f','#dab16d','#ad8047']},
-  trail:{name:'Footpath',width:.10,slope:3,turn:.14,rough:.23,wander:1.15,colors:['#724428','#b37943','#efb26a']}
+  trail:{name:'Footpath',width:.10,slope:3,turn:.14,rough:.23,wander:1.15,colors:['#724428','#b37943','#efb26a']},
+  gravel:{name:'Gravel',width:.22,slope:9,turn:.83,rough:.95,wander:.45,colors:['#69594a','#a89a84','#d6c6a7']},
+  snow:{name:'Snow cobble',width:.25,slope:13,turn:1.2,rough:1.32,wander:.23,colors:['#615958','#a39d9d','#fffefa']}
 }
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 const lerp=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t)]
@@ -165,7 +169,7 @@ export function roadNetwork(paths){
     for(const s of nearby(bins,b,.005))if(ids.has(s.road.id)&&project(b,s).d<1e-5)return true
     return false
   }
-  return {strokes,junctions,nearest,snap,sameRoad,component:components.root}
+  return {strokes,junctions,segments:(p,r)=>nearby(bins,p,r),nearest,snap,sameRoad,component:components.root}
 }
 
 // Terrain-aware paths adapt Galin et al., Procedural Generation of Roads
@@ -180,6 +184,7 @@ for(let x=-3;x<=3;x++)for(let z=-3;z<=3;z++){
 const at=(x,z)=>x+half+(z+half)*size
 const coord=i=>[(i%size-half)*step,(Math.floor(i/size)-half)*step]
 export function roadPlanner(world,height,channels=[],network=roadNetwork(world.paths)){
+  const saddle=new Float32Array(total),exposure=new Float32Array(total)
   const river=new Float32Array(total),grades=new Float64Array(total).fill(NaN)
   const cost=new Float32Array(total),rough=new Float32Array(total),variation=new Float32Array(total)
   for(const c of channels)for(const p of c.samples){
@@ -213,9 +218,17 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
     const [x,z]=coord(i),h=height(x,z)
     grades[i]=h
     if(h>.022){
-      const b=world.cells[key(...hex(x,z))]??7
-      rough[i]=surfaces[b].cost
+      const b=landform(world,key(...hex(x,z)))??7
+      rough[i]=surfaces[b].cost+(b===3&&wooded(world,key(...hex(x,z)))?.4:0)
       variation[i]=noise(x*.52,z*.52,world.seed+318)**2
+      // Sample beyond individual mesh facets. Favor notches with high
+      // shoulders and two descending approaches over exposed ridge tops.
+      if(h>.5){
+        const local=reliefAt(height,x,z,h,.66),wide=reliefAt(height,x,z,h,1.22)
+        saddle[i]=clamp(2.8*local.pass+1.7*wide.pass)
+        exposure[i]=(1-saddle[i])*(1.9*local.ridge+.8*wide.ridge+.58*Math.max(0,h-.8))
+        rough[i]*=1-.72*saddle[i]
+      }
       cost[i]=1+Math.max(0,.22-h)*6+river[i]*1.9
     }
     return h
@@ -250,6 +263,9 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
       const next=points.slice()
       for(let i=1;i<points.length-1;i++){
         const a=points[i-1],b=points[i+1],p=points[i]
+        // Retain the reach of a hairpin. Its landing is rounded below.
+        const reversal=(p[0]-a[0])*(b[0]-p[0])+(p[1]-a[1])*(b[1]-p[1])<0
+        if(reversal)continue
         let q=lerp(p,lerp(a,b,.5),.62)
         if(pass===Math.floor(passes/2)){
           const dx=b[0]-a[0],dz=b[1]-a[1]
@@ -257,7 +273,7 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
           const offset=t*style.wander*.86*(noise(q[0]*.56,q[1]*.56,world.seed+99)-.5)
           const f=offset/(Math.hypot(dx,dz)||1)
           const k=at(Math.round(q[0]/step),Math.round(q[1]/step))
-          if(!river[k]&&!proximity[k])q=[q[0]-dz*f,q[1]+dx*f]
+          if(!river[k]&&!proximity[k]&&height(...p)<.85)q=[q[0]-dz*f,q[1]+dx*f]
         }
         const h=height(...q)
         const rise=(u,v)=>Math.abs(height(...u)-height(...v))/Math.max(.06,dist(u,v))
@@ -304,11 +320,12 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
   function accessible(p){return height(...p)>.022&&island(p)>=0}
   function route(start,end,kind='dirt',guided=false){
     const style=styles[kind]
-    const preferred={stone:.21,cart:.26,dirt:.31,trail:.46}[kind]
+    const preferred={stone:.21,snow:.2,gravel:.28,cart:.26,dirt:.31,trail:.46}[kind]
     if(dist(start,end)<.09||height(...start)<=.022||height(...end)<=.022)return null
     const from=anchor(start),to=anchor(end)
     if(from<0||to<0||region[from]!==region[to])return null
     if(dist(start,end)<.55&&dry(start,end))return [start,end]
+    const direct=dist(start,end),gx=(end[0]-start[0])/direct,gz=(end[1]-start[1])/direct
     const queue=new Queue(),tx=to%size,tz=Math.floor(to/size)
     best.fill(Infinity);best[from]=0;heading[from]=-1
     queue.push({i:from,g:0},0)
@@ -319,6 +336,10 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
         const line=[end]
         for(let k=i;k!==from;k=prev[k])line.push(coord(k))
         line.push(coord(from),start)
+        // A rounded endpoint may land just behind the user's pin. Drop
+        // this grid anchor when the pin can reach the next node directly.
+        if(line.length>3&&dry(start,line.at(-3)))line.splice(-2,1)
+        if(line.length>3&&dry(end,line[2]))line.splice(1,1)
         return smooth(line.reverse(),style,guided)
       }
       const x=i%size,z=Math.floor(i/size),last=moves[heading[i]]
@@ -331,15 +352,28 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
         const slope=(h-grades[i])/m.len
         const align=txRoad[j]*m.ux+tzRoad[j]*m.uz
         const overlap=proximity[j]*(.65+4.5*align*align)
-        const terrain=cost[j]+style.rough*rough[j]+style.wander*variation[j]+overlap
-        // A long move can hide a ridge between nearly level endpoints.
-        // Penalize grades beyond the chosen surface's comfortable climb
-        // so an extra traverse or a hairpin can beat a direct ascent.
-        const mid=height((x-half+m.x*.5)*step,(z-half+m.z*.5)*step)
-        const breakover=Math.abs(2*mid-grades[i]-h)/m.len
-        const excess=Math.max(0,Math.abs(slope)+.36*breakover-preferred)
-        const climb=slope*slope+.49*breakover*breakover+5*excess*excess
-        const next=g+m.len*(terrain+style.slope*climb)+style.turn*turn
+        const lateral=Math.abs(((u-half)*step-start[0])*gz-((v-half)*step-start[1])*gx)
+        const detour=guided?.94*Math.max(0,lateral-1.35-direct*.13)**2:0
+        const terrain=cost[j]+style.rough*(rough[j]+exposure[j])+style.wander*variation[j]+overlap+detour
+        // Look along the entire traverse, including the spaces between
+        // grid nodes. Small bumps can be graded away by the roadbed.
+        // A sustained steep grade costs more than a longer contour climb.
+        const base=g+m.len*terrain
+        if(base>=best[j])continue
+        const count=Math.ceil(m.len/.155)
+        let deviation=0,dryLand=true
+        for(let k=1;k<count;k++){
+          const t=k/count,y=height((x-half+m.x*t)*step,(z-half+m.z*t)*step)
+          if(y<=.022){dryLand=false;break}
+          deviation=Math.max(deviation,Math.abs(y-mix(grades[i],h,t)))
+        }
+        if(!dryLand)continue
+        const change=2*Math.max(0,deviation-.028)/m.len
+        const excess=Math.max(0,Math.abs(slope)+.42*change-preferred)
+        const climb=slope*slope+.72*change*change+6.5*excess*excess
+        const pass=Math.max(saddle[i],saddle[j])
+        const bend=style.turn*turn*(Math.abs(slope)>.14?.62:1)
+        const next=base+m.len*style.slope*climb*(1-.29*pass)+bend
         if(next>=best[j]||!dry(coord(i),coord(j)))continue
         best[j]=next;prev[j]=i;heading[j]=d
         queue.push({i:j,g:next},next+step*Math.hypot(tx-u,tz-v))
@@ -445,10 +479,10 @@ export function drawRoads(ctx,net){
   }).sort((a,b)=>a.width-b.width)
   ctx.save()
   ctx.lineJoin=ctx.lineCap='round'
-  function paint(s,mult,c,dashes=[]){
+  ctx.setLineDash([])
+  function paint(s,mult,c){
     ctx.lineWidth=s.width*mult
     ctx.strokeStyle=c
-    ctx.setLineDash(dashes)
     ctx.stroke(s.line)
   }
   for(const [index,mult] of [1.34,1.12,.8].entries()){
@@ -459,20 +493,27 @@ export function drawRoads(ctx,net){
     }
   }
   for(const s of lines){
-    const w=s.width
     if(s.kind==='cart'){
       paint(s,.74,'#ffe0a1')
       paint(s,.32,'#9e924c')
-      paint(s,.17,'#c5b064',[w*.4,w*.75])
+      paint(s,.16,'#ac9f58')
     }
-    if(s.kind==='stone'){
-      ctx.lineCap='butt'
-      paint(s,.82,'#a29887',[w*.06,w*.35])
-      paint(s,.05,'#b1a695')
-      paint(s,.38,'#fff6dc80',[w*.21,w*.61])
-      ctx.lineCap='round'
+    if(s.kind==='gravel'){
+      paint(s,.56,'#c0ae94')
     }
-    if(s.kind==='trail')paint(s,.46,'#ffdb96',[w*.66,w*1.6])
+    if(s.kind==='stone'||s.kind==='snow'){
+      paint(s,.76,s.kind==='snow'?'#f5f3ed':'#c1b6a5')
+    }
+    if(s.kind==='trail')paint(s,.46,'#e4b071')
   }
   ctx.restore()
+}
+
+// Replace just the surface. Preserve the exact centerline and width,
+// including on curved strokes saved before road types were introduced.
+export function resurface(paths,road,kind){
+  const i=paths.indexOf(road?.path)
+  if(i<0||road.path.type!=='Road'||!Object.hasOwn(styles,kind)||(road.path.kind??'dirt')===kind)return false
+  paths[i]={...road.path,kind}
+  return true
 }

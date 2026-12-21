@@ -123,14 +123,14 @@ button.panel:enabled:hover{background:#2c394b}
 .river-mode [aria-pressed=true]{background:#39495b;color:#fff}
 @media(max-width:770px),(max-height:555px){.river-mode{margin-bottom:6px}.river-mode+p+p{display:none}}
 .road-types{display:grid;grid-template-columns:1fr 1fr;gap:7px}
-.road-types button{flex-direction:column;height:70px;padding:6px 8px;gap:5px;font-size:14px;background:#293544;white-space:nowrap}
+.road-types button{flex-direction:column;height:60px;padding:4px 3px;gap:2px;font-size:14px;background:#293544;white-space:nowrap}
 .road-types canvas{position:static;width:100%;height:28px;pointer-events:none}
 .road-types [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--hot);color:#ffc17c;background:#41392f}
 #connect{display:flex;margin:16px 0 7px;background:#39495b}
 #connect:enabled:hover{background:#485c72}
 #options .road-note{font-size:13px;margin:0}
 @media(max-width:770px),(max-height:555px){
-.road-types{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-top:6px}
+.road-types{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin-top:6px}
 .road-types button{height:53px;padding:4px;gap:1px;font-size:clamp(10px,3vw,13px)}
 .road-types canvas{height:22px}
 #connect{margin:6px 0 0;height:34px}
@@ -236,4 +236,31 @@ button.panel:enabled:hover{background:#2c394b}
 @media(max-width:770px),(max-height:555px){
   .farm-mode{margin:6px 0 0}
   .farm-mode button{height:30px}
+}
+.road-mode button{padding:0 4px;font-size:13px}
+.road-mode button:last-child{flex:1.4}
+#options .pavingScale{margin-top:7px;border:0;padding-top:0}
+#options .pavingScale label{white-space:nowrap}
+
+#tiles #climateOpen{color:#bcdfef;background:#223342;border:1px dashed #7291ab80}
+#tiles #climateOpen:hover{background:#2c4559}
+#tiles #climateOpen .tile{width:50%}
+#options .feature-mode button{height:29px}
+dialog.panel{max-height:92dvh;overflow:auto}
+.climate .overview{display:flex;align-items:center;gap:16px;margin:5px 0 15px}
+.climate h3{margin:0 0 6px;font-size:16px}
+.climate p{margin:0;line-height:1.45}
+#zoneMap{position:static;width:36%;height:auto;flex:none;border-radius:10px;border:1px solid #6e8ba1}
+.climate .zone{background:#263444;border:1px solid var(--line);margin:7px 0;border-radius:10px}
+.zone>label{display:flex;align-items:center;gap:10px;padding:12px;cursor:pointer;color:var(--ink);margin:0;font-weight:600}
+.zone small{font-size:13px;margin-left:auto;color:var(--muted);font-weight:500}
+.zone input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--hot);cursor:pointer}
+.zone .latitude{display:grid;grid-template-columns:1fr auto;margin:0 14px 10px;gap:3px}
+.latitude output{font-size:14px;color:var(--hot)}
+.latitude input{grid-column:1/-1}
+#form details summary{font-size:14px;cursor:pointer;color:#ffd2a1;margin:5px 0 12px}
+#form:has(.climate) #accept{position:sticky;bottom:0;box-shadow:0 7px 0 var(--base)}
+@media(max-width:770px),(max-height:555px){
+  #options .reroll{font-size:12px}
+  #options .feature-mode button{height:26px}
 }

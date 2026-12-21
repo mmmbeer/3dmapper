@@ -34,7 +34,7 @@ test('Example roads form a connected network. Older untyped roads still open',()
   const w=generate()
   const net=roadNetwork(w.paths)
   assert.equal(net.junctions.length,3)
-  assert.deepEqual(new Set(net.strokes.map(s=>s.kind)),new Set(Object.keys(styles)))
+  assert.deepEqual(new Set(net.strokes.map(s=>s.kind)),new Set(['dirt','stone','cart','trail']))
   assert.deepEqual(roadKinds,Object.keys(styles))
   for(const p of w.paths)delete p.kind
   assert.ok(roadNetwork(validate(w).paths).strokes.every(s=>s.kind==='dirt'))
@@ -52,7 +52,7 @@ test('Types take different, repeatable curves around high ground and retain exac
     assert.deepEqual(p.route(a,b,kind),path)
     return JSON.stringify(path)
   })
-  assert.equal(new Set(routes).size,4)
+  assert.equal(new Set(routes).size,roadKinds.length)
 })
 test('Routes skirt lakes during smoothing, refuse open water and reuse the correct disconnected region',()=>{
   const h=(x,z)=>Math.hypot(x,z)<2||Math.abs(x-6)<.45?0:.31

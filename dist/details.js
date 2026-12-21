@@ -33,14 +33,21 @@ function sail(sign){
   return g
 }
 export const sceneryShapes={arch:arch(),hull:hull(),sail:sail(1),mainSail:sail(-1)}
-export function details(plan,height,place,mills=[]){
+export function details(plan,height,place,mills=[],models){
   for(const {p,q} of plan.gates??[]){
     const a=-bearing(p,q),x=(p[0]+q[0])/2,z=(p[1]+q[1])/2
     const y=Math.max(height(...p),height(...q),height(x,z)),w=distance(p,q)
-    place('arch',0xe6dac2,x,y-.012,z,w,.146,.056,a)
-    place('cube',0x554859,x,y+.143,z,w+.012,.019,.068,a)
-    place('cube',0xb24232,x,y+.157,z,w*.87,.014,.048,a)
-    place('cube',0xf6c76f,x,y+.098,z,.021,.035,.063,a)
+    const base=Math.min(height(...p),height(...q),height(x,z))-.018
+    const h=y-base+.12
+    if(models?.gate){
+      place('gate',0xffffff,x,base,z,w+.034,h+.018,.068,a)
+      continue
+    }
+    place('arch',0xd5cbbb,x,base,z,w,h,.052,a)
+    if(models?.wall)place('wall',0xffffff,x,y+.088,z,w+.004,.059,.054,a)
+    else place('cube',0xc6bba7,x,y+.127,z,w+.008,.026,.056,a)
+    place('cube',0xa63728,x,y+.108,z,.018,.027,.058,a)
+    place('cube',0xe9ba63,x,y+.116,z,.022,.005,.061,a)
   }
   for(const {base,end,boat,angle,kind,width} of plan.ports??[]){
     const river=kind==='river',sea=kind==='sea'

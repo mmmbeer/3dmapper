@@ -2,7 +2,58 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#19222e"><title>Hexgrove · 3D map editor</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=22">
+<!-- Pin module dependencies together across cached releases. -->
+<script type="importmap">
+{
+  "imports": {
+    "./access.js": "./access.js?v=22",
+    "./biomes.js": "./biomes.js?v=22",
+    "./bridges.js": "./bridges.js?v=22",
+    "./climate-panel.js": "./climate-panel.js?v=22",
+    "./climate.js": "./climate.js?v=22",
+    "./coast.js": "./coast.js?v=23",
+    "./details.js": "./details.js?v=22",
+    "./edges.js": "./edges.js?v=22",
+    "./expansion.js": "./expansion.js?v=22",
+    "./farms.js": "./farms.js?v=22",
+    "./fortifications.js": "./fortifications.js?v=22",
+    "./gesture.js": "./gesture.js?v=22",
+    "./history.js": "./history.js?v=22",
+    "./homestead.js": "./homestead.js?v=22",
+    "./islands.js": "./islands.js?v=22",
+    "./landmarks.js": "./landmarks.js?v=22",
+    "./layers.js": "./layers.js?v=22",
+    "./models.js": "./models.js?v=22",
+    "./outlines.js": "./outlines.js?v=22",
+    "./parcels.js": "./parcels.js?v=22",
+    "./path-models.js?v=20": "./path-models.js?v=22",
+    "./paving-kit.js?v=20": "./paving-kit.js?v=22",
+    "./optional-kit.js": "./optional-kit.js?v=24",
+    "./paving.js?v=20": "./paving.js?v=22",
+    "./placement.js": "./placement.js?v=22",
+    "./preview.js": "./preview.js?v=22",
+    "./ranges.js": "./ranges.js?v=23",
+    "./regions.js": "./regions.js?v=22",
+    "./relief.js": "./relief.js?v=24",
+    "./rivers.js": "./rivers.js?v=24",
+    "./roadbed.js": "./roadbed.js?v=22",
+    "./roads.js?v=20": "./roads.js?v=24",
+    "./rural.js": "./rural.js?v=22",
+    "./scale.js": "./scale.js?v=22",
+    "./scenery.js": "./scenery.js?v=22",
+    "./settlements.js": "./settlements.js?v=22",
+    "./strokes.js": "./strokes.js?v=22",
+    "./terrain.js?v=21": "./terrain.js?v=24",
+    "./tiles.js": "./tiles.js?v=22",
+    "./town-region.js": "./town-region.js?v=22",
+    "./urban.js": "./urban.js?v=22",
+    "./valleys.js": "./valleys.js?v=22",
+    "./windmills.js": "./windmills.js?v=22",
+    "./world.js": "./world.js?v=22"
+  }
+}
+</script>
 <script src="./lib/icons.js"></script>
 </head><body>
 <header>
@@ -10,6 +61,7 @@
 <div class="divider"></div>
 <div class="anchor"><button id="file" aria-haspopup="true"><span id="name">Emerald Reach</span><i data-lucide="chevron-down"></i></button>
 <div id="files" class="popup panel" hidden>
+<button id="mapSettings"><i data-lucide="layers"></i>Map settings</button>
 <button id="rename"><i data-lucide="pencil"></i>Rename map</button>
 <button id="new"><i data-lucide="map"></i>New map</button>
 <button id="import"><i data-lucide="folder-open"></i>Open map file</button>
@@ -51,4 +103,4 @@
 </main>
 <dialog id="dialog" class="panel"><form id="form"><div class="title"><h2></h2><button type="button" aria-label="Close" id="close"><i data-lucide="x"></i></button></div><div id="content"></div><button id="accept" class="primary"></button></form></dialog>
 <input type="file" id="upload" accept=".json,application/json" hidden>
-<script type="module" src="./editor.js"></script></body></html>
+<script type="module" src="./editor.js?v=24"></script></body></html>

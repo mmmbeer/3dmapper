@@ -43,14 +43,14 @@ export const footprints={
 const houses=['cottage','manor','house','hut','house']
 export const modelName=(role,tint)=>role==='house'?houses[Math.floor(tint*houses.length)]:role
 export function placeBuildings(plan,height,place){
-  for(const {p,q,gate} of plan.walls){
+  for(const {p,q,gate,angle=0} of plan.walls){
     const [x,z]=p,y=height(x,z)
     if(q){
       const [u,v]=q,h=height(u,v),length=Math.hypot(u-x,v-z)
       place('wall',0xffffff,(x+u)/2,Math.min(y,h)-.034,(z+v)/2,length+.006,.145+Math.abs(y-h),.043,-Math.atan2(v-z,u-x))
     }else{
-      place(gate?'tower':'round',0xffffff,x,y-.035,z,.081,.20,.081)
-      if(gate)place('spire',0xffffff,x,y+.15,z,.096,.115,.096)
+      place(gate?'tower':'round',0xffffff,x,y-.035,z,.081,gate?.221:.20,.081,angle)
+      if(gate)place('spire',0xffffff,x,y+.174,z,.091,.085,.091,angle)
     }
   }
   for(const {p:[x,z],role,size:s,angle,tint,high} of [...plan.lots,...(plan.farms??[])]){
@@ -60,4 +60,26 @@ export function placeBuildings(plan,height,place){
     const grade=height(x,z),floor=high??grade
     place(name,0xffffff,x,floor-sink*s,z,w*s,h*s,d*s,angle)
   }
+}
+
+// The Knights gate has a shallow front-to-back depth and its own arch.
+// Use the same warm stone as the castle walls, with darker recessed faces.
+export function castleGate({xyz,tri,source}){
+  const mesh=new T.BufferGeometry()
+  const positions=new Float32Array(xyz.length),colors=new Float32Array(xyz.length)
+  const shade=new T.Color(0xcfc4ad)
+  for(let i=0;i<xyz.length;i+=3){
+    const x=xyz[i]/65535-.5,y=xyz[i+1]/65535,z=xyz[i+2]/65535-.5
+    positions.set([x,y,z],i)
+    const t=.76+.36*Math.abs(z)+.12*y
+    colors.set([shade.r*t,shade.g*t,shade.b*t],i)
+  }
+  mesh.setAttribute('position',new T.BufferAttribute(positions,3))
+  mesh.setAttribute('color',new T.BufferAttribute(colors,3))
+  mesh.setIndex(new T.BufferAttribute(tri,1))
+  mesh.computeVertexNormals()
+  mesh.computeBoundingSphere()
+  mesh.name='gate'
+  mesh.userData.fairway=[source]
+  return mesh
 }

@@ -1,3 +1,4 @@
+import {reliefAt} from './relief.js'
 // River geometry is derived, never serialized. Keep hand-drawn strokes as
 // the canonical data so erasing a tributary can undo every downstream change.
 import {centerline} from './strokes.js'
@@ -52,14 +53,63 @@ export function drainage(getHeight,n=320){
     if(i<size-stride)visit(i+stride)
   }
   const ocean=(x,z)=>!!sea[index(x,z)]
-  // Trace to open water, a lake or another channel. Penalize uphill
-  // steps quadratically but allow shallow saddles to escape local pits.
+  // Resolve channels against the same triangles that are rendered. A
+  // diagonal not on a mesh edge can cross a high lip between two low cells.
+  function sample(x,z){
+    const u=clamp((x+32)/step,0,n),v=clamp((z+32)/step,0,n)
+    const i=Math.min(n-1,Math.floor(u)),j=Math.min(n-1,Math.floor(v))
+    const k=i+stride*j,a=u-i,b=v-j
+    return a+b<=1?getHeight(k)*(1-a-b)+getHeight(k+1)*a+getHeight(k+stride)*b:
+      getHeight(k+1)*(1-b)+getHeight(k+stride)*(1-a)+getHeight(k+stride+1)*(a+b-1)
+  }
+  const resistance=new Float32Array(size)
+  function flowCost(i,h){
+    if(resistance[i])return resistance[i]
+    if(h<=.0001)return .2
+    const [x,z]=point(i)
+    const local=reliefAt(sample,x,z,h,.57),wide=reliefAt(sample,x,z,h,1.18)
+    const hollow=clamp(2.6*local.valley+wide.valley)
+    const crest=local.ridge+.45*wide.ridge
+    return resistance[i]=.32+(1-hollow)*.98+crest*5+Math.max(0,h-.35)*.72
+  }
+
+  // Keep the intent of a drag as a cost corridor. Either endpoint can be
+  // upstream. Search only near the guide, leaving room to round spurs.
+  function follow(guide){
+    if(guide.length<2)return null
+    let start=guide[0],end=guide.at(-1)
+    const reverse=sample(...start)<sample(...end)
+    if(reverse)[start,end]=[end,start]
+    if(sample(...start)<.02)return null
+    if(index(...start)===index(...end))return [guide[0],guide.at(-1)]
+    const corridor=new Float32Array(size).fill(Infinity)
+    const radius=Math.ceil(3.2/step)
+    for(let k=1;k<guide.length;k++){
+      const [x,z]=guide[k-1],dx=guide[k][0]-x,dz=guide[k][1]-z
+      const count=Math.max(1,Math.ceil(Math.hypot(dx,dz)/step))
+      for(let m=0;m<=count;m++){
+        const i=index(x+dx*m/count,z+dz*m/count),col=i%stride,row=Math.floor(i/stride)
+        for(let a=Math.max(0,col-radius);a<=Math.min(n,col+radius);a++)
+        for(let b=Math.max(0,row-radius);b<=Math.min(n,row+radius);b++){
+          const j=b*stride+a,d=((a-col)**2+(b-row)**2)*step*step
+          if(d<corridor[j])corridor[j]=d
+        }
+      }
+    }
+    const path=search(start,new Map(),end,corridor)
+    return reverse?path?.reverse():path
+  }
   function trace(start,channels=[]){
     const source=index(...start),sinks=new Map()
     for(const c of channels)if(!c.delta)for(const p of c.samples){
-      if(p.h>.02)sinks.set(index(p.x,p.z),p)
+      if(p.h>.02&&p.h<=getHeight(source)+.03)sinks.set(index(p.x,p.z),p)
     }
     if(getHeight(source)<.08||sinks.has(source))return null
+    return search(start,sinks)
+  }
+  function search(start,sinks,target,corridor){
+    const source=index(...start),goal=target?index(...target):-1
+    const coastward=target&&getHeight(goal)<=.0001
     const costs=new Float64Array(size).fill(Infinity),prev=new Int32Array(size)
     const queue=new Queue()
     costs[source]=0;queue.push(source,0)
@@ -67,36 +117,65 @@ export function drainage(getHeight,n=320){
       const {value:i,cost}=queue.pop()
       if(cost>costs[i])continue
       const y=getHeight(i)
-      if(y<=.0001||sinks.has(i)){
-        const p=sinks.get(i),end=p?[p.x,p.z]:point(i)
-        let line=[end]
+      if(target?i===goal:y<=.0001||sinks.has(i)){
+        const p=sinks.get(i),end=target??(p?[p.x,p.z]:point(i))
+        const line=[end]
         for(let j=prev[i];j!==source;j=prev[j])line.push(point(j))
         line.push(start);line.reverse()
-        if(line.length<4)return null
-        // Smooth the grid staircase without pulling a bend over a ridge.
-        for(let pass=0;pass<3;pass++)line=line.map((pt,j)=>{
-          if(!j||j===line.length-1)return pt
-          const mid=pt.map((a,k)=>(line[j-1][k]+2*a+line[j+1][k])/4)
-          return getHeight(index(...mid))>getHeight(index(...pt))+.09?pt:mid
-        })
+        if(!target&&line.length<4)return null
+        // Stop a seaward drag at the first shore. Refuse a divide that
+        // would require the river to tunnel through a mountain.
+        let low=Infinity
+        for(let j=0;j<line.length;j++){
+          const h=sample(...line[j])
+          if(coastward&&h<=.0001){line.length=j+1;break}
+          if(target&&h>low+.34)return null
+          low=Math.min(low,h)
+        }
+        for(let pass=0;pass<3;pass++){
+          const before=line.slice()
+          for(let j=1;j<line.length-1;j++){
+            const pt=before[j],mid=pt.map((a,k)=>(before[j-1][k]+2*a+before[j+1][k])/4)
+            const h=sample(...mid)
+            if(h>.0001&&h<=sample(...pt)+.018)line[j]=mid
+          }
+        }
         return line
       }
       for(const dx of [-1,0,1])for(const dz of [-1,0,1]){
         if(!(dx||dz)||i%stride+dx<0||i%stride+dx>n)continue
         const j=i+dx+stride*dz
-        if(j<0||j>=size)continue
-        const rise=Math.max(getHeight(j)-y,0)
-        const next=cost+step*(dx&&dz?Math.SQRT2:1)+rise*32+rise*rise*180+getHeight(j)*.11
+        if(j<0||j>=size||costs[j]<=cost)continue
+        const h=getHeight(j),off=corridor?.[j]??0
+        if(!Number.isFinite(off)||target&&!coastward&&h<=.0001||coastward&&y<=.0001&&h>.0001)continue
+        const mid=dx===dz?(getHeight(i+dx)+getHeight(i+stride*dz))*.5:(h+y)*.5
+        const rise=Math.max(0,mid-y)+Math.max(0,h-mid)
+        const length=step*(dx&&dz?Math.SQRT2:1)
+        const next=cost+length*(flowCost(j,h)+off*.92)+rise*42+rise*rise*245
         if(next<costs[j]){prev[j]=i;costs[j]=next;queue.push(j,next)}
       }
     }
     return null
   }
-  return {ocean,trace}
+  return {ocean,trace,follow}
 }
 
 function samples(path){
-  return centerline(path).map(([x,z])=>({x,z,path}))
+  const line=centerline(path).map(([x,z])=>({x,z,path}))
+  if(!path.linear)return line
+  // Merged and imported polylines may have long segments. Sample the
+  // interior as well so carving and the green bank follow the drawn line.
+  const points=[line[0]]
+  let extra=Math.max(0,16000-line.length)
+  for(let i=1;i<line.length;i++){
+    const a=line[i-1],b=line[i],n=Math.min(extra+1,Math.ceil(distance(a,b)/.14))
+    for(let j=1;j<n;j++){
+      points.push({x:mix(a.x,b.x,j/n),z:mix(a.z,b.z,j/n),path})
+      extra--
+    }
+    points.push(b)
+  }
+  return points
 }
 // If a loose endpoint stops on a beach, continue its tangent just far
 // enough to meet the ocean. Leave joins, cliffs and inland lakes alone.
@@ -182,6 +261,17 @@ function network(lines,height,ocean){
     return p.node
   }
   for(const line of lines){
+    // Measure heading change over a bank-width on either side. A reach
+    // exported below usually contains just two adjacent samples.
+    for(let i=1;i<line.length-1;i++){
+      const p=line[i]
+      let j=i-1,l=i+1
+      while(j>0&&i-j<16&&distance(p,line[j])<.48)j--
+      while(l<line.length-1&&l-i<16&&distance(p,line[l])<.48)l++
+      const a=line[j],b=line[l],v=node(p)
+      const dot=((p.x-a.x)*(b.x-p.x)+(p.z-a.z)*(b.z-p.z))/(distance(a,p)*distance(p,b)||1)
+      v.bend=Math.max(v.bend??0,clamp((1-dot)*1.65))
+    }
     let a=node(line[0])
     for(let i=1;i<line.length;i++){
       const b=node(line[i])
@@ -364,7 +454,7 @@ function fan(last,height,ocean,seed,villages){
 }
 function point(p,width,seed,flow=p.flow){
   const variation=1+.10*(noise(p.x*2,p.z*2,seed+113)-.5)
-  return {x:p.x,z:p.z,h:p.h,bed:p.bed,width:Math.min(1.75,width*variation),flow}
+  return {x:p.x,z:p.z,h:p.h,bed:p.bed,bend:p.bend??0,width:Math.min(1.75,width*variation),flow}
 }
 export function rivers(paths,height,ocean,seed=931,villages=[]){
   const lines=paths.filter(p=>p.type==='River'&&p.points.length>=2).map(samples)
@@ -428,4 +518,15 @@ export function drawRivers(ctx,channels){
     ctx.lineWidth=Math.min(.025,p.width*.14)
     ctx.beginPath();ctx.moveTo(x,z);ctx.lineTo(x+dx*1.4,z+dz*1.4);ctx.stroke()
   }
+}
+
+// Saturation runs farther into low ground at a meander. A rising bank
+// shortens the wet fringe even where a broad channel makes a sharp turn.
+export function floodWeight(p,d,y,arid,variation){
+  if(!arid||y<.1||p.h<.02||p.h>1.1)return 0
+  const rise=y-p.h
+  const low=clamp((.015-rise)*8)+.45*clamp((.34-y)*8)
+  const reach=.51+1.3*p.width+.43*(p.bend??0)+.41*low+.18*variation
+  const bank=ease((reach-d)/(.58*reach))*ease((.2-rise)/.16)
+  return bank*ease(arid*1.65)*ease((1.1-p.h)/.38)
 }

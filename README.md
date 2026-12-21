@@ -14,6 +14,14 @@ Open [localhost:8000](http://localhost:8000) in a WebGL 2 browser. The editor sa
 
 The application uses vendored JavaScript and fonts. It runs without a build step. To host it, serve the contents of `dist/`.
 
+## Mountains and routes
+
+Paint adjacent mountains in **Terrain → Features** to create branching ridges. Foothills and valleys adjust as you paint.
+
+- **River → Valley** follows low ground near your drag. You can drag in either direction. Choose **Spring** to trace downhill to a channel, lake or coast.
+- **Road → Route** keeps your bends and seeks passes between peaks. Paved roads take longer switchbacks than footpaths on steep slopes. **Connect places** uses the same routing.
+- Choose **Draw** to place a road or river by hand. Existing routes keep their saved positions when you edit terrain.
+
 ## Coastlines
 
 Paint hills or mountains next to water. Gradual slopes form rocky shores. Steep drops can form cliffs. Extend a ridge into open water to create a headland. Some headlands produce a chain of two to five small islands.

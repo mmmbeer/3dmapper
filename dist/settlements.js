@@ -1,3 +1,5 @@
+import {landform} from './layers.js'
+import {fortify} from './fortifications.js'
 import {paintedDistrict} from './town-region.js'
 import {inSite} from './outlines.js'
 import {plant} from './rural.js'
@@ -20,7 +22,8 @@ export function enoughLots(sample,site){
 // need more contiguous ground. Villages can fill smaller gaps in valleys.
 export function chooseSites(world,net,height,river,canBuild,walled){
   const candidates=[]
-  for(const [k,id] of Object.entries(world.cells)){
+  for(const k of Object.keys(world.cells)){
+    const id=landform(world,k)
     if(isWater(id)||[3,5,6,14,15,16,17].includes(id))continue
     const [q,r]=k.split(',').map(Number),p=center(q,r),h=height(...p)
     if(h<.21||h>1.28||river(...p)||Math.max(...p.map(Math.abs))>29.6)continue
@@ -160,56 +163,13 @@ export function planPlaces(w,net,height,occupied,river,water={}){
     const poly=enclosure(block.lots,hub,block.axis)
     district.boundaries.push(poly)
     plan.boundaries.push(poly)
-    const points=[],corners=new Set()
-    for(let i=0;i<poly.length;i++){
-      const p=poly[i],q=poly[(i+1)%poly.length]
-      const count=Math.ceil(distance(p,q)/.037)
-      corners.add(points.length)
-      for(let j=0;j<count;j++)points.push(offset(p,bearing(p,q),distance(p,q)*j/count))
+    const suitable=p=>{
+      if([p,...ring(p,.041,8)].some(v=>!dry(v)||river(...v)))return false
+      const angle=bearing(hub,p),d=distance(hub,p)
+      for(let t=.025;t<d;t+=.025)if(!dryStreet(offset(hub,angle,t)))return false
+      return true
     }
-    const n=points.length
-    const gatesAt=[]
-    // Only streets that pass through the wall need a gate. A cul-de-sac
-    // near the inside face should not knock a hole in the defenses.
-    for(const line of streets)for(let j=1;j<line.length;j++){
-      const p=line[j-1],q=line[j]
-      for(let i=0;i<poly.length;i++){
-        const a=poly[i],b=poly[(i+1)%poly.length]
-        const dx=b[0]-a[0],dz=b[1]-a[1]
-        const side=v=>dx*(v[1]-a[1])-dz*(v[0]-a[0])
-        const s=side(p),t=side(q)
-        if(s*t>0||s===t)continue
-        const f=s/(s-t),cross=[p[0]+(q[0]-p[0])*f,p[1]+(q[1]-p[1])*f]
-        if(distance(cross,closest(cross,a,b))<.001)gatesAt.push(cross)
-      }
-    }
-    const gaps=points.map(p=>{
-      const samples=[p,...ring(p,.041,8)]
-      if(samples.some(v=>!dry(v)||river(...v)))return 'water'
-      // Do not enclose empty ground across a channel from the town.
-      const a=bearing(hub,p),d=distance(hub,p)
-      for(let t=.025;t<d;t+=.025)if(!dryStreet(offset(hub,a,t)))return 'water'
-      return samples.some(v=>occupied(...v))||gatesAt.some(q=>distance(q,p)<.054)||net.nearest(p,.23)?.d<=.064?'road':''
-    })
-    // Close a one-post sliver between neighboring entrances.
-    for(let i=0;i<n;i++)if(!gaps[i]&&gaps[(i+n-1)%n]==='road'&&gaps[(i+1)%n]==='road')gaps[i]='road'
-    const towers=[]
-    for(let i=0;i<n;i++){
-      if(gaps[i])continue
-      const p=points[i],next=(i+1)%n,prev=(i+n-1)%n
-      if(!gaps[next])walls.push({p,q:points[next]})
-      if(gaps[next]==='road'){
-        let j=next
-        while(gaps[j]==='road')j=(j+1)%n
-        const q=points[j]
-        if(!gaps[j]&&distance(p,q)<radius*1.38&&distance(p,q)>.077)gates.push({p,q})
-      }
-      const gate=gaps[next]==='road'||gaps[prev]==='road'
-      if(gate||(corners.has(i)||i%15===0)&&towers.every(v=>distance(v,p)>.165)&&
-        [-4,-3,-2,-1,1,2,3,4].every(j=>!gaps[(i+j+n)%n])){
-        walls.push({p,gate});towers.push(p)
-      }
-    }
+    fortify(poly,streets,net,plan,suitable,occupied,block.lots)
   }
   if(!water.noStops)addStops(plan,w,net,water.channels??[],height,occupied,river)
   if(!water.noFarms){

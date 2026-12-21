@@ -1,3 +1,4 @@
+import {fortify} from './fortifications.js'
 import {distance,bearing,offset,ring,closest} from './landmarks.js'
 import {expansion} from './expansion.js'
 import {inside,inSite} from './outlines.js'
@@ -328,42 +329,6 @@ function network(group,g,rank,anchor,roll,inherited){
   return {hub:rootPoint,streets}
 }
 
-function fortify(poly,streets,g,plan){
-  const points=[],corners=new Set()
-  for(let i=0;i<poly.length;i++){
-    const a=poly[i],b=poly[(i+1)%poly.length],n=Math.ceil(distance(a,b)/.036)
-    const delta=bearing(poly.at(i-1),a)-bearing(a,b)
-    if(Math.cos(delta)<.78)corners.add(points.length)
-    for(let j=0;j<n;j++)points.push(between(a,b,j/n))
-  }
-  const n=points.length
-  const near=[]
-  for(const line of streets)for(let i=1;i<line.length;i++){
-    const p=line[i-1],q=line[i]
-    if(inside(p,poly)!==inside(q,poly))near.push(between(p,q,.5))
-  }
-  const gaps=points.map(p=>{
-    const road=g.net.nearest(p,.19)
-    return road&&road.d<road.road.width*.58+.032||near.some(q=>distance(q,p)<.05)
-  })
-  const towers=[]
-  for(let i=0;i<n;i++){
-    if(gaps[i])continue
-    const p=points[i],next=(i+1)%n,gate=gaps[next]||gaps[(i+n-1)%n]
-    if(!gaps[next])plan.walls.push({p,q:points[next]})
-    else{
-      let j=next
-      while(gaps[j])j=(j+1)%n
-      const q=points[j]
-      if(distance(p,q)>.07&&distance(p,q)<.36&&[.2,.4,.6,.8].every(t=>g.open(between(p,q,t))))plan.gates.push({p,q})
-    }
-    if(gate||(corners.has(i)||i%15===0)&&towers.every(q=>distance(p,q)>.19)){
-      towers.push(p)
-      plan.walls.push({p,gate})
-    }
-  }
-}
-
 export function paintedDistrict(site,w,net,height,occupied,river,plan,roll,rank,local,inherited){
   const poly=site[5],fortified=site[3],g=survey(poly,height,river,net,w,site[6]?.holes??[],site[6]?.valley)
   const district={index:w.villages.indexOf(site),painted:true,rank,local,arms:[],lots:[],lanes:[],fields:[],tracks:[],ports:[],boundaries:[]}
@@ -402,7 +367,7 @@ export function paintedDistrict(site,w,net,height,occupied,river,plan,roll,rank,
       // around courtyards or along the boundaries of former quarters.
       if(loop.reduce((sum,p,i)=>sum+p[1]*loop.at(i-1)[0]-p[0]*loop.at(i-1)[1],0)<=0)continue
       district.boundaries.push(loop)
-      fortify(loop,streets,g,plan)
+      fortify(loop,streets,net,plan,g.dry,occupied,block.lots)
     }
   }
   if(!district.lots.length)return
