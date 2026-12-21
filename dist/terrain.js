@@ -3,6 +3,7 @@ import {center,hex,key,span,root,noise,rand,mix,clamp} from './world.js'
 import {carve,drainage,drawRivers,rivers} from './rivers.js'
 import {roadNetwork,roadPlanner,drawRoads} from './roads.js'
 import {coastPlan,coastBins,binAt} from './coast.js'
+import {planBridges,onBridge} from './bridges.js'
 import {populate} from './scenery.js'
 import {surfaces,isWater,defaultRiver} from './biomes.js'
 import {planPlaces,drawStreets,chooseSites} from './settlements.js'
@@ -262,40 +263,10 @@ export function terrain(scene){
     ctx.lineCap=ctx.lineJoin='round'
     planner=null
     network=roadNetwork(list)
-    const {strokes}=network
+    const crossings=planBridges(network,channels,elevation)
+    bridges=crossings.bridges
+    drawRoads(ctx,crossings.network)
     drawRivers(ctx,channels)
-    drawRoads(ctx,network)
-    // Index river segments by map square, then intersect local road segments.
-    const bins=new Map()
-    function segments(type,visit){
-      for(const path of type==='River'?channels:strokes){
-        const {samples,width}=path
-        for(let i=1;i<samples.length;i++){
-          const a=samples[i-1],b=samples[i]
-          for(let j=Math.floor(Math.min(a.x,b.x));j<=Math.max(a.x,b.x);j++)
-          for(let k=Math.floor(Math.min(a.z,b.z));k<=Math.max(a.z,b.z);k++)visit(j+128*k,a,b,width??(a.width+b.width)/2,path.kind)
-        }
-      }
-    }
-    bridges=[]
-    segments('River',(id,a,b,w)=>{
-      if(!bins.has(id))bins.set(id,[])
-      bins.get(id).push([a,b,w])
-    })
-    segments('Road',(id,a,b,w,kind)=>{
-      if(!bins.has(id))return
-      const dx=b.x-a.x,dz=b.z-a.z
-      for(const [c,d,width] of bins.get(id)){
-        const ux=d.x-c.x,uz=d.z-c.z,det=dx*uz-ux*dz
-        if(Math.abs(det)<1e-8)continue
-        const f=((c.x-a.x)*uz-(c.z-a.z)*ux)/det,g=((c.x-a.x)*dz-(c.z-a.z)*dx)/det
-        if(f<0||f>1||g<0||g>1)continue
-        const x=a.x+f*dx,z=a.z+f*dz
-        if(bridges.some(v=>Math.hypot(v.x-x,v.z-z)<.55))continue
-        const crossing=Math.abs(det)/(Math.hypot(dx,dz)*Math.hypot(ux,uz))
-        bridges.push({x,z,kind,angle:Math.atan2(dx,dz),width:w*1.36,len:width*1.28/Math.max(.45,crossing)+.43})
-      }
-    })
     mask=ctx.getImageData(0,0,atlas.width,atlas.height).data
     plan=planPlaces(world,network,elevation,nearPath,onRiver)
     drawStreets(ctx,plan)
@@ -305,7 +276,7 @@ export function terrain(scene){
   scene.add(objects)
   let mask,plan
   const pixel=(x,z)=>4*(Math.floor((x+32)*scale)+atlas.width*Math.floor((z+32)*scale))
-  const nearPath=(x,z)=>mask[pixel(x,z)+3]>15
+  const nearPath=(x,z)=>mask[pixel(x,z)+3]>15||onBridge(bridges,x,z,.08)
   const onRiver=(x,z)=>{
     const i=pixel(x,z)
     return mask[i+3]>20&&mask[i+2]>mask[i]
@@ -327,5 +298,5 @@ export function terrain(scene){
       return a===q&&b===r
     })
   }
-  return {hasIslet,setModels,roads,canBuild,suggestSites,get network(){return network},trace,seedRivers,get channels(){return channels},snapshot:()=>pos.clone(),mesh,grid,elevation,ground,paths,scenery,rebuild}
+  return {hasIslet,setModels,roads,canBuild,suggestSites,get bridges(){return bridges},get network(){return network},trace,seedRivers,get channels(){return channels},snapshot:()=>pos.clone(),mesh,grid,elevation,ground,paths,scenery,rebuild}
 }

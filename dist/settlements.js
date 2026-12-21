@@ -89,7 +89,7 @@ export function planPlaces(w,net,height,occupied,river){
       for(let i=0;i<n;i++){
         const a=phase+(i+.26*(rand(local,i,row+11)-.5))*tau/n
         const p=offset(center,a,d+.095*(rand(local,i,row+35)-.5))
-        const size=.56+.18*rand(local,i,row+7),r=.267*size
+        const size=.59+.12*rand(local,i,row+7),r=.267*size
         if(!empty(p,r)||streets.some(s=>d*Math.abs(Math.sin(a-s.a))<r+.045&&Math.cos(a-s.a)>0&&s.length>d-r))continue
         if(lots.slice(start).some(l=>distance(l.p,p)<r+l.r+.025))continue
         const role=lots.length===start&&rank>0?(rank===2?'keep':'hall'):
@@ -139,7 +139,7 @@ export function planPlaces(w,net,height,occupied,river){
           const at=offset(p,angle,.39+width*.76)
           if(!empty(at,.285)||w.villages.some(v=>distance(at,v)<radiusOf(v)+.52))continue
           const role=rand(Math.round(at[0]*8),Math.round(at[1]*8),w.seed)>.5?'post':'inn'
-          lots.push({p:at,r:.32,role,size:.94,angle:-angle-Math.PI/2,tint:.45})
+          lots.push({p:at,r:.32,role,size:role==='post'?.61:.77,angle:-angle-Math.PI/2,tint:.45})
           stops.push(at)
           next+=kind==='trail'?6.65:4.35
           break

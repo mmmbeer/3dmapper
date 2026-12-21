@@ -54,7 +54,15 @@ packTest('Both bridge models align their decks with uneven banks',()=>{
   for(const name of ['bridge','stonebridge']){
     const bridge=group.children.find(m=>m.geometry===models[name])
     assert(bridge)
-    assert(Math.abs(bridge.instanceMatrix.array[9]-.336)<.0001)
+    const m=bridge.instanceMatrix.array
+    // Convert each local deck end to world height. Both ramps must
+    // meet their own bank, including the timber deck's small overhang.
+    const deck=name==='bridge'?.145:.58
+    for(const sign of [-1,1]){
+      const z=sign*.5/m[10]
+      assert(Math.abs(m[13]+deck*m[5]+z*m[9]-height(m[12],sign*.5))<.012)
+    }
+    assert(m[0]<.3&&m[5]<.3)
   }
 })
 test('All biomes can be repainted with the available scenery',()=>{
@@ -72,4 +80,24 @@ test('All biomes can be repainted with the available scenery',()=>{
     assert(mesh.instanceMatrix.array.every(Number.isFinite))
     if(models&&mesh.geometry.name)assert.equal(mesh.geometry,models[mesh.geometry.name])
   }
+})
+
+packTest('Roadside details stay below tree crowns and reeds stay below signs',()=>{
+  const w=generate(45,'blank'),group=new Group()
+  for(let q=-5;q<=5;q++){
+    w.cells[q+',-2']=6
+    w.cells[q+',2']=1
+  }
+  const paths=[[[0,-1],[0,1]],[[-1,0],[1,0]]].map(points=>({type:'Road',width:.18,kind:'dirt',points}))
+  const net=roadNetwork(paths),height=()=>.4
+  populate(group,w,height,clear,[],[],net,[],{lots:[],stops:[],walls:[]},models)
+  function sizes(...names){
+    return group.children.filter(m=>names.includes(m.geometry.name)).flatMap(m=>
+      Array.from({length:m.count},(_,i)=>m.instanceMatrix.array[i*16+5]))
+  }
+  const reeds=sizes('reeds'),sign=sizes('sign'),trees=sizes('pine','fir','oak')
+  assert(reeds.length&&sign.length&&trees.length)
+  assert(Math.max(...reeds)<Math.min(...sign))
+  assert(Math.max(...sign)<Math.min(...trees))
+  assert(Math.max(...trees)/Math.min(...trees)<1.7)
 })

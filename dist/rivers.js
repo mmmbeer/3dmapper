@@ -300,7 +300,7 @@ function fan(last,height,ocean,seed,villages){
         const t=k/40,along=t*length
         const bend=(.09+.11*r)*Math.sin(Math.min(1,t)*Math.PI*1.6)*sign
         const side=spread*factor*(.68*Math.min(t,1.15)+.32*ease(t)+bend)
-        const ripple=.095*(noise(start.x+sign*4,t*4,seed)-.5)*ease(t*3)
+        const ripple=.05*(noise(start.x+sign*4,t*4,seed)-.5)*ease(t*3)
         const x=start.x+dx*along-dz*(side+ripple),z=start.z+dz*along+dx*(side+ripple)
         if(!inside(x,z)||villages.some(v=>Math.hypot(v[0]-x,v[1]-z)<.74)){blocked=true;break}
         const h=height(x,z)
@@ -320,28 +320,51 @@ function fan(last,height,ocean,seed,villages){
     if(channel)branches.push({samples:channel,path:last.path,delta:true,offset,share:sign<0?.23+.065*r:.225+.065*(1-r)})
   }
   if(!branches.length)return []
-  function taper(i){
-    const diverted=branches.reduce((sum,b)=>sum+b.share*ease((trunk.length-b.offset-i)/5),0)
-    return Math.sqrt(1-diverted)
+  // Downstream of a fork, divide the actual flow budget. Distributaries
+  // carry less water and occupy a smaller fraction of the floodplain.
+  // Start the transition just upstream so neither bank jumps at a fork.
+  const limit=w=>Math.min(w,.26)+.14*Math.tanh(Math.max(0,w-.26)/.28)
+  const incoming=trunk.at(-1).start,approach=2.1
+  let upstream=trunk.at(-1).a,run=0
+  while(upstream.up.length===1&&upstream.down.length===1&&run<approach){
+    const e=upstream.up[0]
+    e.end=mix(limit(e.end),e.end,ease(run/approach))
+    run+=e.length
+    e.start=mix(limit(e.start),e.start,ease(run/approach))
+    upstream=e.a
   }
+  // Use map distance so freehand and resampled paths taper equally.
+  const upstreamDistance=[0]
+  for(const e of trunk)upstreamDistance.push(upstreamDistance.at(-1)+e.length)
+  function diverted(i){
+    return branches.reduce((sum,b)=>{
+      const run=upstreamDistance[trunk.length-b.offset]-upstreamDistance[i]
+      return sum+b.samples[0].flow*b.share*ease(run/.39)
+    },0)
+  }
+  const taper=(j,fraction)=>fraction**.78*mix(.83,1,ease(upstreamDistance[j]/reach))
   for(let i=0;i<trunk.length;i++){
     const e=trunk[i]
-    e.start*=taper(i+1);e.end*=taper(i);e.delta=true
+    e.startFlow=e.flow-diverted(i+1)
+    e.endFlow=e.out-diverted(i)
+    e.start=limit(e.start)*taper(i+1,e.startFlow/e.flow)
+    e.end=limit(e.end)*taper(i,e.endFlow/e.out)
+    e.delta=true
   }
   for(const b of branches){
-    const start=b.samples[0]
+    const start=b.samples[0],width=limit(incoming)*b.share**.78
     let level=start.bed
     b.samples=b.samples.map((p,i)=>{
       level=Math.min(level,p.h)
       const t=i/(b.samples.length-1)
-      return {...point(p,Math.sqrt(start.flow*b.share)*mix(.98,.76,t),seed),bed:level,flow:start.flow*b.share}
+      return {...point(p,width*mix(1,.72,ease(t)),seed),bed:level,flow:start.flow*b.share}
     })
   }
   return branches
 }
-function point(p,width,seed){
+function point(p,width,seed,flow=p.flow){
   const variation=1+.10*(noise(p.x*2,p.z*2,seed+113)-.5)
-  return {x:p.x,z:p.z,h:p.h,bed:p.bed,width:Math.min(1.75,width*variation),flow:p.flow}
+  return {x:p.x,z:p.z,h:p.h,bed:p.bed,width:Math.min(1.75,width*variation),flow}
 }
 export function rivers(paths,height,ocean,seed=931,villages=[]){
   const lines=paths.filter(p=>p.type==='River'&&p.points.length>=2).map(samples)
@@ -350,7 +373,7 @@ export function rivers(paths,height,ocean,seed=931,villages=[]){
   for(const e of edges){
     if(e.a.h>.001&&e.b.h<=.001&&e.b.sea)branches.push(...fan(e,height,ocean,seed,villages))
   }
-  const reaches=edges.map(e=>({path:e.path,mouth:e.delta,samples:[point(e.a,e.start,seed),point(e.b,e.end,seed)]}))
+  const reaches=edges.map(e=>({path:e.path,mouth:e.delta,samples:[point(e.a,e.start,seed,e.startFlow),point(e.b,e.end,seed,e.endFlow)]}))
   return [...reaches,...branches]
 }
 
@@ -361,7 +384,8 @@ export function carve(channels,base,positions,n=320){
   for(const channel of channels)for(const p of channel.samples){
     if(p.h<=.01)continue
     const depth=.036+.072*p.width+.055*ease(p.h-1)
-    const half=p.width*.5,reach=half+.30+.27*ease(p.h-.6)
+    const shoulder=channel.delta||channel.mouth ? .14+.23*p.width : .30
+    const half=p.width*.5,reach=half+shoulder+.27*ease(p.h-.6)
     const x=(32+p.x)/step,z=(32+p.z)/step,r=reach/step
     const floor=Math.max(.092,Math.min(p.h,p.bed)-depth)
     for(let j=Math.max(0,Math.ceil(z-r));j<=Math.min(n,z+r);j++)

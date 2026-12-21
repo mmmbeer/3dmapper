@@ -76,3 +76,26 @@ test('Derived branches and flow never mutate an editable map',()=>{
   rivers(w.paths,grade,coast,w.seed,w.villages)
   assert.equal(JSON.stringify(validate(w)),before)
 })
+
+test('Delta channels taper and conserve the original discharge even at high flow',()=>{
+  for(const width of [.36,.65,1.4]){
+    const stroke={...main,width}
+    const result=rivers([stroke],grade,coast)
+    const unsplit=rivers([stroke],grade,()=>false)
+    const branches=result.filter(c=>c.delta)
+    const trunk=result.filter(c=>c.mouth)
+    assert.equal(branches.length,2)
+    const upstream=trunk[0].samples[0],mouth=trunk.at(-1).samples.at(-1)
+    assert(mouth.width<upstream.width*.72)
+    let total=mouth.flow
+    for(const c of branches){
+      const [start]=c.samples,end=c.samples.at(-1)
+      assert(start.width<upstream.width*.46)
+      assert(end.width<start.width*.82&&end.width<.13)
+      total+=end.flow
+    }
+    const reference=unsplit.flatMap(c=>c.samples).find(p=>p.z===mouth.z)
+    assert(Math.abs(total-reference.flow)<1e-8)
+    assert(result.flatMap(c=>c.samples).every(p=>Number.isFinite(p.width)&&p.width>0))
+  }
+})
