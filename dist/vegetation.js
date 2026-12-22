@@ -1,3 +1,4 @@
+import {landscapeScenery} from './landscape-scenery.js'
 import {landscapeScale} from './scale.js'
 import {forestField} from './forest.js'
 import {anchors,localSegment} from './segments.js'
@@ -231,6 +232,7 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
         return
       }
       if(id===17)return
+      if(feature?.landscape)landscapeScenery(feature.landscape,w,k,cx,cz,height,(x,z)=>allowed(x,z)&&!onCone(x,z),models,place,density)
       const arid=dryGround(id)
       if(arid&&feature?.groves||feature?.pools){
         const original=seed

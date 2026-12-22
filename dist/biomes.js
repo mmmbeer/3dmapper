@@ -1,3 +1,4 @@
+import {landscapeIds,landscapes} from './landscape-brushes.js'
 import {townRadius,symbolScale} from './scale.js'
 // IDs are part of the original map format. Append new brushes, never reorder.
 // Surface tint, base level, routing cost, detail attempts and relief multiplier.
@@ -49,9 +50,10 @@ export const terrainFamilies={
   'Cold regions':[12,5,30]
 }
 export const landBrushes=Object.values(terrainFamilies).flat()
-export const groups={Land:landBrushes.filter(i=>![1,8,9,10].includes(i)),Features:[1,2,3,22,14],Coast:[7,18,19,20,17]}
+export const groups={Land:landBrushes.filter(i=>![1,8,9,10].includes(i)),Features:[1,2,3,22,14,...landscapeIds],Coast:[7,18,19,20,17]}
 export const brushNames=[...biomes]
 brushNames[22]='Volcano'
+for(const id of landscapeIds)brushNames[id]=landscapes[id][1]
 export const barren=id=>[27,29,30,31,32,33].includes(id)
 export const wetland=id=>id===6||id===13||id===26
 export const isWater=id=>id===7||id>=18&&id<=20

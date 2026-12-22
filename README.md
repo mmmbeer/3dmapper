@@ -16,6 +16,8 @@ The application uses vendored JavaScript and fonts. It runs without a build step
 
 ## Terrain and places
 
+- Open **Terrain → Features** and filter by Landforms, Water & wetlands, Vegetation, or Rock & ice. Paint a segment, one hex, or seven hexes. Hover over a tile or press and hold to select a height, depth, size, or density.
+- Combine brushes such as a pond and a reed bed. Choose **Remove** and the matching brush to clear one layer without losing the others.
 - Choose **Erase → Forest** to clear a segment, one hex, or seven hexes while keeping the land.
 - In **Map settings**, increase **Miles per hex** to fit more peaks and denser vegetation. **Scenery size** adjusts natural models from 50% to 125% of their scaled size.
 - Hover over a tile marked with three dots or press and hold it. Compare mountain heights or set a volcano’s maximum number of lava flows. The Down Arrow opens the choices from the keyboard.

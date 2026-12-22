@@ -10,7 +10,7 @@
 }
 header{--bleed:16px}
 header::after{--edge-mask:url(brush-header.webp?v=71);margin:16px 16px 0}
-#palette:has(#landFamily){--edge-mask:url(brush-palette.webp?v=71)}
+#palette:has(:is(#landFamily,#featureFamily)){--edge-mask:url(brush-palette.webp?v=71)}
 #controls{--edge-mask:url(brush-controls.webp?v=71);--bleed:9px;gap:2px}
 #compass{--edge-mask:url(brush-dial.webp);--bleed:6px}
 #options,#controls .panel{
@@ -78,7 +78,7 @@ button:enabled:active::before{filter:brightness(1.36);inset:-2px}
 /* Standard scrollbar-color only accepts solid colors. */
 *{scrollbar-color:#ffb45e #3b4b5e}
 @supports selector(::-webkit-scrollbar){
-  *,#options,.samples:not(.towns),.swatches,#landFamily~#tiles{scrollbar-width:auto;scrollbar-color:auto}
+  *,#options,.samples:not(.towns),.swatches,:is(#landFamily,#featureFamily)~#tiles{scrollbar-width:auto;scrollbar-color:auto}
   ::-webkit-scrollbar{width:8px;height:8px}
   ::-webkit-scrollbar-track{background:#3b4b5e99;border-radius:8px}
   ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--sunset));border-radius:8px}
@@ -87,8 +87,8 @@ button:enabled:active::before{filter:brightness(1.36);inset:-2px}
 }
 
 /* Keep the artwork aligned for long names and the horizontal palette. */
-#landFamily~#tiles{gap:5px 9px;padding:3px 6px 2px 2px}
-#landFamily~#tiles button,#landFamily~#tiles button:enabled:hover{
+:is(#landFamily,#featureFamily)~#tiles{gap:5px 9px;padding:3px 6px 2px 2px}
+:is(#landFamily,#featureFamily)~#tiles button,:is(#landFamily,#featureFamily)~#tiles button:enabled:hover{
   display:grid;grid-template-columns:100%;grid-template-rows:auto 1fr;
   align-items:start;align-content:start;justify-items:center;
   gap:0;padding:0;width:100%;height:auto;min-width:0;
@@ -96,30 +96,30 @@ button:enabled:active::before{filter:brightness(1.36);inset:-2px}
   font:700 .78125rem/1.1 Inter,sans-serif;letter-spacing:.022em;
   color:#f8f9fb;text-shadow:0 1px 3px #041424,0 0 6px #061525,0 1px 1px #061525
 }
-#landFamily~#tiles button:not(:hover,:active,[aria-pressed=true]){--paint:transparent}
-#landFamily~#tiles button::before{inset:4px 0 0}
-#landFamily~#tiles button .tile{
+:is(#landFamily,#featureFamily)~#tiles button:not(:hover,:active,[aria-pressed=true]){--paint:transparent}
+:is(#landFamily,#featureFamily)~#tiles button::before{inset:4px 0 0}
+:is(#landFamily,#featureFamily)~#tiles button .tile{
   width:100%;height:auto;display:block;transform:scale(1.09);transform-origin:50% 60%;
   filter:drop-shadow(0 4px 4px #020c1c80);transition:filter .14s
 }
-#landFamily~#tiles button span{
+:is(#landFamily,#featureFamily)~#tiles button span{
   position:relative;margin-top:-12px;min-height:1.25em;max-width:100%;text-wrap:balance
 }
-#landFamily~#tiles button .lucide{display:none}
-#landFamily~#tiles button:enabled:hover .tile{filter:brightness(1.16) drop-shadow(0 3px 6px #7acfe473)}
-#landFamily~#tiles button[aria-pressed=true] .tile{
+:is(#landFamily,#featureFamily)~#tiles button .lucide{display:none}
+:is(#landFamily,#featureFamily)~#tiles button:enabled:hover .tile{filter:brightness(1.16) drop-shadow(0 3px 6px #7acfe473)}
+:is(#landFamily,#featureFamily)~#tiles button[aria-pressed=true] .tile{
   filter:drop-shadow(0 0 1px #ffe29a) drop-shadow(0 0 5px #ffb45eaa)
 }
-#landFamily~#tiles button[aria-pressed=true] span{color:#ffcf82}
-#landFamily~#tiles button:focus-visible{outline-offset:-2px}
+:is(#landFamily,#featureFamily)~#tiles button[aria-pressed=true] span{color:#ffcf82}
+:is(#landFamily,#featureFamily)~#tiles button:focus-visible{outline-offset:-2px}
 @media(max-width:770px),(max-height:555px){
-  #landFamily~#tiles{padding:3px 2px 7px;gap:9px}
-  #landFamily~#tiles button{flex:0 0 98px}
-  #palette,#palette:has(#landFamily){--edge-mask:url(brush-panel.webp?v=71);--bleed:10px}
+  :is(#landFamily,#featureFamily)~#tiles{padding:3px 2px 7px;gap:9px}
+  :is(#landFamily,#featureFamily)~#tiles button{flex:0 0 98px}
+  #palette,#palette:has(:is(#landFamily,#featureFamily)){--edge-mask:url(brush-panel.webp?v=71);--bleed:10px}
   #tools{border:0}
 }
 @media(forced-colors:active){
-  #landFamily~#tiles button[aria-pressed=true]{outline:2px solid Highlight}
+  :is(#landFamily,#featureFamily)~#tiles button[aria-pressed=true]{outline:2px solid Highlight}
 }
 
 #tiles [data-options]{-webkit-touch-callout:none;-webkit-user-select:none}
@@ -145,3 +145,9 @@ button:enabled:active::before{filter:brightness(1.36);inset:-2px}
 @media(max-width:770px),(max-height:555px){#brushOptions{animation-name:riseBrush}}
 @media(max-width:380px){#brushOptions .brushChoices button{font-size:.72rem}}
 @media(prefers-reduced-motion:reduce){#brushOptions{animation:none}}
+#brushOptions:has(.brushChoices button:last-child:nth-child(3)){width:min(316px,calc(100vw - 16px))}
+.brushChoices:has(button:last-child:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
+.brushChoices:has(button:last-child:nth-child(3)) button:first-child{border:0}
+@media(min-width:771px) and (min-height:556px){
+  #options:has(#featureFamily){grid-template-rows:auto auto auto auto minmax(0,1fr)}
+}

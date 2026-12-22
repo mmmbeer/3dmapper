@@ -1,3 +1,4 @@
+import {landscapes,validLandscape,editLandscape} from './landscape-brushes.js'
 import {applyHeight,validHeights} from './peak-levels.js'
 import {isLand,refreshShelf} from './shelf.js'
 import {masks,segmentFields,validSegments,changeSegment,localSegment,woods} from './segments.js'
@@ -31,7 +32,7 @@ export function validFeatures(base,f){
   if(!groups.Land.includes(base)||!validSegments(base,f))return false
   return Object.keys(f).length>0&&Object.entries(f).every(([name,v])=>
     name==='forest'&&base===11&&v===false?true:
-    name==='heights'?validHeights(base,f):masks.includes(name)||(name==='relief'?[2,3].includes(v):v===true&&(
+    name==='landscape'?validLandscape(v)&&!(f.volcano&&v.pond):name==='heights'?validHeights(base,f):masks.includes(name)||(name==='relief'?[2,3].includes(v):v===true&&(
       name==='forest'||name==='volcano'||name==='oasis'&&base===4&&!f.relief&&!f.volcano)))
 }
 function store(w,k,base,f){
@@ -48,7 +49,12 @@ export function splitGenerated(w){
 }
 // A single elevation layer, independent tree cover, and a removable crater.
 // A volcano raises its own cone but remembers the relief under it.
-export function editCell(w,k,id,remove=false,category,index,level=0,flowLimit=0){
+export function editCell(w,k,id,remove=false,category,index,level=0,flowLimit=0,settings={}){
+  if(Object.hasOwn(landscapes,id)){
+    const [base,old]=layers(w,k)
+    if(!groups.Land.includes(base))return {reason:'Paint land first'}
+    return editLandscape(base,{...old},id,remove,index,settings[id]??2)
+  }
   const edit=changeLayer(w,k,id,remove,category,index)
   if(id===22&&edit.f){
     if((edit.f.flowLimit??0)!==flowLimit)edit.same=false
@@ -107,6 +113,7 @@ function changeLayer(w,k,id,remove,category,index){
   }else{
     if(id===14&&(base!==4||f.relief||f.volcano||f.hills||f.peaks))return {reason:'Choose flat desert'}
     if((f.oasis||f.pools)&&[2,3,22].includes(id))return {reason:'Remove the oasis first'}
+    if(id===22&&f.landscape?.pond)return {reason:'Remove the pond first'}
     if(f.volcano&&name==='relief')return {reason:'Remove the volcano first'}
     if(id===1){delete f.groves;delete f.gaps}
     if(name==='relief'){delete f.hills;delete f.peaks}

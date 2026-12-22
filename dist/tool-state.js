@@ -11,7 +11,7 @@ export const brushRiverWidth=.16
 export function toolState(session){
   const mode={
     regionPaint:false,townPaint:false,levelTerrain:true,carveValley:true,
-    category:'Land',peakLevel:0,flowLimit:0,settlement:'Village',walls:false,placeMode:'build',ruralKind:'Farm',
+    category:'Land',peakLevel:0,flowLimit:0,landscapeLevels:{},featureFamily:'',settlement:'Village',walls:false,placeMode:'build',ruralKind:'Farm',
     roadKind:'dirt',routing:true,resurfacing:false,spring:false,valley:true,
     tool:'Terrain',removeFeature:false,biome:0,radius:0,erasing:'Paths',
     widths:{Road:brushRoadWidths.dirt,River:brushRiverWidth},segmentBrush:false

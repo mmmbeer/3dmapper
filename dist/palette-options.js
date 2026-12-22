@@ -1,4 +1,5 @@
 import {labelOptions} from './label-tool.js'
+import {featureFamilies} from './landscape-brushes.js'
 import {optionTrigger} from './brush-options.js'
 import {styles} from './roads.js'
 import {isStronghold,groups,landBrushes,terrainFamilies,settlementSizes} from './biomes.js'
@@ -47,11 +48,12 @@ function terrain(mode){
     option('feature','Add','Add',!mode.removeFeature,'plus'),
     option('feature','Remove','Remove',mode.removeFeature,'minus')]):''
   const land=mode.category==='Land'
-  const filter=land?`<select id="landFamily" aria-label="Filter land types"><option value="">All land types (${landBrushes.length})</option>${Object.keys(terrainFamilies).map(name=>
+  const filter=features?`<select id="featureFamily" aria-label="Filter landscape features"><option value="">All features (${groups.Features.length})</option>${Object.keys(featureFamilies).map(name=>
+    `<option ${mode.featureFamily===name?'selected':''}>${name}</option>`).join('')}</select>`:land?`<select id="landFamily" aria-label="Filter land types"><option value="">All land types (${landBrushes.length})</option>${Object.keys(terrainFamilies).map(name=>
     `<option ${mode.family===name?'selected':''}>${name}</option>`).join('')}</select>`:''
-  const ids=land?(terrainFamilies[mode.family]??landBrushes):groups[mode.category]
+  const ids=land?(terrainFamilies[mode.family]??landBrushes):features?(featureFamilies[mode.featureFamily]??groups.Features):groups[mode.category]
   const tiles=ids.map(i=>
-    `<button data-biome="${i}" aria-pressed="${i===mode.biome}" ${optionTrigger(i,mode)}>${tile(i,features)}<span>${mode.terrainName(i)}</span>${icon('check')}</button>`)
+    `<button data-biome="${i}" aria-pressed="${i===mode.biome}" ${optionTrigger(i,mode)}>${tile(i,features,mode.landscapeLevels[i])}<span>${mode.terrainName(i)}</span>${icon('check')}</button>`)
   return tabs+operations+footprint(mode,features)+filter+`<div class="samples" id="tiles">${tiles.join('')}${climateTile}</div>`
 }
 function places(mode,map){
