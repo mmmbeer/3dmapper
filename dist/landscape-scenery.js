@@ -1,3 +1,4 @@
+import {variation,variedSeed} from './feature-variants.js'
 import {rand,localSeed,hex,key} from './world.js'
 import {segmentAt,anchors} from './segments.js'
 
@@ -14,6 +15,7 @@ export function landscapeScenery(layers,w,k,cx,cz,height,allowed,models,place,de
     for(let i=0;i<7;i++){
       const level=levels[i+1]
       if(!level)continue
+      const local=variedSeed(salt,variation(w.features?.[k],kind,i))
       const tall=kind==='ice'||kind==='columns'
       const factor=tall?1:[0,.43,1,1.78][level]
       const count=Math.max(1,Math.round(budget*factor*density))
@@ -21,7 +23,7 @@ export function landscapeScenery(layers,w,k,cx,cz,height,allowed,models,place,de
       let done=0
       for(let j=0;j<count*3&&done<count;j++){
         let cursor=0
-        const rng=()=>rand(i*257+j,cursor++,salt)
+        const rng=()=>rand(i*257+j,cursor++,local)
         const a=rng()*Math.PI*2,d=.325*Math.sqrt(rng())
         const x=cx+u+Math.cos(a)*d,z=cz+v+Math.sin(a)*d
         if(segmentAt(x-cx,z-cz)!==i||key(...hex(x,z))!==k||!allowed(x,z))continue

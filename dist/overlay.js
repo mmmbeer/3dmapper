@@ -213,7 +213,7 @@ export function createOverlay(session,mode,view,canvas,pen){
     const edit=brush(q,r,0).length?editCell(session.map,key(q,r),mode.brushId(),mode.removing(),mode.brushLayer(),index,mode.peakLevel,mode.flowLimit,mode.landscapeLevels):{reason:'Outside the map'}
     const color=edit.reason||mode.removing()?'#ff947c':edit.same?'#ffce8e':'#afffc7'
     if(mouse){
-      const verb=session.drag?.mode==='edit'&&!mode.removing()?'Painted':edit.same?'Already painted':(mode.removing()?'Remove ':'Add ')+mode.terrainName(mode.brushId()).toLowerCase()
+      const verb=session.drag?.mode==='edit'&&!mode.removing()?'Painted':(edit.same?'Regenerate ':mode.removing()?'Remove ':'Add ')+mode.terrainName(mode.brushId()).toLowerCase()
       badge(mouse,verb+' · 1/7 hex',edit.reason,'',session.drag?.positioning?78:34)
     }
     pen.save()
@@ -358,7 +358,7 @@ export function createOverlay(session,mode,view,canvas,pen){
       const same=edits.every((e,i)=>e.reason||e.same&&!(id===7&&view.land.hasIslet(...cells[i])))
       if(!cells.length)reason='Outside the map'
       else if(!valid.length)reason=edits[0].reason
-      else if(same&&(mode.tool==='Erase'||mode.radius>0))reason=mode.tool==='Erase'?'No terrain here':'Already '+brushNames[id].toLowerCase()
+      else if(same&&(mode.tool==='Erase'||mode.radius>0&&mode.category!=='Features'))reason=mode.tool==='Erase'?'No terrain here':'Already '+brushNames[id].toLowerCase()
       const verb=same?'Regenerate ':mode.category==='Features'?(mode.removing()?'Remove ':'Add '):'Paint '
       label=mode.tool==='Erase'?'Erase '+mode.erasing.toLowerCase():verb+mode.terrainName(id).toLowerCase()
       if(id===3&&(mode.category==='Land'||!mode.removing()))label+=' · '+peakLevels[mode.peakLevel]

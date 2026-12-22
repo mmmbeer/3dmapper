@@ -1,3 +1,4 @@
+import {variation} from './feature-variants.js'
 import {landscapeTints} from './landscape-brushes.js'
 import {anchors,segmentAt,patchStrength} from './segments.js'
 import {rand,clamp,mix} from './world.js'
@@ -9,11 +10,22 @@ export const coverage=levels=>levels.slice(1).reduce((n,v,i)=>v?n|1<<i:n,0)
 
 // Work from fixed map coordinates. Each brush receives an independent
 // sample, so adding flowers cannot rotate an existing ravine.
-export function reliefBrushes(layers,x,z,seed){
+export function reliefBrushes(f,x,z,seed){
+  const layers=f?.landscape
   if(!layers)return
   return Object.keys(tints).filter(k=>layers[k]).map(name=>{
     const levels=layers[name],angle=rand(x*50,z*50,seed+name.charCodeAt(0)*131)*Math.PI
-    return {name,levels,mask:coverage(levels),a:Math.cos(angle),b:Math.sin(angle)}
+    function pose(n){
+      // Advance by a large angle even when two random draws would
+      // produce nearly identical slopes or shorelines.
+      const axis=angle+n*1.19,bearing=angle+n*2.4
+      const r=n?(levels[0]?.142:.069):0
+      return {a:Math.cos(axis),b:Math.sin(axis),ox:r*Math.cos(bearing),oz:r*Math.sin(bearing),
+        stretch:n?1+.16*Math.sin(bearing):1}
+    }
+    const main=pose(variation(f,name))
+    const parts=f.variations?.[name]?.slice(1).map(n=>n?pose(n):main)
+    return {name,levels,mask:coverage(levels),main,parts}
   })
 }
 
@@ -22,15 +34,17 @@ export function landscapeSample(cell,x,z,rough,detail,step){
   if(Math.max(Math.abs(u),.5*Math.abs(u)+.8660254*Math.abs(v))>=.8660254)return
   const i=segmentAt(u,v)
   let rise=0,cut=0,pool=0,weight=0,tint
-  for(const {name,levels,mask,a,b} of cell.paints){
+  for(const {name,levels,mask,main,parts} of cell.paints){
     const level=levels[i+1]
     if(!level)continue
     const whole=levels[0],edge=patchStrength(mask,i,u,v)
-    const [cx,cz]=anchors[whole?0:i]
+    const {a,b,ox,oz,stretch}=parts?.[i]??main
+    const [ax,az]=anchors[whole?0:i]
+    const cx=ax+ox,cz=az+oz
     const size=whole?1:.4
     const dx=(u-cx)/size,dz=(v-cz)/size
     const along=dx*a+dz*b,across=dz*a-dx*b
-    const r=Math.hypot(along*.96,across*1.13)+rough*.12+detail*.04
+    const r=Math.hypot(along*.96*stretch,across*1.13/stretch)+rough*.12+detail*.04
     const power=[0,.59,1,1.47][level],depth=power*(whole?1:.55)
     const bend=across+.11*Math.sin(5*along)+.11*rough
     const fade=clamp((.93-Math.abs(along))*3)
@@ -71,7 +85,7 @@ export function landscapeSample(cell,x,z,rough,detail,step){
         // A small basin must reach a real vertex on the water plane.
         const px=x-Math.round((cell.x+cx)/step)*step,pz=z-Math.round((cell.z+cz)/step)*step
         const reach=(whole?.49:.22)*[0,.72,1,1.31][level]
-        const shore=Math.hypot(px*a+pz*b,(pz*a-px*b)*1.25)*(1+.21*rough+.11*detail)
+        const shore=Math.hypot((px*a+pz*b)*stretch,(pz*a-px*b)*1.25/stretch)*(1+.21*rough+.11*detail)
         const wet=clamp((reach+.105-shore)/.17)
         pool=Math.max(pool,wet*edge)
         soil=clamp((reach+.26-shore)*4)

@@ -17,6 +17,7 @@ The application uses vendored JavaScript and fonts. It runs without a build step
 ## Terrain and places
 
 - Open **Terrain → Features** and filter by Landforms, Water & wetlands, Vegetation, or Rock & ice. Paint a segment, one hex, or seven hexes. Hover over a tile or press and hold to select a height, depth, size, or density.
+- Click a painted feature again with the same setting to rearrange it. This works for a segment, one hex or seven hexes. Drag to extend the feature without rearranging existing patches. Undo restores the previous arrangement.
 - Combine brushes such as a pond and a reed bed. Choose **Remove** and the matching brush to clear one layer without losing the others.
 - Choose **Erase → Forest** to clear a segment, one hex, or seven hexes while keeping the land.
 - In **Map settings**, increase **Miles per hex** to fit more peaks and denser vegetation. **Scenery size** adjusts natural models from 50% to 125% of their scaled size.
@@ -29,7 +30,7 @@ Paint adjacent mountains in **Terrain → Features** to create branching ridges.
 
 - **River → Valley** follows low ground near your drag. You can drag in either direction. Choose **Spring** to trace downhill to a channel, lake or coast.
 - **Road → Route** keeps your bends and seeks passes between peaks. Paved roads take longer switchbacks than footpaths on steep slopes. **Connect places** uses the same routing.
-- Choose **Draw** to place a road or river by hand. Existing routes keep their saved positions when you edit terrain.
+- Choose **Draw** to place a road or river by hand. If raised land blocks a river mouth, the river looks for a nearby route around it to the sea. Lowering the land restores the original stroke.
 
 ## Coastlines
 

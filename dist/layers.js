@@ -1,3 +1,4 @@
+import {validVariations,pruneVariations,varyFeature} from './feature-variants.js'
 import {landscapes,validLandscape,editLandscape} from './landscape-brushes.js'
 import {applyHeight,validHeights} from './peak-levels.js'
 import {isLand,refreshShelf} from './shelf.js'
@@ -18,6 +19,11 @@ export function layers(w,k){
 }
 export function validFeatures(base,f){
   if(!f||typeof f!=='object'||Array.isArray(f))return false
+  if('variations' in f){
+    if(!validVariations(f))return false
+    f={...f}
+    delete f.variations
+  }
   if('flowLimit' in f){
     if(!f.volcano||!Number.isInteger(f.flowLimit)||f.flowLimit<1||f.flowLimit>4)return false
     f={...f}
@@ -36,9 +42,15 @@ export function validFeatures(base,f){
       name==='forest'||name==='volcano'||name==='oasis'&&base===4&&!f.relief&&!f.volcano)))
 }
 function store(w,k,base,f){
+  pruneVariations(f)
   w.cells[k]=base
   if(Object.keys(f).length)(w.features??={})[k]=f
   else if(w.features)delete w.features[k]
+}
+export function rerollFeature(w,k,id,index){
+  const [base,old]=layers(w,k),f={...old}
+  varyFeature(f,id,index)
+  store(w,k,base,f)
 }
 export function splitGenerated(w){
   for(const [k,id] of Object.entries(w.cells)){

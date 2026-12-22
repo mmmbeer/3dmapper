@@ -66,6 +66,8 @@ test('Rebuilding a painted valley preserves its lake, restores the ground on era
   const land=terrain(new Scene()),map=generate(931,'blank')
   for(const c of brush(0,0,5))map.cells[key(...c)]=0
   for(const k of ['-1,-2','0,-2','1,-2','2,-2'])map.cells[k]=3
+  // Enclose the marsh with hills and leave one low spillway to the south.
+  for(const p of brush(0,0,2))if(p[1]>-2&&key(...p)!=='0,2')map.cells[key(...p)]=2
   for(const k of ['0,0','1,0','0,1'])map.cells[k]=6
   land.ground(map)
   const before=land.elevation(0,0)

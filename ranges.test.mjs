@@ -43,16 +43,19 @@ test('Spurs fade into the plain and opposing slopes carve an open valley',t=>{
   const flat=row(3.6)
   for(let q=-4;q<=4;q++)paint(q,0)
   land.ground(w)
-  const flank=row(1.5),toe=row(2.2)
-  assert(mean(row(0))>mean(row(.9))+.6)
-  assert(mean(row(.9))>mean(flank)+.32)
-  assert(mean(flank)>mean(toe)+.18&&mean(toe)>.45)
+  // The shoulder belongs on the high side of the shared edge. The
+  // first lowland tile now contains the toe and the open valley floor.
+  const flank=row(.6),toe=row(1.25),floor=row(1.5)
+  assert(mean(row(0))>mean(row(.4))+.6)
+  assert(mean(row(.4))>mean(flank)+.32)
+  assert(mean(flank)>mean(toe)+.18&&mean(toe)>.39&&mean(toe)<.52)
   assert(Math.max(...flank)-Math.min(...flank)>.34)
   assert.deepEqual(row(3.6),flat)
   for(let q=-4;q<=4;q++)paint(q,2)
   land.ground(w)
   const valley=row(1.5)
-  assert(mean(valley)<mean(flank)-.1)
+  assert(mean(valley)<mean(floor))
+  assert(Math.max(...valley)<.5&&Math.max(...floor)<.5)
   assert(Math.max(...valley)<Math.min(...row(0),...row(3))-.7)
   assert(Math.min(...valley)>.2)
 })
@@ -172,4 +175,24 @@ test('A single mountain keeps its crest when it meets a lower feature',t=>{
   const changed=mesh()
   land.ground(w)
   assert.deepEqual(mesh(),changed)
+})
+
+test('High ground descends on its own side and levels out before the next center in all six directions',t=>{
+  const {w,land}=plain(t)
+  const rays=brush(0,0,1).filter(([q,r])=>q||r).map(c=>center(...c))
+  const mean=t=>rays.reduce((s,[x,z])=>s+land.elevation(x*t,z*t),0)/6
+  for(const [high,low] of [[3,21],[2,0],[5,4],[15,13],[28,23],[30,6],[10,12]]){
+    for(const k in w.cells)w.cells[k]=low
+    land.ground(w)
+    const flat=mean(1),edge=mean(.5),toe=mean(.8)
+    w.cells['0,0']=high
+    w.features=high===3?{'0,0':{heights:{land:4}}}:{}
+    land.ground(w,[[0,0]])
+    const top=mean(0)-flat
+    assert(top>.35,[high,low,top])
+    assert(mean(.5)-edge<top*.55,[high,low,mean(.5),top])
+    assert(mean(.8)-toe<.14,[high,low,mean(.8)])
+    assert(mean(1)-flat<.06,[high,low,mean(1)])
+    delete w.features
+  }
 })

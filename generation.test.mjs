@@ -112,6 +112,8 @@ test('Rapid history playback keeps the newest lake, heights, color and editable 
   const map=generate(931,'blank')
   for(const cell of brush(0,0,5))map.cells[key(...cell)]=0
   for(const k of ['-1,-2','0,-2','1,-2','2,-2'])map.cells[k]=3
+  // Enclose the marsh with hills and leave one low spillway to the south.
+  for(const p of brush(0,0,2))if(p[1]>-2&&key(...p)!=='0,2')map.cells[key(...p)]=2
   for(const k of ['0,0','1,0','0,1'])map.cells[k]=6
   land.ground(map)
   map.paths.push({type:'River',width:.32,linear:true,points:land.trace([-.3,-3])})
@@ -368,6 +370,8 @@ test('Distant shoreline edits retain stable lava and lake layouts and match clea
       paintCell(w,'0,0',editCell(w,'0,0',22,false,'Features'))
     }else{
       for(const k of ['-1,-2','0,-2','1,-2','2,-2'])w.cells[k]=3
+      // Enclose the marsh with hills and leave one low spillway to the south.
+      for(const p of brush(0,0,2))if(p[1]>-2&&key(...p)!=='0,2')w.cells[key(...p)]=2
       for(const k of ['0,0','1,0','0,1'])w.cells[k]=6
       land.ground(w)
       w.paths.push({type:'River',width:.32,linear:true,points:land.trace([-.3,-3])})
