@@ -6,7 +6,7 @@ import {groundChange} from './history-change.js'
 export function groundCache(){
   const field=groundField()
   let previous,ground,all=false
-  const dirty=new Set()
+  let dirty=new Set(),changed
   function update(world,source){
     if(source!==true){
       field.adopt(world,source)
@@ -23,15 +23,20 @@ export function groundCache(){
   }
   function commit(world,source){
     const result=update(world,source)
-    dirty.clear()
+    changed=all||source!==true?null:dirty
+    dirty=new Set()
     all=false
     return result
   }
   function brush(world){
-    const {base,dryColors,coast}=update(world,true)
+    update(world,true)
+    return patch(all?null:dirty)
+  }
+  function patch(indicesToSend){
+    const {base,dryColors,coast}=ground
     // A superseded reply might never reach the renderer. Include every
     // vertex touched since the last commit, including restored heights.
-    const count=all?base.length:dirty.size
+    const count=indicesToSend?.size??base.length
     const indices=new Uint32Array(count),values=new Float32Array(count*4)
     let i=0
     function pack(k){
@@ -40,9 +45,9 @@ export function groundCache(){
       for(let c=0;c<3;c++)values[i*4+c+1]=dryColors[k*3+c]
       i++
     }
-    if(all)for(let k=0;k<count;k++)pack(k)
-    else for(const k of dirty)pack(k)
+    if(indicesToSend)for(const k of indicesToSend)pack(k)
+    else for(let k=0;k<count;k++)pack(k)
     return {indices,values,coast}
   }
-  return {commit,brush}
+  return {commit,brush,patch,get changed(){return changed}}
 }

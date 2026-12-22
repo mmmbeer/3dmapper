@@ -1,3 +1,4 @@
+import {bindInput} from './dist/input.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'node:fs'
@@ -205,4 +206,38 @@ test('A depth-only brush commits once without rebuilding unrelated layers',t=>{
   }
   e.stroke([0,0]);e.stroke([3.5,0]);e.finish()
   assert.deepEqual(e.names(),['redraw','commit'])
+})
+
+test('Painting continues during generation and dependent strokes replay once in order',t=>{
+  globalThis.window={}
+  globalThis.document={activeElement:{blur(){}},getElementById:()=>({hidden:true})}
+  t.after(()=>{delete globalThis.window;delete globalThis.document})
+  const session={},mode=toolState(session),events=[]
+  const land={pending:true,snapshot:()=>({})}
+  const canvas={style:{},setPointerCapture(){},getBoundingClientRect:()=>({top:0})}
+  const edit={
+    stroke:p=>events.push(p),
+    finish(cancel){if(!cancel){land.pending=true;events.push('end')}session.drag=null}
+  }
+  bindInput(session,mode,{land,hit:(x,y)=>[x,y]},{clear(){},cursor(){}},{snapshot:()=>'{}'},canvas,null,null,edit)
+  const pen=x=>({pointerId:3,clientX:x,clientY:2,pointerType:'mouse'})
+  canvas.onpointerdown(pen(1))
+  canvas.onpointerup(pen(1))
+  assert.deepEqual(events,[[1,2],'end'])
+  mode.tool='Road'
+  for(const x of [2,4]){
+    canvas.onpointerdown(pen(x))
+    canvas.onpointermove(pen(x+1))
+    canvas.onpointerup(pen(x+1))
+    canvas.onlostpointercapture(pen(x+1))
+  }
+  assert.equal(events.length,2)
+  for(let i=0;i<2;i++){land.pending=false;session.drag.resume()}
+  assert.deepEqual(events,[[1,2],'end',[2,2],[3,2],'end',[4,2],[5,2],'end'])
+  canvas.onpointerdown(pen(6))
+  const resume=session.drag.resume
+  canvas.onpointercancel(pen(6))
+  land.pending=false
+  resume()
+  assert.equal(events.length,8)
 })

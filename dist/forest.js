@@ -62,8 +62,12 @@ export function forestField(w){
 
   // Jitter in map space. Changing a neighbor changes the survival chance
   // of a tree, never the positions or random streams of other candidates.
-  function visit(plant){
-    for(const bin of bins.values()){
+  function visit(plant,visitBin){
+    for(const [id,bin] of bins){
+      if(visitBin)visitBin(id,(bin.i+.5)*span,(bin.j+.5)*span,()=>scatter(bin))
+      else scatter(bin)
+    }
+    function scatter(bin){
       for(let a=0;a<steps;a++)for(let b=0;b<steps;b++){
         const i=bin.i*steps+a,j=bin.j*steps+b
         const x=(i+.11+.78*rand(i,j,w.seed+526))*spacing

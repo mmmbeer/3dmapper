@@ -1,3 +1,4 @@
+import {layoutInputs} from './layout-inputs.js'
 import {coverSamplers} from './climate.js'
 import * as T from './lib/three.module.min.js'
 import {sampleGrid} from './generation-core.js'
@@ -16,7 +17,8 @@ export function districtLayout(world,ground,n,basin,routes,mesh,{pixels,now}){
   const {heights,colors,bridges,strokes}=mesh
   const mask=maskSampler(pixels)
   const pos=lattice(heights,n)
-  const raw=(x,z)=>sampleGrid(x,z,pos,n)
+  const reads=layoutInputs(n)
+  const raw=(x,z)=>{reads.sample(x,z);return sampleGrid(x,z,pos,n)}
   const river=(x,z)=>water?.wet(x,z)||mask.river(x,z)
   const patch=gradeRoads(colors,{strokes},raw,river,world.villages,n)
   const fine=patch&&roadSampler(patch)
@@ -30,13 +32,14 @@ export function districtLayout(world,ground,n,basin,routes,mesh,{pixels,now}){
     delta.update(now)
     markLava(lava,flows)
   }
-  const coast={farms:farmCache(),channels,lake:water?.wet,ocean:basin.ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12)}
+  const ocean=source=>(x,z)=>{reads.sample(x,z);return source.ocean(x,z)}
+  const coast={farms:farmCache(),channels,lake:water?.wet,ocean:ocean(basin),blocked:(x,z)=>onBridge(bridges,x,z,.12)}
   const inputs=[network,height,occupied,river,coast]
-  const districts=planDistricts(world,...inputs)
-  return {inputs,districts,patch,flows,now,delta,pos}
+  const districts=planDistricts(reads.track(world),...inputs)
+  return {reads,heights,ocean,inputs,districts,patch,flows,now,delta,pos}
 }
 
-export function scatter(world,ground,n,mesh,layout,plan,models){
+export function scatter(world,ground,n,mesh,layout,plan,models,cache){
   const {inputs:[network,height,trail,river,{channels}],patch}=layout
   const sample=data=>{
     const field={getY:i=>data[i]}
@@ -44,5 +47,5 @@ export function scatter(world,ground,n,mesh,layout,plan,models){
   }
   const cover=coverSamplers(ground,sample)
   return buildScenery(world,height,trail,mesh.bridges,channels.filter(c=>c.delta),network,
-    channels,plan,models,ground.coast,patch?.clearance,sample(mesh.wet),cover)
+    channels,plan,models,ground.coast,patch?.clearance,sample(mesh.wet),cover,cache)
 }

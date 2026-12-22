@@ -26,6 +26,7 @@ export function viewport(session,canvas,overlay,pen,clear){
   scene.add(sun,new T.HemisphereLight(0xe3f2ff,0xa9b7d4,1.52))
   let progress
   const land=terrain(scene,{
+    preview:()=>redraw(),
     busy(value){
       clearTimeout(progress)
       canvas.setAttribute('aria-busy',String(value))
@@ -35,6 +36,7 @@ export function viewport(session,canvas,overlay,pen,clear){
     ready(){
       if(!session.drag)clear()
       redraw(true)
+      if(session.drag?.resume)queueMicrotask(session.drag.resume)
     }
   })
   let W,H,zoom=1,yaw=0,pitch=53*Math.PI/180,dist=40,target=new T.Vector3(),queued=null

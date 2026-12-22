@@ -22,6 +22,40 @@ export function instanceBatch(){
     next.set(array)
     return next
   }
+  let recording
+  function reserve(shape,count){
+    let part=parts.get(shape)
+    if(!part){
+      part={count:0,matrices:new Float32Array(16*32),colors:new Float32Array(3*32)}
+      parts.set(shape,part)
+    }
+    while((part.count+count)*16>part.matrices.length){
+      part.matrices=grow(part.matrices)
+      part.colors=grow(part.colors)
+    }
+    return part
+  }
+  // Copy only the newly written ranges. The batch itself is transferred
+  // to the renderer, so keeping views into its buffers would detach them.
+  function capture(generate){
+    recording=new Map()
+    generate()
+    const chunk=recording
+    recording=null
+    for(const [shape,start] of chunk){
+      const {matrices,colors,count}=parts.get(shape)
+      chunk.set(shape,{count:count-start,matrices:matrices.slice(start*16,count*16),colors:colors.slice(start*3,count*3)})
+    }
+    return chunk
+  }
+  function append(chunk){
+    for(const [shape,{matrices,colors,count}] of chunk){
+      const part=reserve(shape,count)
+      part.matrices.set(matrices,part.count*16)
+      part.colors.set(colors,part.count*3)
+      part.count+=count
+    }
+  }
   function place(shape,tint,x,y,z,sx,sy,sz,angle=0,tilt=0,rise=0){
     dummy.position.set(x,y,z)
     dummy.rotation.set(0,angle,tilt,'YXZ')
@@ -29,20 +63,13 @@ export function instanceBatch(){
     dummy.updateMatrix()
     // Transfer bank elevation differences to the deck along local Z.
     dummy.matrix.elements[9]+=rise
-    let part=parts.get(shape)
-    if(!part){
-      part={count:0,matrices:new Float32Array(16*32),colors:new Float32Array(3*32)}
-      parts.set(shape,part)
-    }
-    if(part.count*16===part.matrices.length){
-      part.matrices=grow(part.matrices)
-      part.colors=grow(part.colors)
-    }
+    const part=reserve(shape,1)
+    if(recording&&!recording.has(shape))recording.set(shape,part.count)
     dummy.matrix.toArray(part.matrices,part.count*16)
     color.set(tint).toArray(part.colors,part.count*3)
     part.count++
   }
-  return {place,parts}
+  return {place,parts,capture,append}
 }
 
 // The worker transfers these buffers. Bind the active ranges directly.

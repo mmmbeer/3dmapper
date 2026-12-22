@@ -10,7 +10,7 @@ const pines=['#1c6950','#28794a','#165d4a','#358a4e','#196954','#509944']
 const oak=['#88bb36','#bace45','#6ba93c','#669f2d','#e5ad39']
 const stones=['#858682','#a7a399','#73767c','#646970']
 
-export function vegetation({w,height,trail,models,place,reserved,allowed,wetAt,cover,channels,coast,network}){
+export function vegetation({visit,w,height,trail,models,place,reserved,allowed,wetAt,cover,channels,coast,network}){
   const sample=habitat(w,cover,wetAt)
   const color=new T.Color()
   let serial=0,seed=w.seed
@@ -88,7 +88,7 @@ export function vegetation({w,height,trail,models,place,reserved,allowed,wetAt,c
   }
 
   riverPalms()
-  forestField(w).visit(stand)
+  forestField(w).visit(stand,visit)
   scatterCells()
   shoreline()
 
@@ -143,7 +143,13 @@ export function vegetation({w,height,trail,models,place,reserved,allowed,wetAt,c
   }
 
   function scatterCells(){
-    for(const k of Object.keys(w.cells))scatterCell(k)
+    for(const k of Object.keys(w.cells)){
+      if(!visit||isWater(w.cells[k])&&w.cells[k]!==20)scatterCell(k)
+      else{
+        const [x,z]=center(...k.split(',').map(Number))
+        visit(k,x,z,()=>scatterCell(k))
+      }
+    }
 
     function scatterCell(k){
       const feature=w.features?.[k],forest=wooded(w,k),volcano=feature?.volcano

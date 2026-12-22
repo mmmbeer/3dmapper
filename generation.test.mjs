@@ -5,7 +5,7 @@ import {farmCache} from './dist/farm-cache.js'
 import {distance} from './dist/landmarks.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Worker as NodeWorker} from 'node:worker_threads'
+import {setup} from './worker-fixture.mjs'
 import {Scene} from './dist/lib/three.module.min.js'
 import {terrain} from './dist/terrain.js'
 import {generate,brush,key} from './dist/world.js'
@@ -57,49 +57,6 @@ test('History distinguishes layers and keeps references for untouched routes and
   painted.features={...painted.features,'1,-2':{forest:true}}
   assert.deepEqual(historyChange(map,painted),{layer:'ground',cells:[[1,-2]]})
 })
-
-function setup(t){
-  const sent=[],errors=[]
-  const ctx=new Proxy({getImageData(x,y,width,height){
-    const data=new Uint8ClampedArray(width*height*4)
-    for(let i=0;i<width*height;i+=31)data[i*4+2]=data[i*4+3]=255
-    return {data}
-  }},{get:(o,k)=>o[k]??(()=>{})})
-  globalThis.document={createElement:()=>({getContext:()=>ctx})}
-  globalThis.Path2D=class{moveTo(){} lineTo(){}}
-  // Exercise the real module and structured-clone protocol in a separate
-  // thread, including browser-style initialization and transfers.
-  globalThis.Worker=class{
-    constructor(url){
-      const source=`
-        import {parentPort} from 'node:worker_threads'
-        globalThis.self={postMessage:(value,transfer)=>parentPort.postMessage(value,transfer)}
-        await import(${JSON.stringify(url.href)})
-        parentPort.on('message',data=>self.onmessage({data}))`
-      this.thread=new NodeWorker(new URL('data:text/javascript,'+encodeURIComponent(source)))
-      t.after(()=>this.terminate())
-      this.thread.on('message',data=>this.onmessage({data}))
-      this.thread.on('error',error=>{errors.push(error);this.onerror(error)})
-    }
-    postMessage(data,transfers){
-      sent.push([data.type,!!data.base,!!data.surface])
-      this.thread.postMessage(data,transfers)
-    }
-    terminate(){return this.thread.terminate()}
-  }
-  t.after(()=>{delete globalThis.document;delete globalThis.Path2D;delete globalThis.Worker})
-  let resolve
-  const land=terrain(new Scene(),{busy(){},ready:()=>resolve?.()})
-  async function run(fn){
-    const done=new Promise(r=>{resolve=r})
-    fn()
-    assert(land.pending)
-    await done
-    assert.deepEqual(errors,[])
-    assert(!land.pending)
-  }
-  return {land,run,sent}
-}
 
 function instances(land){
   const arrays=[]
@@ -303,5 +260,88 @@ test('Water depth strokes skip worker layout and survive the next route edit', {
   compare(land,w)
   w.paths.push({type:'Road',kind:'trail',width:.18,linear:true,points:[[0,0],[1,1]]})
   await run(()=>land.paths(w.paths))
+  compare(land,w)
+})
+
+test('Remote land reuses the accepted roadbed and districts. Local edits invalidate them',async t=>{
+  const {land,run,sent}=setup(t),w=generate()
+  w.rural=[[1,1,'Field',[[1,1],[2,1],[2,2],[1,2]]]]
+  await run(()=>land.rebuild(w))
+  const plan=land.plan,roadbed=land.snapshot().surface
+  assert(roadbed)
+  function stamp(k,id){
+    paintCell(w,k,editCell(w,k,id,false,'Land'))
+    land.brushGround(w)
+    land.paths(w.paths)
+  }
+  await run(()=>stamp('12,-4',0))
+  assert.equal(land.plan,plan)
+  assert.equal(land.snapshot().surface,roadbed)
+  assert.deepEqual(sent.map(a=>a[0]),['routes','places','routes'])
+  compare(land,w)
+  await run(()=>stamp('2,0',3))
+  assert.notEqual(land.plan,plan)
+  assert.notEqual(land.snapshot().surface,roadbed)
+  compare(land,w)
+})
+
+test('Cached stands match a clean generation across rapid clicks, segment edits and undo',async t=>{
+  const {land,run}=setup(t),w=generate(931,'blank')
+  for(const p of brush(0,0,5)){
+    const k=key(...p)
+    w.cells[k]=0
+    paintCell(w,k,editCell(w,k,1,false,'Features'))
+  }
+  await run(()=>land.rebuild(w))
+  const original=structuredClone(w)
+  const plan=land.plan
+  const change=(k,id,remove,segment)=>{
+    assert(paintCell(w,k,editCell(w,k,id,remove,'Features',segment)))
+    land.brushGround(w)
+    land.paths(w.paths)
+  }
+  await run(()=>{
+    change('-3,0',1,true,3)
+    change('4,0',1,true)
+    change('0,0',2,false)
+  })
+  assert.equal(land.plan,plan)
+  compare(land,w)
+  await run(()=>change('4,0',1,false,2))
+  compare(land,w)
+  await run(()=>land.replay(original,historyChange(w,original)))
+  compare(land,original)
+})
+
+test('Settlement probes match uncarved ground during an unfinished stroke',async t=>{
+  const {land,run}=setup(t),w=generate()
+  await run(()=>land.rebuild(w))
+  const reference=terrain(new Scene())
+  for(const id of [7,3,0]){
+    paintCell(w,'2,0',editCell(w,'2,0',id,false,'Land'))
+    land.brushGround(w)
+    reference.ground(w)
+    const sample=land.settlementGround(w)
+    for(const [x,z] of [...w.villages,[3.612,.035],[0,0],[28,29]]){
+      assert.equal(sample(x,z),reference.elevation(x,z))
+    }
+  }
+  await run(()=>land.paths(w.paths))
+  compare(land,w)
+})
+
+test('Fast clicks show a ground patch before layout without completing a cancelled request',async t=>{
+  const previews=[]
+  const {land,run}=setup(t,()=>previews.push([land.pending,land.elevation(0,0)]))
+  const w=generate(931,'blank')
+  await run(()=>land.rebuild(w))
+  await run(()=>{
+    for(const id of [0,3]){
+      paintCell(w,'0,0',editCell(w,'0,0',id,false,'Land'))
+      land.brushGround(w)
+      land.paths(w.paths)
+    }
+  })
+  assert.deepEqual(previews,[[true,land.elevation(0,0)]])
   compare(land,w)
 })

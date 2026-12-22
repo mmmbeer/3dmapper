@@ -213,8 +213,12 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     // the stroke. Only that edit requires an immediate elevation sample.
     const affected=v=>!v[5]&&changes.some(c=>distance(center(...c),v)<2.7)
     const check=!mode.segmentMode()&&session.map.villages.some(affected)
-    const redraw=()=>view.redraw(true)
-    if(!check&&view.land.brushGround?.(session.map,live?redraw:null))return
+    const redraw=()=>view.redraw()
+    if(view.land.background&&check){
+      const elevation=view.land.settlementGround(session.map)
+      session.map.villages=session.map.villages.filter(v=>!affected(v)||elevation(v[0],v[1])>.18)
+    }
+    if((!check||view.land.background)&&view.land.brushGround?.(session.map,live?redraw:null))return
     view.land.ground(session.map,changes)
     if(check)session.map.villages=session.map.villages.filter(v=>!affected(v)||view.land.elevation(v[0],v[1])>.18)
     if(live)redraw()

@@ -1,5 +1,35 @@
 # Hexgrove performance review
 
+## Editing latency after version 54
+
+A second stroke could run the unfinished worker job again on the UI thread. Painting now uses the displayed surface. Tools that require a current network or district wait for the worker and replay their samples in order. Ground changes near point settlements sample just the supporting triangles before saving. Short clicks can display a ground patch before the final scene arrives. Only the finished edit requests updated shadows.
+
+The worker tracks terrain samples and cell values read during road grading, town planning and farm placement. It checks the completed layout revision, routes, bridges, local terrain and land use before reusing a roadbed, plan and painted atlas. This removes the second worker request on qualifying edits. Affected layouts, active volcanoes and river-fed lakes retain the complete pass. The renderer keeps the previous water and roads during a brush preview. Features that depend on the result can appear a frame or more after the initial ground.
+
+Trees and ground cover reuse packed transforms by forest bin and hex. Reuse requires a matching layout and model mode. Changes to ridges, wetness, soil or adjacent cells invalidate nearby entries. The cache retains one layout and trades additional memory for lower placement time. Coast calculations reuse unchanged wave inputs and limit shoreline sweeps to the bounds of land and enclosed water with a margin for propagation and gradients.
+
+### Reproduce the comparison
+
+Run `node benchmark-edits.mjs` under Node 24. For the baseline, copy that script and `worker-fixture.mjs` beside the original dist directory at Site commit `ae86790`. Run baseline, updated, updated, baseline in separate processes. Each run discards the first three edits and measures the next eleven per map. The table shows medians over 22 edits per version on a shared host. Times start at brush submission. The first patch is available for display before the final ready callback.
+
+| Scenario | Version 54 ready | Updated ready | Updated first patch |
+| --- | ---: | ---: | ---: |
+| Add grassland away from Emerald Reach settlements | 192.5 ms | 72 ms | 8.5 ms |
+| Remove individual forest segments in 331 wooded hexes | 116.5 ms | 31 ms | 6 ms |
+| Add grassland starting from a blank sea | 26.5 ms | 17 ms | 5 ms |
+
+The recorded measurements use a real worker, a private landscape pack and synthetic canvas pixels. The benchmark runs with procedural scenery when the optional pack is absent. Compare runs that use the same scenery mode. It excludes GPU rendering, actual canvas readback, input handling and storage. Results vary with map content and device. The browser check covered painting land, adding forest and undoing both edits. Run `node --test --test-concurrency=3 *.test.mjs` for regressions. Tests compare worker results to clean generation and check invalidation, cancellation and ordered input.
+
+### Remaining issues in estimated impact order
+
+1. **Medium.** Hydrology still runs across the grid. Changes that affect routes, flooded basins, lava or settlement inputs can require complete planning. A new stroke can supersede a result but cannot interrupt a calculation already running.
+2. **Medium.** Route changes still repaint and upload a 3,072 by 3,072 texture. Final shadow passes, paving and currents can cost more on integrated GPUs. Measure frame time and upload costs on target hardware.
+3. **Low to medium.** Some full terrain arrays still cross the worker boundary. Dense imports increase peak memory. Profile retained buffers before changing transfer ownership.
+4. **Low for routine painting.** Releasing complex route or region drawings before the preview is ready, seeding island rivers and exporting PNGs can still require synchronous work.
+5. **Low for typical maps.** Saving the current map and bounded undo history still uses synchronous browser storage. Large imported maps and long stroke histories are the main cases to monitor.
+
+## Earlier reviews
+
 The baseline is Site version 33, commit `1481a10`. Reproduce the checks with Node 24 and `node --test *.test.mjs`. The application is a static browser editor. Its runtime has no separate service processes. All app modules are reachable from the entry point. The import map now gives each one a single versioned URL. No unused service or deprecated runtime script needed removal.
 
 ## Changes
@@ -61,7 +91,7 @@ These warm edits reuse the same map seed. An earlier implementation that rebuilt
 
 Regression tests compare terrain heights and colors, rivers, lakes, bridges, place plans, lava paths, instance transforms and colors against synchronous generation. They exercise real worker messages, transferred buffers, coalesced brush samples, late replies, undo, town identity and final route endpoints.
 
-## Remaining work by estimated impact
+## Remaining work recorded at version 36
 
 1. **Large edits and cold starts.** A global route or terrain change can still trigger map-wide hydrology, grading and settlement work. A running job must finish before the worker takes the newest queued edit. Some large arrays are copied to keep both the worker and renderer able to sample the terrain. Profile interruption latency and peak memory on dense imports.
 2. **Graphics and animation.** The browser still paints and uploads a full route texture, draws detailed paving and refreshes a 2,048-square shadow map. Visible effects restore a full framebuffer. Measure GPU time and texture transfer on integrated and mobile devices before changing visual quality.

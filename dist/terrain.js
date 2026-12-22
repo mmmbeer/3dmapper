@@ -6,7 +6,7 @@ import {kit} from './optional-kit.js'
 import {castleGate} from './models.js'
 import {setValley} from './valleys.js'
 import {siteLayout,restoreHeight,springLines} from './preview-plans.js'
-import {shapeMesh} from './mesh-generation.js'
+import {shapeMesh,groundField} from './mesh-generation.js'
 import {routeLava,markLava,lavaKey} from './volcanic-terrain.js'
 import {paving,defaultScale} from './paving.js'
 import {gradeRoads,attachRoads} from './roadbed.js'
@@ -129,24 +129,32 @@ export function terrain(scene,events){
     client.changedDepth()
     return true
   }
+  let probeField
+  function settlementGround(w){
+    const field=(probeField??=groundField()).probe(w)
+    return (x,z)=>sampleGrid(x,z,field,N)
+  }
+  let showPatch=false
   function brushGround(w,redraw){
     if(!client.available)return false
     awaitingGround=true
     world=w
     basin=fieldWater=null
-    client.brush(w,redraw&&(({indices,values,coast:next})=>{
-      clearLava()
-      clearSurface()
-      clipped=undefined
-      coast=next
-      for(let i=0;i<indices.length;i++){
-        pos.setY(indices[i],values[4*i])
-        color.setXYZ(indices[i],values[4*i+1],values[4*i+2],values[4*i+3])
-      }
-      pos.needsUpdate=color.needsUpdate=true
-      redraw()
-    }))
+    showPatch=true
+    client.brush(w,redraw&&(patch=>applyPatch(patch,redraw)))
     return true
+  }
+  function applyPatch({indices,values,coast:next},redraw){
+    showPatch=false
+    // Keep the committed roadbed, atlas and water visible during painting.
+    // The final route pass replaces them only if their inputs changed.
+    coast=next
+    for(let i=0;i<indices.length;i++){
+      pos.setY(indices[i],values[4*i])
+      color.setXYZ(indices[i],values[4*i+1],values[4*i+2],values[4*i+3])
+    }
+    pos.needsUpdate=color.needsUpdate=true
+    redraw()
   }
   const scale=atlas.width/span
   let bridges=[],network,planner,models
@@ -216,7 +224,9 @@ export function terrain(scene,events){
   }
   const lavaCells=new Set()
   function paths(list){
-    const state={world,ground:{...fields,coast,vents},full:awaitingGround,n:N,basin,field:fieldWater}
+    const progress=awaitingGround&&showPatch&&events?.preview?patch=>applyPatch(patch,events.preview):undefined
+    showPatch=false
+    const state={progress,world,ground:{...fields,coast,vents},full:awaitingGround,n:N,basin,field:fieldWater}
     if(list===world.paths&&client.routes(state,data=>{
       if(data.ground){
         adopt(world,data.ground)
@@ -228,8 +238,17 @@ export function terrain(scene,events){
       const result=restoreRoutes(data,world,vents,base,N,basin,fieldWater)
       basin=result.basin
       if(data.sea)basin.waves={exposure:data.exposure,shore:data.shore}
-      applyRoutes(result,data.mesh)
-      client.places(world,finishLayout,mask)
+      applyRoutes(result,data.mesh,data.reused)
+      if(data.reused){
+        waves.refresh(basin.sea,water?.lakes,basin.waves)
+        current?.dispose()
+        current=currents(scene,channels,elevation,tex)
+        tiles?.dispose()
+        tiles=paving(scene,clipped,world,elevation,onRiver,bridges,tileScale)
+        lastTown=undefined
+        plan.rural.forEach((f,i)=>{f.item=world.rural[data.items[i]]})
+        scenery(data.scenery)
+      }else client.places(world,finishLayout,mask)
     }))return
     client.invalidate()
     if(awaitingGround)ground(world)
@@ -242,9 +261,9 @@ export function terrain(scene,events){
     attachSurface({patch})
     layout()
   }
-  function applyRoutes(result,data){
+  function applyRoutes(result,data,reused=false){
     clearLava()
-    clearSurface()
+    if(!reused)clearSurface()
     network=result.network
     water=result.water
     channels=result.channels
@@ -258,6 +277,7 @@ export function terrain(scene,events){
     planner=null
     bridges=data.bridges
     clipped={...network,strokes:data.strokes}
+    if(reused)return
     paintRoutes()
     mask=routeMask(ctx,atlas.width,scale,clipped,channels,water?.lakes,fieldWater)
     lavaCells.clear()
@@ -407,7 +427,7 @@ export function terrain(scene,events){
   const movable=(p,id)=>canMove(plan,world,elevation,nearPath,p,id)
   const previewRegion=item=>regionProposal(item,plan,world,network,elevation,nearPath,onRiver)
   return {
-    paintDepth,brushGround,preview,get background(){return client.available},get loadingGround(){return awaitingGround},refreshPlaces,advance,finishPending:client.finish,get pending(){return client.pending},
+    paintDepth,settlementGround,brushGround,preview,get background(){return client.available},refreshPlaces,advance,finishPending:client.finish,get pending(){return client.pending},
     get growing(){return !!delta?.growing},
     setPavingScale,detail:(cam,h)=>tiles?.update(cam,h),previewRegion,previewRural,
     get motion(){return motion},get flows(){return flows},
