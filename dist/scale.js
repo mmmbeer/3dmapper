@@ -22,11 +22,14 @@ const weight=(w,min,max)=>Math.max(min,Math.min(max,w*Math.sqrt(3)/defaultMiles*
 export const roadWeight=(w,fine=true)=>weight(10*w,fine?.013:.033,.20)
 export const riverWeight=w=>weight(13*w,.029,.48)
 
-// Limit density at continental scales. A terrain triangle is .2 units
-// across, and an arbitrarily dense forest would hide the ground entirely.
+// Doubling miles across a hex quadruples its area. Beyond 120 miles,
+// taper the increase to six sites per hex to respect the .2-unit mesh.
 export function landscapeScale(w){
   const ratio=(w.hexMiles??defaultMiles)/defaultMiles
-  const spacing=Math.max(.62,Math.min(1.35,ratio**-.53))
-  return {spacing,peakScale:spacing**.72,featureSize:spacing**.5,size:spacing*(w.sceneryPercent??100)/100,
-    density:1/(spacing*spacing),extra:Math.min(6,Math.max(0,(ratio-1)*3))}
+  const density=ratio>2?6-4/ratio:ratio>=1?ratio*ratio:Math.max(1/1.35**2,ratio**1.06)
+  const spacing=1/Math.sqrt(density),blend=Math.min(1,Math.max(0,(ratio-1)*2))
+  // Retain the alpine color bands above the shared ridge shoulder.
+  const snowLift=.72*Math.max(0,1/spacing-1)
+  return {spacing,density,blend,snowLift,size:spacing*(w.sceneryPercent??100)/100,
+    peakScale:ratio>1?spacing:spacing**.72,featureSize:spacing**.5}
 }

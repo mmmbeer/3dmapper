@@ -1,7 +1,7 @@
 import {landscapes} from './landscape-brushes.js'
 import {woods} from './segments.js'
 
-const legacy={1:'forest',2:'hill',3:'mountain',14:'oasis',22:'volcano'}
+const legacy={1:'forest',2:'hill',3:'mountain',14:'oasis',22:'volcano',51:'icebergs'}
 const nameOf=id=>landscapes[id]?.[0]??legacy[id]
 const next=n=>n%2147483646+1
 
@@ -20,6 +20,7 @@ function present(f,name,slot){
     case 'hill':return slot?f.hills&bit:f.relief===2
     case 'mountain':return slot?f.peaks&bit:f.relief===3
     case 'oasis':return slot?f.pools&bit:f.oasis
+    case 'icebergs':return !slot&&f.icebergs
     case 'volcano':return !slot&&f.volcano
     default:return Object.hasOwn(f.landscape??{},name)&&(slot?f.landscape[name]?.[slot]:true)
   }

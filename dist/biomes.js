@@ -8,7 +8,7 @@ const profiles=[
  ['Hills','#87b34e',.9,.21,4,.25],
  ['Mountains','#777989',1.08,1.5,0,1],
  ['Desert','#f0bf69',.38,.09,2],
- ['Snow','#e1f1ff',.93,.77,5,.47],
+ ['Snow','#e5f4ff',.39,.77,5],
  ['Marsh','#78a880',.21,1.8,8],
  ['Water','#237baa',-.39,1.25,0],
  ['Forested hills','#598c3f',.81,.72,15,.26],
@@ -33,7 +33,7 @@ const profiles=[
  ['Badlands','#bf6947',.56,1.26,4],
  ['Plateau','#ac9c68',.83,.48,3],
  ['Dunes','#e9ad56',.42,.62,1],
- ['Glacier','#9bd5ec',1.03,2.65,0],
+ ['Glacier','#75cfe7',1.03,2.65,0],
  ['Beach','#ffdc92',.24,.28,1],
  ['Lava field','#574e54',.46,1.35,6,.12],
  ['Salt flats','#e6dbcc',.32,.23,0],
@@ -50,9 +50,10 @@ export const terrainFamilies={
   'Cold regions':[12,5,30]
 }
 export const landBrushes=Object.values(terrainFamilies).flat()
-export const groups={Land:landBrushes.filter(i=>![1,8,9,10].includes(i)),Features:[1,2,3,22,14,...landscapeIds],Coast:[7,18,19,20,17]}
+export const groups={Land:landBrushes.filter(i=>![1,8,9,10].includes(i)),Features:[1,2,3,22,14,51,...landscapeIds],Coast:[7,18,19,20,17,51]}
 export const brushNames=[...biomes]
 brushNames[22]='Volcano'
+brushNames[51]='Icebergs'
 for(const id of landscapeIds)brushNames[id]=landscapes[id][1]
 export const barren=id=>[27,29,30,31,32,33].includes(id)
 export const wetland=id=>id===6||id===13||id===26

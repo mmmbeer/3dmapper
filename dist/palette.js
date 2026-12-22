@@ -184,7 +184,7 @@ export function bindPalette(session,mode,view,overlay,store,canvas,openClimate){
     if(b.dataset.biome){
       const old=mode.biome
       mode.biome=Number(b.dataset.biome)
-      if(mode.category==='Features'&&(old===22)!==(mode.biome===22))select(mode.tool)
+      if(old===51||mode.biome===51||mode.category==='Features'&&(old===22)!==(mode.biome===22))select(mode.tool)
       else for(const item of panel.querySelectorAll('[data-biome]'))pressed(item,item===b)
       if(b.dataset.options)options.open(panel.querySelector('[data-options="'+mode.biome+'"]'))
     }

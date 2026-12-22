@@ -1,3 +1,4 @@
+import {icebergs} from './icebergs.js'
 import {landscapeScale} from './scale.js'
 import {inSite} from './outlines.js'
 import {windmills} from './windmills.js'
@@ -106,6 +107,9 @@ export function displayScenery(group,models,{parts,mills}){
 export function buildScenery(w,height,trail,bridges,branches,network,channels,plan,models,coast,roadClearance=[],wetAt=()=>0,cover,cache){
   const batch=instanceBatch(),{place,parts}=batch
   const {reserved,allowed,zones}=clearance(w,plan,trail,roadClearance)
+  for(const b of icebergs(w,height,plan.ports)){
+    place('berg'+b.shape,0xffffff,b.x,0,b.z,b.size,b.h,b.size*b.width,b.angle)
+  }
   farmland(plan,height,place)
   const {size}=landscapeScale(w)
   // Scale around the ground contact, including trunk/canopy offsets on

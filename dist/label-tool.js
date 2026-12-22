@@ -73,7 +73,7 @@ export function labelTool(session,mode,view,store){
   }
   let dirty=false
   function draw(target=ctx,exporting=false){
-    if(layer.hidden)return
+    if(layer.hidden&&!exporting)return
     if(!exporting){
       remove.hidden=true
       if(!boxes.length&&!session.map.labels?.length&&!editing&&!dirty)return
@@ -108,8 +108,8 @@ export function labelTool(session,mode,view,store){
         color:ink(draft.color),font:fonts[draft.font]})
     }
   }
-  function exportImage(canvas){
-    if(layer.hidden||!session.map.labels?.length)return canvas
+  function exportImage(canvas,include=!layer.hidden){
+    if(!include||!session.map.labels?.length)return canvas
     const image=document.createElement('canvas')
     image.width=canvas.width;image.height=canvas.height
     const pen=image.getContext('2d')
@@ -276,5 +276,18 @@ export function labelTool(session,mode,view,store){
     $('view').style.cursor='crosshair'
     draw()
   }
-  return {draw,bind,pick,begin,move,finish,exportImage}
+  function printLabels(canvas,{cam,W,H}){
+    const pen=canvas.getContext('2d'),scale=Math.max(W,H)/Math.max(view.W,view.H)
+    const width=W/scale,height=H/scale
+    pen.save()
+    pen.scale(canvas.width/width,canvas.height/height)
+    for(const label of session.map.labels??[]){
+      const {x,z}=label
+      v.set(x,view.land.elevation(x,z),z).project(cam)
+      if(v.z< -1||v.z>1)continue
+      drawBanner(pen,label,(1+v.x)*width/2,(1-v.y)*height/2,Math.min(310,width-12),false)
+    }
+    pen.restore()
+  }
+  return {draw,bind,pick,begin,move,finish,exportImage,printLabels}
 }

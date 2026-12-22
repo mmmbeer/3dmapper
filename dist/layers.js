@@ -1,3 +1,5 @@
+import {defaultBerg,validBerg} from './icebergs.js'
+import {inGrid} from './world.js'
 import {validVariations,pruneVariations,varyFeature} from './feature-variants.js'
 import {landscapes,validLandscape,editLandscape} from './landscape-brushes.js'
 import {applyHeight,validHeights} from './peak-levels.js'
@@ -24,6 +26,7 @@ export function validFeatures(base,f){
     f={...f}
     delete f.variations
   }
+  if('icebergs' in f)return isWater(base)&&Object.keys(f).length===1&&validBerg(f.icebergs)
   if('flowLimit' in f){
     if(!f.volcano||!Number.isInteger(f.flowLimit)||f.flowLimit<1||f.flowLimit>4)return false
     f={...f}
@@ -62,6 +65,16 @@ export function splitGenerated(w){
 // A single elevation layer, independent tree cover, and a removable crater.
 // A volcano raises its own cone but remembers the relief under it.
 export function editCell(w,k,id,remove=false,category,index,level=0,flowLimit=0,settings={}){
+  if(w.gridSize&&!inGrid(w,...k.split(',').map(Number)))return {reason:'Outside the map'}
+  if(id===51){
+    const [base,old]=layers(w,k)
+    if(!isWater(base)||old.volcano)return {reason:'Choose open water'}
+    if(index!==undefined)return {reason:'Choose a whole hex'}
+    if(remove&&!old.icebergs)return {reason:'No icebergs here'}
+    const berg=settings[id]??defaultBerg
+    const same=old.icebergs?.kind===berg.kind&&old.icebergs?.count===berg.count
+    return {base,f:remove?{}:{...old,icebergs:{...berg}},same:!remove&&same,waterFeature:true}
+  }
   if(Object.hasOwn(landscapes,id)){
     const [base,old]=layers(w,k)
     if(!groups.Land.includes(base))return {reason:'Paint land first'}
@@ -81,6 +94,11 @@ export function editCell(w,k,id,remove=false,category,index,level=0,flowLimit=0,
 }
 function changeLayer(w,k,id,remove,category,index){
   const [base,old]=layers(w,k),f={...old}
+  if(f.icebergs){
+    if(id===22&&!remove)return {reason:'Remove the icebergs first'}
+    if(isWater(id)&&category!=='Erase')return {base:id,f,same:w.cells[k]===id&&w.autoWater?.[k]===undefined}
+    delete f.icebergs
+  }
   // Composite land brushes write ordinary editable layers. A subsequent
   // feature stroke can remove the canopy or hills without losing the soil.
   // Forest over a peak or a lava bed adds cover without replacing the
@@ -100,7 +118,7 @@ function changeLayer(w,k,id,remove,category,index){
     if(!groups.Land.includes(id)){
       const reset=category==='Erase',automatic=w.autoWater?.[k]!==undefined
       const same=reset?automatic||w.cells[k]===undefined:!automatic&&w.cells[k]===id
-      return {base:id,f:{},same:!old.volcano&&same,reset}
+      return {base:id,f:{},same:!old.volcano&&!old.icebergs&&same,reset}
     }
     if(id!==4){delete f.oasis;delete f.pools}
     if([11,25,26].includes(id)){
@@ -136,6 +154,13 @@ function changeLayer(w,k,id,remove,category,index){
 }
 export function paintCell(w,k,edit,submerge=false){
   if(edit.reason||edit.same&&!submerge)return false
+  if(edit.waterFeature){
+    // Keep the automatic shelf editable, even on previously implicit sea.
+    if(w.cells[k]===undefined)(w.autoWater??={})[k]=7
+    store(w,k,edit.base,edit.f)
+    if(!edit.f.icebergs&&w.autoWater?.[k]!==undefined)refreshShelf(w,k)
+    return true
+  }
   const wasLand=isLand(w,k)
   if(w.autoWater&&w.autoWater[k]!==undefined){
     delete w.autoWater[k]

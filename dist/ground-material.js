@@ -54,11 +54,15 @@ export function soilMap(fields,n){
   const pixels=new Uint8Array((n+1)**2*4)
   const map=new T.DataTexture(pixels,n+1,n+1)
   map.minFilter=map.magFilter=T.LinearFilter
-  const crust=new T.DataTexture(fields.lava,n+1,n+1,T.RedFormat)
+  const minerals=new Uint8Array((n+1)**2*4)
+  const crust=new T.DataTexture(minerals,n+1,n+1)
   crust.minFilter=crust.magFilter=T.LinearFilter
   function refresh(){
     crust.needsUpdate=true
     for(let k=0;k<fields.marsh.length;k++){
+      minerals[4*k]=fields.lava[k]
+      minerals[4*k+1]=fields.glacial[k]
+      minerals[4*k+2]=fields.snowfield[k]
       pixels[4*k]=fields.marsh[k]
       pixels[4*k+1]=Math.round(255*fields.arid[k])
       pixels[4*k+2]=fields.frost[k]
@@ -97,7 +101,21 @@ export const landColor=`
     fen=mix(fen,vec3(.038,.171,.162)*(.98+.33*specks+.42*patchwork.g),pools);
     soil=mix(soil,fen,.84*wet);
     // World-space fissures join across strokes and fade into cooled edges.
-    float basalt=texture2D(lavaSoil,((p/64.+.5)*soilSize+.5)/(soilSize+1.)).r;
+    vec3 minerals=texture2D(lavaSoil,((p/64.+.5)*soilSize+.5)/(soilSize+1.)).rgb;
+    float basalt=minerals.r;
+    float glacier=smoothstep(.12,.89,minerals.g)*onLand*(1.-trail.a);
+    float powder=smoothstep(.12,.9,minerals.b)*onLand;
+    soil=mix(soil,diffuseColor.rgb*(1.+.17*shade+.09*specks),powder);
+    // Composite a translucent ice layer over the shaded ground. Keeping
+    // the ground opaque preserves depth, water edges and route ordering.
+    float iceAlpha=0.;
+    if(glacier>.001){
+      float depth=smoothstep(.22,.78,wide.r*.65+patchwork.r*.35);
+      iceAlpha=glacier*mix(.26,.48,depth);
+      vec3 ice=mix(vec3(.48,.84,.94),vec3(.09,.54,.78),depth);
+      vec3 bed=mix(soil,diffuseColor.rgb*(1.+.19*shade),.78*glacier);
+      soil=mix(bed,ice,iceAlpha);
+    }
     float aa=min(.16,length(fwidth(p))*2.7);
     if(basalt>.025){
       float rockMask=smoothstep(.12,.66,basalt+.18*shade)*onLand*(1.-trail.a);
@@ -114,6 +132,7 @@ export const landColor=`
     diffuseColor.rgb=mix(diffuseColor.rgb,soil,onLand);
     float bump=(.025*shade+.0028*specks+.004*mix(gravel,blades,grass)+.006*tuft)
       *onLand*(1.-wet*pools)*(1.-trail.a);
+    bump=mix(bump,.003*shade,glacier);
     // Derive the slope before the grid and atlas are applied, so painted
     // borders never cast highlights onto the ground below them.
     vec2 dpX=dFdx(p),dpY=dFdy(p);
@@ -129,5 +148,7 @@ export const landColor=`
 
 export const landNormal=`
     #include <normal_fragment_maps>
+    float sheen=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+    totalEmissiveRadiance+=glacier*sheen*vec3(.15,.21,.24);
     normal=normalize(normal-mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
 `

@@ -155,7 +155,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     for(let i=1;i<=n;i++){
       const point=[prev[0]+(p[0]-prev[0])*i/n,prev[1]+(p[1]-prev[1])*i/n]
       const [q,r]=hex(...point)
-      for(const [a,b] of brush(q,r,small?0:mode.radius)){
+      for(const [a,b] of brush(q,r,small?0:mode.radius,session.map)){
         const k=key(a,b),index=small?overlay.segmentIndex(point,q,r):undefined
         const stamp=small?k+':'+index:k
         if(seen.has(stamp))continue
@@ -170,7 +170,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
           !session.map.features?.[k]&&!session.map.variants?.[k]&&!edit.reset
         if(!paintCell(session.map,k,edit,submerge)){
           if(mode.tool==='Terrain'&&!mode.removing()&&edit.same){
-            if(mode.brushLayer()==='Features'){
+            if(mode.brushLayer()==='Features'||id===51){
               ;(session.drag.repeats??=[]).push({cell:[a,b],id,index})
             }else if(!mode.radius&&!session.drag.firstCell)session.drag.repeats=[{cell:[a,b]}]
           }

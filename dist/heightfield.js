@@ -1,3 +1,4 @@
+import {glacierSurface} from './glacier.js'
 import {patchRelief,localRelief,ventShape} from './feature-relief.js'
 import {reliefBrushes,landscapeSample,applyLandscape} from './landscape-terrain.js'
 import {featureScale} from './peak-levels.js'
@@ -9,7 +10,7 @@ import {landform} from './layers.js'
 import * as T from './lib/three.module.min.js'
 import {brush,center,key,span,root,noise,rand,localSeed,mix,clamp} from './world.js'
 import {landscapeScale} from './scale.js'
-import {terrainGrade,satelliteRise,satellitePeaks,rangeBins,rangeHeight,peakHeight} from './ranges.js'
+import {terrainGrade,summitRise,summitPlan,rangeBins,rangeHeight,peakHeight} from './ranges.js'
 import {coastPlan,coastBins,binAt} from './coast.js'
 import {surfaces,isWater,lotFloor,wetland as isWetland} from './biomes.js'
 export const resolution=320
@@ -40,15 +41,14 @@ export function heightfield(pos,color){
   const dryColors=new Float32Array(color.array.length),arid=new Float32Array(pos.count)
   // Sample the blended soil, climate and canopy at each trunk position.
   const treeCover=new Float32Array(pos.count),rainCover=new Float32Array(pos.count)
-  const lava=new Uint8Array(pos.count)
+  const lava=new Uint8Array(pos.count),glacial=new Uint8Array(pos.count),snowfield=new Uint8Array(pos.count)
   const frost=new Uint8Array(pos.count),marsh=new Uint8Array(pos.count),savanna=new Uint8Array(pos.count)
   let detailScale,cells=[],seed,world,coast,bins,ranges,woods,joins
   const idx=(q,r)=>(r+25)*96+q+48
   function setCell(q,r,baseId){
     const k=key(q,r),f=world.features?.[k]
     const [x,z]=center(q,r),seed=localSeed(world,k)
-    // Blend the base first. A feature only changes the part of the mesh
-    // inside its own footprint, even on the last patch of dry land.
+    // Blend the base independently of the feature footprint.
     const b=f?.relief||f?.volcano?baseId:landform(world,k)??7
     const water=isWater(b)||b===17
     // Water depth only changes the submerged bed. Keep the reference
@@ -72,8 +72,7 @@ export function heightfield(pos,color){
     const vent=ventShape(f,x,z,seed,step,dx,dz,mountain,rim)
     const amplitude=1.1+rand(q,r,seed)*1.65
     const shapeLocal=localRelief(f,x,z,seed,step,dx,dz,amplitude)
-    const relief=mountain?peak:f?.relief===3?.91*scale:baseId===2||f?.relief===2?.52:0
-    const summits=detailScale.extra&&relief&&!vent?satellitePeaks(x,z,seed,detailScale.extra,relief,step):null
+    const summits=summitPlan(world,k,q,r,detailScale,step)
     return cells[idx(q,r)]={x,z,b,vent,summits,paints:reliefBrushes(f,x,z,seed),shapeLocal,groves:f?.groves,gaps:f?.gaps,baseId,cleared:f?.forest===false,variant:world.variants?.[k]?seed:null,...terrainGrade(shape,baseId),
       temperate:baseId>=23&&![26,27,29,30,33].includes(baseId),
       lowland:!water&&shape.relief<.25&&b!==15&&b!==16&&!f?.volcano,
@@ -87,8 +86,8 @@ export function heightfield(pos,color){
     const m=noise(.56*x,.56*z,seed+30)-.5
     const u=x+.48*m+.17*rough,v=z+.47*(noise(.66*x,.66*z,seed+16)-.5)+.17*detail
     const r=Math.round(v/1.5)
-    let depthChange=0,h=0,rr=0,g=0,b=0,sum=0,satellite=0,peaks=0,stone=0,relief=0,land=0
-    let lavaWeight=0,dunes=0,mesa=0,gullies=0,glacier=0,temperate=0
+    let depthChange=0,h=0,rr=0,g=0,b=0,sum=0,summitDetail=0,peaks=0,stone=0,relief=0,land=0
+    let lavaWeight=0,dunes=0,mesa=0,gullies=0,glacier=0,powder=0,temperate=0
     let lowland=0,waterDist2=bankReach**2
     let local=0,narrow=0,wide=0,crest=0,rugged=0,wall=0
     const forest=woods.density(x,z)
@@ -133,6 +132,7 @@ export function heightfield(pos,color){
         if(cell.baseId===28)mesa+=f
         if(cell.baseId===27)gullies+=f
         if(cell.baseId===30)glacier+=f
+        if(cell.baseId===5)powder+=f
         if(cell.temperate)temperate+=f
         if(cell.b===20)coral+=f
         if(cell.dry)desert+=f
@@ -158,7 +158,11 @@ export function heightfield(pos,color){
           }
         }
         if(cell.paints&&dist2<1&&!painted)painted=landscapeSample(cell,x,z,rough,detail,step)
-        if(cell.summits&&dist2<1.8)satellite=Math.max(satellite,satelliteRise(cell.summits,x,z))
+        if(cell.summits&&dist2<3){
+          const rise=summitRise(cell.summits,x,z)*detailScale.blend
+          if(cell.local&&cell.baseId!==3)facet=Math.max(facet,rise*(cell.island?.64:1)/detailScale.featureSize)
+          else summitDetail=Math.max(summitDetail,rise)
+        }
         for(const patch of cell.shapeLocal.patches){
           const d=Math.hypot((x-patch.x)*patch.stretch,(z-patch.z)/patch.stretch)
           if(d>.52)continue
@@ -183,7 +187,7 @@ export function heightfield(pos,color){
             const peak=cell.local===3
             const t=clamp(1-d/(.66+.13*rough+.07*detail))
             const height=(peak?.74*cell.scale:.33)*(cell.island?.64:1)*(.82+.11*cell.shapeLocal.peak)
-            facet=Math.max(facet,height*(peak?t**1.16:t*t*(3-2*t)))
+            facet=Math.max(facet,(1-detailScale.blend)*height*(peak?t**1.16:t*t*(3-2*t)))
           }
         }
         if(cell.relief){
@@ -191,7 +195,7 @@ export function heightfield(pos,color){
           if(cell.b===3)stone+=f
           else{
             const dist=Math.hypot(dx-cell.dx,dz-cell.dz)
-            peaks=Math.max(peaks,(1-dist*.7)*cell.peak*cell.relief)
+            peaks=Math.max(peaks,(1-dist*.7)*cell.peak*cell.relief*(cell.summits?1-.8*detailScale.blend:1))
           }
         }
       }
@@ -215,14 +219,14 @@ export function heightfield(pos,color){
       // land shoulder carries more relief than an isolated headland.
       const shoulder=clamp((support/weightSum-.16)/.84)
       const weight=shoulder*clamp((land/sum-.21)*2)
-      const rise=rangeHeight(ridge.items,x,z,seed,rough,local?crest/local:1)*weight
+      const rise=rangeHeight(ridge.items,x,z,seed,rough,local?crest/local:1,detailScale.blend)*weight
       peaks=Math.max(peaks,rise)+.25*Math.min(peaks,rise)
       stone=Math.max(stone,rise*.24)
     }
     if(detailScale.spacing!==1){
       peaks*=detailScale.peakScale
       facet*=detailScale.featureSize
-      peaks+=satellite*clamp((land/sum-.35)*2)
+      peaks+=Math.max(.64*summitDetail,summitDetail-.62*peaks)*clamp((land/sum-.35)*2)
     }
     h=h/sum+.13*m+.067*rough+.02*detail+peaks+(rough*.19+detail*.11)*relief/sum
     // Evaluate whole formations in map space, tapered by the same
@@ -241,11 +245,10 @@ export function heightfield(pos,color){
       h+=gullies/sum*(.49*clamp(cut*4)-.18+.13*rough)
       strata=gullies/sum*(.5+.5*Math.sin(h*27+3*m))
     }
-    let fissure=0
-    if(glacier){
-      fissure=glacier/sum*clamp((.16-Math.abs(Math.sin(4*x-5*z+4*m+rough)))*6)
-      h-=fissure*.12
-    }
+    const drift=land?powder/land:0,frozen=land?glacier/land:0
+    glacial[k]=Math.round(255*frozen);snowfield[k]=Math.round(255*drift)
+    const iceSheet=glacier&&glacierSurface(x,z,m,rough,seed)
+    if(iceSheet)h+=glacier/sum*iceSheet.rise
     arid[k]=desert/sum
     treeCover[k]=clamp(forest+woodChange)
     // Coastlines reduce density without changing the soil's climate.
@@ -328,7 +331,8 @@ export function heightfield(pos,color){
       }
     }
     const patch=land&&h>.5?noise(x*1.8,z*1.8,seed+831)-.5:0
-    const high=highland(h,patch),growth=treeline(h,patch)
+    const altitude=h+Math.max(0,h-.69)*detailScale.snowLift*clamp(stone*4)*(vent<.8?0:1)
+    const high=highland(altitude,patch),growth=treeline(altitude,patch)
     const humid=jungleAt(world,x,z,zone?.warm,treeCover[k],swampWeight)
     const jungle=Math.max(rain/sum*(1-polar),humid*Math.max(0,(land-desert-cold-grass-temperate)/sum))*(1-high)
     rainCover[k]=jungle
@@ -351,7 +355,6 @@ export function heightfield(pos,color){
     }else{
       if(land)col.setRGB(rr/land,g/land,b/land)
       else col.copy(palette[17])
-      // Intermediate soils soften the transition to sand and snow.
       // Apply climate after segment paint, before bank, rock and snow masks.
       if(tint)col.lerp(tint,tintWeight)
       if(painted?.tint)col.lerp(painted.tint,painted.weight)
@@ -368,23 +371,24 @@ export function heightfield(pos,color){
         const band=clamp(.44+1.3*m+.58*rough+.32*patch+.34*dry)
         col.lerp(shale,exposed*(1-band)*.78).lerp(granite,exposed*band*.82)
       }
-      const snowWeight=snowCover(h,zone?.warm,chill,dry,.28*rough+.14*detail+.18*patch)
+      const snowWeight=snowCover(altitude,zone?.warm,chill,dry,.28*rough+.14*detail+.18*patch)
       if(snowWeight)col.lerp(snow,snowWeight)
+      // Painted snow follows the soil even below the climate snowline.
+      if(drift&&facet)col.lerp(snow,clamp(1.65*drift)*clamp(4*facet)*(.83+.19*rough))
       if(crust){
         const ash=clamp((crust-.085)*1.62)*(1-exposed)
         col.lerp(basalt,ash).lerp(palette[32],ash*clamp(.52+rough+m))
         light*=1+ash*(.51*rough+.23*detail-.27)
       }
       if(strata)col.lerp(granite,strata*.5)
-      if(fissure)col.lerp(shallows,fissure*.54)
+      if(frozen)col.lerp(palette[30],frozen*(.23+.31*iceSheet.fissure))
       if(cliffs)col.lerp(slate,clamp(cliffs/sum*4)).lerp(palette[8],clamp((h-1.27)*6)*.7)
       if(summit>0)col.copy(summitRock?rock:palette[17])
       const stoneCoast=Math.max(bedrock,clamp((cliffs+shore)*3/sum),summitRock?1:0)
       shoreRock[k]=Math.round(255*stoneCoast)
       col.lerp(slate,face*.68)
-      // Narrow the sand band in elevation as the bank flattens.
       const beachHeight=h/(1-.4*bankWeight)
-      col.lerp(sand,clamp((.267-beachHeight)*9)*(1-stoneCoast)*(1-pool)*(1-.96*swampWeight))
+      col.lerp(sand,clamp((.267-beachHeight)*9)*(1-stoneCoast)*(1-pool)*(1-.96*swampWeight)*(1-clamp(drift+frozen)))
       col.lerp(slate,stoneCoast*clamp((.44-h)*4)).lerp(foam,clamp(1-h*23))
       if(feature)vent*=.44/feature.vent.radius
       if(vent<1.1){
@@ -406,16 +410,11 @@ export function heightfield(pos,color){
     col.toArray(dryColors,k*3)
   }
 
-  // A dedicated probe samples just the triangles below settlement centers
-  // before history is saved. It never touches the visible or worker mesh.
+  // Probe settlement centers without touching the visible or worker mesh.
   function probe(w){
-    cells=[]
-    world=w;seed=w.seed
-    woods=forestField(w)
-    joins=featureJoins(w)
-    detailScale=landscapeScale(w)
-    ranges=rangeBins(w)
-    bins=coastBins(coastPlan(w))
+    cells=[];world=w;seed=w.seed
+    woods=forestField(w);joins=featureJoins(w)
+    detailScale=landscapeScale(w);ranges=rangeBins(w);bins=coastBins(coastPlan(w))
     return {getY(k){
       compute(k%stride,Math.floor(k/stride))
       return base[k]
@@ -485,7 +484,7 @@ export function heightfield(pos,color){
     color.needsUpdate=true
     return {coast,vents:cells.filter(cell=>cell?.vent).map(cell=>cell.vent)}
   }
-  const fields={base,depthBelow,shoreDepth,shoreRock,dryColors,arid,treeCover,rainCover,frost,marsh,savanna,lava}
+  const fields={base,depthBelow,shoreDepth,shoreRock,dryColors,arid,treeCover,rainCover,frost,marsh,savanna,lava,glacial,snowfield}
   // Do not recompute the worker's vertices. Keep the original spatial
   // dependencies so the first incremental edit can remove an old ridge.
   function adopt(w,data){

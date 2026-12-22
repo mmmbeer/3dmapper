@@ -21,7 +21,7 @@ import {canMove} from './landmarks.js'
 import {generationClient} from './generation-client.js'
 import {solveRoutes,restoreRoutes,pondMask,sampleGrid} from './generation-core.js'
 import * as T from './lib/three.module.min.js'
-import {center,hex,span} from './world.js'
+import {center,hex,span,gridExtent,root} from './world.js'
 import {watershed,drawLakes} from './lakes.js'
 import {currents} from './currents.js'
 import {drainage,drawRivers,rivers} from './rivers.js'
@@ -62,16 +62,16 @@ export function terrain(scene,events){
   const paint=routeAtlas(tex,ctx)
   const mat=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specular:0x000000})
   const soils=soilMap(fields,N),detailScale={value:1}
-  const grid={value:1}, routes={value:tex}
+  const gridLimit={value:new T.Vector2(30,30)},grid={value:1}, routes={value:tex}
   mat.onBeforeCompile=s=>{
     s.uniforms.detailScale=detailScale
     s.uniforms.soils={value:soils.map}
     s.uniforms.lavaSoil={value:soils.crust}
     s.uniforms.soilSize={value:N}
     s.uniforms.surfaceDetail={value:groundDetail()}
-    s.uniforms.grid=grid;s.uniforms.routes=routes
+    s.uniforms.gridLimit=gridLimit;s.uniforms.grid=grid;s.uniforms.routes=routes
     s.vertexShader='varying vec3 land;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nland=position;')
-    s.fragmentShader='varying vec3 land; uniform sampler2D routes,soils,lavaSoil,surfaceDetail;uniform float soilSize,detailScale;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader='varying vec3 land; uniform sampler2D routes,soils,lavaSoil,surfaceDetail;uniform float soilSize,detailScale;uniform vec2 gridLimit;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     vec2 p=land.xz;
     vec4 trail=texture2D(routes,vec2(p.x,-p.y)/64.+.5);
@@ -81,12 +81,16 @@ export function terrain(scene,events){
     vec2 period=vec2(1.73205081,3.);
     vec2 a=mod(p+period*.5,period)-period*.5;
     vec2 b=mod(p,period)-period*.5;
-    vec2 d=abs(dot(a,a)<dot(b,b)?a:b);
+    vec2 offset=dot(a,a)<dot(b,b)?a:b;
+    vec2 d=abs(offset);
     float edge=.8660254-max(dot(d,vec2(.5,.8660254)),d.x);
     float line=1.-smoothstep(.0,.8*max(length(fwidth(p)),.002),edge);
-    float fade=1.-smoothstep(29.,31.,max(abs(p.x),abs(p.y)));
+    float fade=all(lessThanEqual(abs(p-offset),gridLimit))?1.:0.;
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.85,1.,.93),line*grid*fade*(land.y>.02?.19:.105));
     `).replace('#include <normal_fragment_maps>',landNormal)
+      .replace('#include <lights_phong_fragment>',`#include <lights_phong_fragment>
+        material.specularColor+=vec3(.13,.18,.22)*iceAlpha;
+        material.specularShininess=mix(material.specularShininess,39.,glacier);`)
   }
   const mesh=new T.Mesh(geometry,mat)
   mesh.receiveShadow=mesh.castShadow=true
@@ -126,6 +130,8 @@ export function terrain(scene,events){
   }
   function ground(w,changes){
     useScale(w.hexMiles)
+    const [gx,gz]=gridExtent(w)
+    gridLimit.value.set(gx-root/2+.01,gz-.99)
     detailScale.value=1/symbolScale
     client.invalidate()
     clipped=undefined
@@ -419,6 +425,8 @@ export function terrain(scene,events){
   }
   function rebuild(w){
     useScale(w.hexMiles)
+    const [gx,gz]=gridExtent(w)
+    gridLimit.value.set(gx-root/2+.01,gz-.99)
     detailScale.value=1/symbolScale
     if(client.available){
       client.invalidate()
@@ -470,6 +478,9 @@ export function terrain(scene,events){
     get bridges(){return bridges},get network(){return network},
     trace,previewSpring,follow,seedRivers,
     get lakes(){return [...(water?.lakes??[])]},get channels(){return channels},
+    // Read the committed terrain once for the illustrated export. Keep the
+    // full-resolution grids here and retain only projected marks in the dialog.
+    cartography:()=>({fields,vents,n:N,roads:clipped.strokes}),
     snapshot:()=>Object.assign(pos.clone(),{surface}),
     mesh,grid,elevation,ground,paths,scenery,rebuild,replay
   }

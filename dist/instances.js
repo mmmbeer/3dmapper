@@ -1,7 +1,11 @@
 import {biomeTrees} from './biome-trees.js'
 import * as T from './lib/three.module.min.js'
 import {sceneryShapes} from './details.js'
+import {bergShape} from './ice-geometry.js'
+const bergs=Object.fromEntries([1,2,3,4].map(i=>['berg'+i,bergShape(i)]))
+const iceMaterial=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specular:0x81c4d2,shininess:45})
 const shapes={
+ ...bergs,
  ...sceneryShapes,
  millCap:new T.ConeGeometry(1,1,8),
  pine:new T.ConeGeometry(1,1,7),
@@ -77,7 +81,7 @@ export function instanceBatch(){
 export function attachInstances(group,models,parts){
   for(const [name,{count,matrices,colors}] of parts){
     const model=models?.[name]??biomeTrees[name]
-    const mesh=new T.InstancedMesh(model??shapes[name],model?detailed:material,0)
+    const mesh=new T.InstancedMesh(model??shapes[name],bergs[name]?iceMaterial:model?detailed:material,0)
     mesh.instanceMatrix=new T.InstancedBufferAttribute(matrices.subarray(0,count*16),16)
     mesh.instanceColor=new T.InstancedBufferAttribute(colors.subarray(0,count*3),3)
     mesh.count=count

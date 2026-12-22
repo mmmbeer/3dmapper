@@ -2,7 +2,7 @@
 // layers, since erasing and selecting use identity in the rendered graph.
 const equal=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b)
 export function groundChange(previous,next){
-  if(previous.hexMiles!==next.hexMiles||previous.sceneryPercent!==next.sceneryPercent||previous.seed!==next.seed||!equal(previous.climate,next.climate))return {layer:'world'}
+  if(previous.gridSize!==next.gridSize||previous.hexMiles!==next.hexMiles||previous.sceneryPercent!==next.sceneryPercent||previous.seed!==next.seed||!equal(previous.climate,next.climate))return {layer:'world'}
   const changed=new Set()
   for(const layer of ['cells','features','variants']){
     const a=previous[layer]??{},b=next[layer]??{}

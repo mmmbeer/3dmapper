@@ -14,7 +14,13 @@ Open [localhost:8000](http://localhost:8000) in a WebGL 2 browser. The editor sa
 
 The application uses vendored JavaScript and fonts. It runs without a build step. To host it, serve the contents of `dist/`.
 
+## Export a map
+
+Choose **Export → Hand-drawn map** for a watercolor or black ink illustration. In the preview, edit colors by feature or reuse a palette swatch. Both PNG exports let you set the image dimensions, add a grid and scale, or choose **Top down** and **Fit to dimensions**. The default framing follows your current view.
+
 ## Terrain and places
+
+- Paint **Snow** for flat snowfields. Use **Features** to add snowy hills or mountains. **Glacier** adds a higher ice sheet with translucent blue shading.
 
 - Open **Terrain → Features** and filter by Landforms, Water & wetlands, Vegetation, or Rock & ice. Paint a segment, one hex, or seven hexes. Hover over a tile or press and hold to select a height, depth, size, or density.
 - Click a painted feature again with the same setting to rearrange it. This works for a segment, one hex or seven hexes. Drag to extend the feature without rearranging existing patches. Undo restores the previous arrangement.
@@ -33,6 +39,8 @@ Paint adjacent mountains in **Terrain → Features** to create branching ridges.
 - Choose **Draw** to place a road or river by hand. If raised land blocks a river mouth, the river looks for a nearby route around it to the sea. Lowering the land restores the original stroke.
 
 ## Coastlines
+
+Choose **Coast → Icebergs** or **Features → Water & wetlands → Icebergs**. Choose a shape and 1, 3 or 8 per hex. Crowded shores may fit fewer. Click again to rearrange them or use **Remove** to clear the ice while keeping the water depth.
 
 Paint hills or mountains next to water. Gradual slopes form rocky shores. Steep drops can form cliffs. Extend a ridge into open water to create a headland. Some headlands produce a chain of two to five small islands.
 

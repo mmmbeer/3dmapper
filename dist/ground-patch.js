@@ -1,7 +1,7 @@
 // Outside the channel and grading footprint the natural surface, visible
 // mesh and dry ground coincide. Send each changed sample only once.
 const scalar=['base','depthBelow','shoreDepth','shoreRock','arid','treeCover',
-  'rainCover','frost','marsh','savanna','lava']
+  'rainCover','frost','marsh','savanna','lava','glacial','snowfield']
 
 export function groundPatch(ground,changed){
   const indices=Uint32Array.from(changed)

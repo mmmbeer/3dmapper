@@ -1,3 +1,4 @@
+import {gradeChannels} from './river-grade.js'
 import * as T from './lib/three.module.min.js'
 import {carve,floodWeight} from './rivers.js'
 import {noise,rand,clamp} from './world.js'
@@ -41,6 +42,7 @@ export function shapeMesh(world,{base,dryColors,arid},{channels,network,water},N
   const wet=new Float32Array(pos.count),natural=new Float32Array(pos.count)
   const protectedBank=new Uint8Array(pos.count)
   carve(channels,base,pos,N)
+  gradeChannels(channels,base,heights,N)
   colorBanks()
   levelTowns()
   const crossing=planBridges(network,channels,(x,z)=>{

@@ -181,7 +181,7 @@ test('High ground descends on its own side and levels out before the next center
   const {w,land}=plain(t)
   const rays=brush(0,0,1).filter(([q,r])=>q||r).map(c=>center(...c))
   const mean=t=>rays.reduce((s,[x,z])=>s+land.elevation(x*t,z*t),0)/6
-  for(const [high,low] of [[3,21],[2,0],[5,4],[15,13],[28,23],[30,6],[10,12]]){
+  for(const [high,low] of [[3,21],[2,0],[3,5],[15,13],[28,23],[30,6],[10,12]]){
     for(const k in w.cells)w.cells[k]=low
     land.ground(w)
     const flat=mean(1),edge=mean(.5),toe=mean(.8)
