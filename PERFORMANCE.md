@@ -1,5 +1,13 @@
 # Hexgrove performance review
 
+## Single-hex edits in version 56
+
+The generation worker keeps the road graph for unchanged paths. It reuses the ocean mask when no vertex crosses sea level. For small shoreline changes it floods a box around those crossings and checks connectivity along its boundary. Splits, new connections to enclosed water, large changes and edits at the map edge use the full ocean flood.
+
+For rivers without active lakes, the worker records sampled terrain, ocean queries, drainage paths, depression rims and map cells used for the last solve. If these inputs still match, it reuses the channels and skips the watershed calculation and transfer. A new spring computes the current watershed on demand. Changes to river inputs, villages, vents or paths and edits on maps with active river-fed lakes still require a fresh solve. Terrain carving, bridge checks and rendering still run.
+
+Run `node --test incremental-routes.test.mjs mountain-rocks.test.mjs` to check reuse against clean solves, blocked outlets, strait connectivity and rock placement. Run `node benchmark-edits.mjs` to measure edit latency. Compare the same map and scenery mode across runs.
+
 ## Editing latency after version 54
 
 A second stroke could run the unfinished worker job again on the UI thread. Painting now uses the displayed surface. Tools that require a current network or district wait for the worker and replay their samples in order. Ground changes near point settlements sample just the supporting triangles before saving. Short clicks can display a ground patch before the final scene arrives. Only the finished edit requests updated shadows.
@@ -20,7 +28,7 @@ Run `node benchmark-edits.mjs` under Node 24. For the baseline, copy that script
 
 The recorded measurements use a real worker, a private landscape pack and synthetic canvas pixels. The benchmark runs with procedural scenery when the optional pack is absent. Compare runs that use the same scenery mode. It excludes GPU rendering, actual canvas readback, input handling and storage. Results vary with map content and device. The browser check covered painting land, adding forest and undoing both edits. Run `node --test --test-concurrency=3 *.test.mjs` for regressions. Tests compare worker results to clean generation and check invalidation, cancellation and ordered input.
 
-### Remaining issues in estimated impact order
+### Remaining issues recorded at version 55
 
 1. **Medium.** Hydrology still runs across the grid. Changes that affect routes, flooded basins, lava or settlement inputs can require complete planning. A new stroke can supersede a result but cannot interrupt a calculation already running.
 2. **Medium.** Route changes still repaint and upload a 3,072 by 3,072 texture. Final shadow passes, paving and currents can cost more on integrated GPUs. Measure frame time and upload costs on target hardware.

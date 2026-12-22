@@ -19,14 +19,22 @@ export function pondMask(field,network,world,vents){
 }
 
 // Both the worker and the synchronous editor use the same solver.
-export function solveRoutes(world,vents,base,n,basin,field,list=world.paths){
-  const network=roadNetwork(list)
+export function solveRoutes(world,vents,base,n,basin,field,list=world.paths,network=roadNetwork(list),reads){
   const hasWater=list.some(p=>p.type==='River')
   if(hasWater)field??=watershed(base,n,basin.ocean)
   const water=hasWater?pondMask(field,network,world,vents):null
-  const source={getY:i=>base[i]}
+  const source=reads?.source??{getY:i=>base[i]}
   const height=(x,z)=>sampleGrid(x,z,source,n)
-  const channels=rivers(list,height,basin.ocean,world.seed,world.villages,water)
+  // Record every node, even when the current flood contains no eligible
+  // lakes and the reservoir solver would return before visiting them.
+  const observed=reads&&water?{...water,
+    basinAt(x,z,...args){reads.watch(field,x,z);return water.basinAt(x,z,...args)},
+    route(nodes,...args){
+      for(const p of nodes)reads.watch(field,p.x,p.z)
+      return water.route(nodes,...args)
+    }
+  }:water
+  const channels=rivers(list,height,reads?.ocean??basin.ocean,world.seed,world.villages,observed)
   for(const c of channels)for(const p of c.samples)p.width=riverWeight(p.width)
   return {network,water,channels,field}
 }

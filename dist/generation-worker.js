@@ -3,9 +3,8 @@ import {vegetationCache} from './vegetation-cache.js'
 import {waveCache} from './shoreline.js'
 import {waveExposure} from './wave-exposure.js'
 import {previewSolver} from './worker-previews.js'
-import {solveRoutes,routeSnapshot} from './generation-core.js'
-import {restoreWatershed} from './lakes.js'
-import {drainage} from './drainage.js'
+import {routeSnapshot} from './generation-core.js'
+import {routeCache} from './route-cache.js'
 import {finishPlaces} from './settlements.js'
 import {groundCache} from './worker-ground.js'
 import {shapeMesh} from './mesh-generation.js'
@@ -14,6 +13,7 @@ import {districtLayout,scatter} from './worker-surface.js'
 // Keep a single map in the worker. Only a ground edit resets drainage.
 // Reuse the same surface for place edits and previews.
 const terrain=groundCache()
+const solve=routeCache()
 const waves=waveCache(waveExposure)
 let ground,n,world,basin,routes,layout,mesh,plan,preview,trees
 let revision=0,items
@@ -28,11 +28,10 @@ function routesFor(data){
       const progress=terrain.patch(terrain.changed)
       self.postMessage({progress},[progress.indices.buffer,progress.values.buffer])
     }
-    const {base}=ground
-    basin=drainage(i=>base[i],n,world.seed,data.sea)
-    routes=data.flood?{field:restoreWatershed(base,n,data.flood)}:null
   }
-  routes=solveRoutes(world,ground.vents,ground.base,n,basin,routes?.field)
+  const solved=solve(world,ground,n,terrain.changed,data)
+  basin=solved.basin
+  routes=solved.routes
   mesh=shapeMesh(world,ground,routes,n)
   const result=routeSnapshot(routes,world,basin,data.needSea,data.needFlood)
   if(result.sea)Object.assign(result,waves(result.sea,n,ground))
