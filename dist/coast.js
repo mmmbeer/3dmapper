@@ -100,7 +100,7 @@ export function coastPlan(world){
       const fetch=wet&&isWater(at(d,2))?(isWater(at(d,3))?1:.5):0
       const hardness=noise(u*.34,v*.34,seed+121)
       const cliff=upland&&(!wet||drop+.21*fetch+.32*hardness+(high(behind)?.15:0)>1.55)
-      edges.push({x:u,z:v,dx:d.x,dz:d.z,wet,cliff,
+      edges.push({x:u,z:v,dx:d.x,dz:d.z,wet,cliff,bench,
         strength:clamp(.32*drop+.28*fetch+.22*hardness,.32,1),source:k})
     }
     // Favor capes but allow an occasional islet along a quiet shore.

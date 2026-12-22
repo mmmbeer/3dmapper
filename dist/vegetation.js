@@ -252,14 +252,6 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
           }
           const radius=s*(species===15?.265:.21)
           place('crag',choose(stones),x,y,z,radius,radius*(species===15?1.7:.85),radius*.92,rng()*6,rng())
-        }else if(species===3||a<.09){
-          const radius=s*(species===3?.35:.15)
-          if(models){
-            const snowy=y>2
-            place(snowy&&a<.29?'ice':'boulder',snowy?0xe6f4fc:choose(stones),x,y-radius*.94,z,radius*1.92,radius*1.65,radius*1.69,rng()*6)
-            continue
-          }
-          place('crag',y>2?'#f7fcff':choose(stones),x,y,z,radius,radius*.96,radius*.87,rng()*6,rng())
         }else if(species===6){
           if(models){
             place('reeds',0xffffff,x,y-.018,z,.225*s,.29*s,.225*s,rng()*6)
@@ -281,16 +273,10 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
             continue
           }
         }
-        if(y<.185){
-          if(rng()<(id===16||id===15?.84:.38)){
-            const s=.035+rng()**3*.16
-            if(models){
-              place(s>.19?'rockpile':'boulder',choose(stones),x,y-s*.47,z,s*2.1,s*(rng()+.97),s*1.7,rng()*6)
-              continue
-            }
-            place('crag',choose(stones),x,y,z,s,s*(rng()+.54),s*.8,rng()*6,rng())
-          }
-        }else if(wetAt(x,z)>.32&&allowed(x,z)){
+        // Low ground includes beaches and submerged sand. Outcrops
+        // belong to the coastal pass or an explicit rocky shore brush.
+        if(y<.185)continue
+        if(wetAt(x,z)>.32&&allowed(x,z)){
           if(models)place('reeds',0xcded89,x,y-.014,z,.18,.15,.18,rng()*6)
           else place('rock',0x689332,x,y+.026,z,.073,.068,.074)
         }else if(rng()<.78){
@@ -308,21 +294,22 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
   function shoreline(){
     // Place outcrops at the actual waterline. A low, partially buried
     // boulder follows the grade without hiding the mountain behind a wall.
-    for(const {x,z,dx,dz,cliff,wet,strength} of coast?.edges??[]){
+    for(const {x,z,dx,dz,cliff,wet,strength,bench} of coast?.edges??[]){
+      if(bench||!wet)continue
       seed=rand(Math.round(x*32),Math.round(z*32),w.seed+401)*2**31|0;serial=0
       const count=2+Math.floor(rng()*3)
       for(let j=0;j<count;j++){
         const t=(j+.16+.68*rng())/count-.5
         let u=x-t*dz,v=z+t*dx
-        if(wet){
-          let offset=-.58
-          while(offset<.75&&height(u+offset*dx,v+offset*dz)>.06)offset+=.06
-          if(offset>=.75||offset<=-.58)continue
-          offset-=cliff?.03+.14*rng():.04
-          u+=dx*offset;v+=dz*offset
-        }
+        let offset=-.58
+        while(offset<.75&&height(u+offset*dx,v+offset*dz)>.06)offset+=.06
+        if(offset>=.75||offset<=-.58)continue
+        offset-=cliff?.03+.14*rng():.04
+        u+=dx*offset;v+=dz*offset
         if(!allowed(u,v))continue
         const base=height(u+dx*.11,v+dz*.11),top=height(u-dx*.15,v-dz*.15)
+        // Reject a shallow beach even when the source hex is a hill.
+        if(top-base<.12||base>.065)continue
         const size=(cliff?.25:.13)+(.16+.11*strength)*rng()
         const h=Math.min(size*1.07,size*(.36+.31*rng())+.39*Math.max(0,top-base))
         const a=Math.atan2(dx,dz)+(rng()-.5)*1.36
@@ -350,8 +337,9 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
         continue
       }
       if(!rocky&&!icy&&radius>(family ? .245 : .39)){palm(x,y,z,radius*1.18);continue}
-      if(rocky&&!dry&&radius>.43&&rng()<.42)tree(x,y,z,radius*1.09,true,icy)
-      else if(models)place(rocky?'boulder':'rockpile',choose(stones),x,y-radius*.4,z,radius*1.12,radius*.77,radius*.73,-angle)
+      if(!rocky)continue
+      if(!dry&&radius>.43&&rng()<.42)tree(x,y,z,radius*1.09,true,icy)
+      else if(models)place('boulder',choose(stones),x,y-radius*.4,z,radius*1.12,radius*.77,radius*.73,-angle)
       else place('crag',choose(stones),x,y,z,radius*.54,radius*.46,radius*.38,-angle)
     }
   }
