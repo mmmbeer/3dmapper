@@ -35,6 +35,7 @@ function farmBuilding(poly,role,axis,out,tint,height){
 export function countryside(plan,w,net,height,occupied,river,districts,cache){
   const arable=farmland(w,true)
   for(const district of districts){
+    if(district.stronghold)continue
     const {index,arms,hub,rank,local}=district,site=w.villages[index]
     const painted=!!site[5],limit=farmReach[rank]
     const radius=painted?Math.max(...site[5].map(p=>distance(p,site))):radiusOf(site)

@@ -43,14 +43,18 @@ export const footprints={
 const houses=['cottage','manor','house','hut','house']
 export const modelName=(role,tint)=>role==='house'?houses[Math.floor(tint*houses.length)]:role
 export function placeBuildings(plan,height,place){
-  for(const {p,q,gate,angle=0} of plan.walls){
+  for(const {p,q,gate,roof,stronghold,angle=0} of plan.walls){
     const [x,z]=p,y=height(x,z)
+    const fort=stronghold==='Fort',castle=stronghold==='Castle'
+    const tint=fort?0xc09d79:0xffffff
     if(q){
       const [u,v]=q,h=height(u,v),length=Math.hypot(u-x,v-z)
-      place('wall',0xffffff,(x+u)/2,Math.min(y,h)-.034,(z+v)/2,length+.006,.145+Math.abs(y-h),.043,-Math.atan2(v-z,u-x))
+      place('wall',tint,(x+u)/2,Math.min(y,h)-.034,(z+v)/2,length+.006,(castle?.177:fort?.122:.145)+Math.abs(y-h),.043,-Math.atan2(v-z,u-x))
     }else{
-      place(gate?'tower':'round',0xffffff,x,y-.035,z,.081,gate?.221:.20,.081,angle)
-      if(gate)place('spire',0xffffff,x,y+.174,z,.091,.085,.091,angle)
+      const h=castle?(gate?.247:.284):fort?.164:gate?.221:.20
+      const d=castle&&!gate?.102:fort?.071:.081
+      place(gate||fort?'tower':'round',tint,x,y-.035,z,d,h,d,angle)
+      if(!fort&&(gate||roof))place('spire',0xffffff,x,y+h-.047,z,d*1.13,d*1.08,d*1.13,angle)
     }
   }
   for(const {p:[x,z],role,size:s,angle,tint,high} of [...plan.lots,...(plan.farms??[])]){

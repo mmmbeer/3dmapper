@@ -32,6 +32,12 @@ The editor derives the coast from the map seed and neighboring hexes. It uses re
 
 The placement rules draw on [procedural rock modeling](https://perso.liris.cnrs.fr/apeytavi/website/publication/hal-04360946/), [graph-based archipelago generation](https://www.dangsch.at/2017/05/procedural-generation-of-3d-maps/) and [drowned coastal hills in Maine](https://www.nps.gov/articles/000/upload/TwHP-Lessons_16maineisland.pdf).
 
+## Castles, forts and surface detail
+
+Open **Places → Towns** and select **Castle** or **Fort**. Click on dry ground to place one. Click again to change its layout. Both have permanent walls and can connect to roads. Keep them outside painted settlement regions.
+
+Grass, marsh, gravel and road wear use procedural textures. The editor generates road surfaces and fortifications even without the optional model pack. Marsh pools are visual details and do not change river flow.
+
 ## Scenery
 
 The editor uses procedural scenery by default. The private 3D assets and compiled model pack are excluded from Git. The [scenery tools](tools/scenery/README.md) describe how to rebuild the optional pack with authorized access to the source assets. To load a local pack, put it in `dist/landscape.bin` and open [the editor with detailed scenery](http://localhost:8000/?models=1).

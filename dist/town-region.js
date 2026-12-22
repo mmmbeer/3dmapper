@@ -1,6 +1,6 @@
 import {spatialIndex} from './spatial-index.js'
 import {fortify} from './fortifications.js'
-import {lotFloor,siteFloor} from './biomes.js'
+import {isStronghold,lotFloor,siteFloor} from './biomes.js'
 import {distance,bearing,offset,ring,closest,waterfront} from './landmarks.js'
 import {expansion} from './expansion.js'
 import {inside,inSite} from './outlines.js'
@@ -29,6 +29,7 @@ export function proposeTown(map,land,outline,type,walls,carve=false){
   const growth=expansion(map,outline)
   if(growth.reason)return growth
   const {joined,cores,holes=[]}=growth
+  if(isStronghold(type)||joined.some(v=>isStronghold(v[2])))return fail('Keep castles and forts outside painted towns')
   if(!joined.length&&map.villages.length>=800)return fail('Settlement limit reached')
   outline=growth.outline
   if(outline.some(p=>p.some(a=>Math.abs(a)>30)))return fail('Stay inside the map edge')

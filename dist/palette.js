@@ -3,7 +3,7 @@ import {defaultScale} from './paving.js'
 import {styles,drawRoads,connectVillages} from './roads.js'
 import {$,toast} from './editor-dom.js'
 import {tools} from './tool-state.js'
-import {groups,settlementSizes} from './biomes.js'
+import {groups,settlementSizes,isStronghold} from './biomes.js'
 import {tile,ruralTile,placeTile} from './tiles.js'
 import {ruralKinds} from './world.js'
 
@@ -85,14 +85,15 @@ export function bindPalette(session,mode,view,overlay,store,canvas,openClimate){
         content+='<p>'+(total?'Drag a gold marker to move a landmark onto open land. Moved landmarks appear in green.':'Draw a longer road or river across open land to generate landmarks.')+'</p>'+
           '<button class="choice" id="resetMoves" '+(Object.keys(session.map.moves??{}).length?'':'disabled')+'>Reset positions</button>'
       }else{
-        $('action').textContent=mode.townPaint?'Trace a settlement and release':'Click to place or drag a region'
-        const subtitles={Village:'Cottages and a green',Town:'Market and town hall',City:'Districts and a keep'}
+        const fixed=isStronghold(mode.settlement)
+        $('action').textContent=fixed?'Click to place a '+mode.settlement.toLowerCase():mode.townPaint?'Trace a settlement and release':'Click to place or drag a region'
+        const subtitles={Village:'Cottages and a green',Town:'Market and town hall',City:'Districts and a keep',Castle:'Keep and towers',Fort:'Walled garrison'}
         content+='<div class="places">'+Object.keys(settlementSizes).map(type=>
         '<button data-place="'+type+'" aria-pressed="'+(type===mode.settlement)+'">'+placeTile(type)+'<span>'+type+'<small>'+subtitles[type]+'</small></span></button>').join('')+'</div>'+
-        '<div class="river-mode farm-mode"><button data-town-fill="single" aria-pressed="'+!mode.townPaint+'">Single</button><button data-town-fill="region" aria-pressed="'+mode.townPaint+'">Region</button></div>'+
+        '<div class="river-mode farm-mode"><button data-town-fill="single" aria-pressed="'+(fixed||!mode.townPaint)+'">Single</button><button data-town-fill="region" aria-pressed="'+(!fixed&&mode.townPaint)+'" '+(fixed?'disabled':'')+'>Region</button></div>'+
         '<button id="valley" aria-pressed="'+mode.carveValley+'" title="Level rugged ground for new settlements and expansions">Carve valley<span></span></button>'+
-        '<button id="walls" aria-pressed="'+mode.walls+'">City walls<span></span></button>'+
-        (mode.townPaint?'<p>Trace a boundary or drag a rectangle. Touch or overlap a settlement to expand it. Pause to preview.</p>':'<p>Click to place or update. Drag to build or expand a settlement. Click again for a new layout.</p>')+
+        '<button id="walls" aria-pressed="'+(fixed||mode.walls)+'" '+(fixed?'disabled':'')+'>City walls<span></span></button>'+
+        (fixed?'<p>Click on dry ground near a road. Click again for a new layout.</p>':mode.townPaint?'<p>Trace a boundary or drag a rectangle. Touch or overlap a settlement to expand it. Pause to preview.</p>':'<p>Click to place or update. Drag to build or expand a settlement. Click again for a new layout.</p>')+
         '<button id="populate">'+icon('house')+'Generate places</button><p class="road-note">Add up to 7 settlements on open land. The wall setting applies to generated cities.</p>'
       }
     }

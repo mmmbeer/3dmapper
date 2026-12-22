@@ -14,7 +14,7 @@ export function validRural(item){
     poly.every(p=>Array.isArray(p)&&p.length===2&&p.every(inMap))&&poly[0][0]===item[0]&&poly[0][1]===item[1]
 }
 import {splitGenerated,validFeatures} from './layers.js'
-import {biomes,settlementSizes} from './biomes.js'
+import {isStronghold,biomes,settlementSizes} from './biomes.js'
 export {biomes}
 export function hex(x,z){
   const y=z/1.5,u=x/root-y/2,v=-u-y
@@ -155,6 +155,7 @@ export function validate(w){
     if(p.length===2)return true
     if(typeof p[2]!=='string'||!Object.hasOwn(settlementSizes,p[2])||typeof p[3]!=='boolean')return false
     if(p.length>=5&&(!Number.isInteger(p[4])||p[4]<1||p[4]>2147483646))return false
+    if(isStronghold(p[2])&&(!p[3]||p[5]||depth))return false
     const valley=p[6]?.valley
     if(valley!==undefined&&(!Number.isFinite(valley)||valley<.2||valley>6))return false
     if(p.length>=6&&!polygon(p[5],p.length===7?1024:256)&&

@@ -1,4 +1,5 @@
 import {landform} from './layers.js'
+import {stronghold} from './strongholds.js'
 import {fortify} from './fortifications.js'
 import {paintedDistrict} from './town-region.js'
 import {inSite} from './outlines.js'
@@ -8,12 +9,13 @@ import {subdivide,enclosure} from './urban.js'
 import {offset,distance,bearing,ring,closest,waterfront,addStops} from './landmarks.js'
 import {miles,laneWidth} from './scale.js'
 import {rand,center,hex,key,localSeed} from './world.js'
-import {isWater,radiusOf,settlementSizes,siteFloor,lotFloor} from './biomes.js'
+import {isStronghold,isWater,radiusOf,settlementSizes,siteFloor,lotFloor} from './biomes.js'
 
 const tau=2*Math.PI
 // A painted region has its own capacity. The thresholds for automatic
 // placement would discard complete blocks inside a small lasso.
 export function enoughLots(sample,site){
+  if(isStronghold(site[2]))return sample.gates.length>0&&sample.lots.length>0
   const minimum=site[5]?2:({Village:3,Town:9,City:16})[site[2]]
   return sample.lots.length>=minimum
 }
@@ -75,6 +77,10 @@ export function planDistricts(w,net,height,occupied,river,water){
     const local=rand(Math.round(x*137),Math.round(z*137),seed)*1e8|0
     let serial=0
     const roll=()=>rand(local,serial++,13)
+    if(isStronghold(type)){
+      stronghold(site,w,net,height,occupied,river,plan,roll,local)
+      continue
+    }
     if(site[5]){
       // Replay the original seeds against today's roads and terrain. Only
       // surviving streets and lots are inputs. Old walls are discarded.
@@ -240,8 +246,24 @@ export function drawStreets(ctx,plan){
 
 export function buildPlaces(plan,height,place){
   const brick=0xb6aca0,trim=0x665047,slate=0x394e65,plaster=0xffe3b6
-  for(const {p,q,gate} of plan.walls){
+  for(const {p,q,gate,stronghold,roof} of plan.walls){
     const [x,z]=p,y=height(x,z)
+    if(stronghold){
+      const fort=stronghold==='Fort',color=fort?0x95714c:brick
+      const h=fort?.09:.145
+      if(q){
+        const [u,v]=q,top=Math.max(y,height(u,v)),base=Math.min(y,height(u,v))-.028
+        const d=distance(p,q),a=-bearing(p,q)
+        place('cube',color,(x+u)/2,(top+h+base)/2,(z+v)/2,d+.005,top+h-base,.04,a)
+        place('cube',fort?0x69462f:0xe2d5bc,(x+u)/2,top+h,(z+v)/2,d+.005,.016,.046,a)
+      }else{
+        const rise=fort?.137:gate?.208:.24
+        place('trunk',color,x,y+rise/2-.015,z,.048,rise+.03,.048)
+        place('trunk',fort?trim:plaster,x,y+rise,z,.055,.029,.055)
+        if(!fort&&(gate||roof))place('pine',0x923f36,x,y+rise+.062,z,.066,.109,.066)
+      }
+      continue
+    }
     if(q){
       const [u,v]=q,top=Math.max(y,height(u,v)),bottom=Math.min(y,height(u,v))
       const angle=-Math.atan2(v-z,u-x),length=distance(p,q)

@@ -2,7 +2,7 @@ import {townRadius} from './scale.js'
 // IDs are part of the original map format. Append new brushes, never reorder.
 // Surface tint, base level, routing cost, detail attempts and relief multiplier.
 const profiles=[
- ['Grasslands','#a6cd60',.36,0,2],
+ ['Grasslands','#91b760',.36,0,2],
  ['Forest','#508f48',.52,.52,17],
  ['Hills','#87b34e',.9,.21,4,.25],
  ['Mountains','#777989',1.08,1.5,5,1],
@@ -34,6 +34,7 @@ export const isWater=id=>id===7||id>=18&&id<=20
 // The beach tint extends inland. Use elevation above still water for
 // the square and all corners of a building, independent of that tint.
 export const siteFloor=.072,lotFloor=.046
-export const settlementSizes={Village:townRadius(1.5),Town:townRadius(3.5),City:townRadius(7.5)}
+export const settlementSizes={Village:townRadius(1.5),Town:townRadius(3.5),City:townRadius(7.5),Castle:.39,Fort:.29}
+export const isStronghold=type=>type==='Castle'||type==='Fort'
 export const radiusOf=p=>settlementSizes[p[2]??'Village']
 export const defaultRiver=.32
