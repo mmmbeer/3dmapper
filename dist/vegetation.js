@@ -4,7 +4,7 @@ import {climateAt,dryGround,frozenGround,ease} from './climate.js'
 import {habitat,plantAt} from './habitat.js'
 import {wooded} from './layers.js'
 import * as T from './lib/three.module.min.js'
-import {surfaces,isWater} from './biomes.js'
+import {surfaces,isWater,wetland,barren} from './biomes.js'
 import {center,rand,hex,key,localSeed} from './world.js'
 const pines=['#1c6950','#28794a','#165d4a','#358a4e','#196954','#509944']
 const oak=['#88bb36','#bace45','#6ba93c','#669f2d','#e5ad39']
@@ -61,8 +61,8 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
       }
       return
     }
-    if(species==='tundra'||species==='scrub'){
-      const tint=species==='scrub'?choose([0xa29947,0xb4ac59,0x918a3d]):choose([0xb9ad63,0x899365,0xab6946,0xcbd9d2])
+    if(species==='tundra'||species==='scrub'||species==='heather'){
+      const tint=species==='heather'?choose([0xc481a1,0xa67596,0x9b9363]):species==='scrub'?choose([0xa29947,0xb4ac59,0x918a3d]):choose([0xb9ad63,0x899365,0xab6946,0xcbd9d2])
       if(models)place('bush',tint,x,y-.035,z,.39*s,.25*s,.34*s,rng()*6)
       else place('rock',tint,x,y+.025,z,.17*s,.112*s,.14*s)
       return
@@ -231,7 +231,7 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
         if(choice&&!(species===3&&a<.18)){
           if(!allowed(x,z)||choice==='jungle'&&network.nearest([x,z],.5))continue
           const margin=site.desert?1:1-.65*site.dry
-          const small=['palm','thorn','scrub','tundra'].includes(choice)
+          const small=['palm','thorn','scrub','tundra','heather'].includes(choice)
           const size=(small?s:.3+.1*rng())*(.78+.22*site.growth)*margin
           plant(choice,x,y,z,size,a)
           continue
@@ -240,6 +240,11 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
         if(species===13){
           if(models)place('bush',0x689332,x,y-.035,z,.39*s,.25*s,.34*s,rng()*6)
           else place('rock',0x648e37,x,y+.025,z,.17*s,.112*s,.14*s)
+        }else if(species===27||species===32){
+          const tint=species===27?choose([0xbd7043,0xab5235,0xcf8056]):choose([0x463942,0x543f42,0x382f38])
+          const size=s*(.16+.19*rng())
+          if(models)place('cluster',tint,x,y-.12*size,z,size,size*.65,size*.9,rng()*6)
+          else place('crag',tint,x,y,z,size*.5,size*.4,size*.45,rng()*6)
         }else if(species===15||species===16){
           if(models){
             if(species===15){
@@ -252,7 +257,7 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
           }
           const radius=s*(species===15?.265:.21)
           place('crag',choose(stones),x,y,z,radius,radius*(species===15?1.7:.85),radius*.92,rng()*6,rng())
-        }else if(species===6){
+        }else if(species===6||species===26){
           if(models){
             place('reeds',0xffffff,x,y-.018,z,.225*s,.29*s,.225*s,rng()*6)
             continue
@@ -264,7 +269,7 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
       for(let i=0;i<14;i++){
         let x=cx+rng()*2-1,z=cz+rng()*2-1,y=height(x,z)
         if(trail(x,z)||reserved(x,z))continue
-        if(y>.063&&y<.46&&(id===6||id===13)&&allowed(x,z)){
+        if(y>.063&&y<.46&&wetland(id)&&allowed(x,z)){
           const site=sample(x,y,z)
           if(site?.marsh&&site.frost<.35&&rng()<.55){
             const s=.085+rng()*.119
@@ -275,13 +280,13 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
         }
         // Low ground includes beaches and submerged sand. Outcrops
         // belong to the coastal pass or an explicit rocky shore brush.
-        if(y<.185)continue
+        if(y<.185||barren(w.cells[key(...hex(x,z))]))continue
         if(wetAt(x,z)>.32&&allowed(x,z)){
           if(models)place('reeds',0xcded89,x,y-.014,z,.18,.15,.18,rng()*6)
           else place('rock',0x689332,x,y+.026,z,.073,.068,.074)
         }else if(rng()<.78){
           const site=sample(x,y,z)
-          if(!site||![0,1,2,8].includes(site.id)||site.desert||site.y>1.4||
+          if(!site||![0,1,2,8,23,28].includes(site.id)||site.desert||site.y>1.4||
             rng()<Math.max(site.frost,site.rain,site.trees,site.dry*2))continue
           const c=choose(['#f6eb8b','#ffe460','#fff9de','#86ac32','#679732'])
           if(models){place('meadow',c,x,y-.014,z,.121,.084,.087,rng()*6);continue}

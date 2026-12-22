@@ -1,3 +1,4 @@
+import {useScale} from './scale.js'
 import {reusableLayout} from './layout-inputs.js'
 import {vegetationCache} from './vegetation-cache.js'
 import {waveCache} from './shoreline.js'
@@ -20,6 +21,7 @@ let revision=0,items
 function routesFor(data){
   const old={world,ground,basin,routes,layout,mesh}
   world=data.world
+  useScale(world.hexMiles)
   preview=null
   if(data.base){
     n=data.n

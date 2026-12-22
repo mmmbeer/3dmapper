@@ -54,6 +54,7 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
     if(action==='edit'){
       overlay.clear()
       session.drag.before=store.snapshot()
+      if(mode.tool==='Label'){session.labels.begin(x,y);return}
       if(mode.moving()){
         session.drag.marker=overlay.pickMarker([x,y])
         if(!session.drag.marker){session.drag.mode='pan';delete session.drag.before}
@@ -102,6 +103,7 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
   }
   function move(e,x,y){
     if(distance(session.drag.down,[x,y])>5)session.drag.moved=true
+    if(session.drag.labelDrag){session.labels.move(x,y);return}
     if(session.drag.mode==='edit'&&mode.tool==='Places'&&session.drag.samples){
       if(session.drag.moved)session.drag.autoRegion=true
       for(const sample of e.getCoalescedEvents?.()??[])overlay.tracePointer(...xy(sample))
@@ -138,6 +140,11 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
     release(e)
   }
   function release(e){
+    if(session.drag.labelDrag){
+      move(e,...xy(e))
+      finish()
+      return
+    }
     if(session.drag.mode==='edit'&&mode.tool==='Places'&&session.drag.samples){
       const end=xy(e)
       if(distance(session.drag.down,end)>5)session.drag.autoRegion=true
@@ -172,11 +179,11 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
   canvas.onpointercancel=e=>{touches.delete(e.pointerId);if(session.drag?.id===e.pointerId)finish(true)}
   canvas.onpointerleave=overlay.clear
   canvas.onwheel=e=>{e.preventDefault();if(!session.drag)view.wheel(...xy(e),e.deltaY)}
-  canvas.onlostpointercapture=e=>{if(session.drag?.id===e.pointerId&&!session.drag.waiting?.at(-1)?.up)finish(!!session.drag.positioning||!!session.drag.samples&&mode.tool==='Places')}
-  window.onblur=()=>{space=false;touches.clear();finish(!!session.drag?.marker||!!session.drag?.positioning||!!session.drag?.samples&&mode.tool==='Places');overlay.clear()}
+  canvas.onlostpointercapture=e=>{if(session.drag?.id===e.pointerId&&!session.drag.waiting?.at(-1)?.up)finish(!!session.drag.labelDrag||!!session.drag.positioning||!!session.drag.samples&&mode.tool==='Places')}
+  window.onblur=()=>{space=false;touches.clear();finish(!!session.drag?.labelDrag||!!session.drag?.marker||!!session.drag?.positioning||!!session.drag?.samples&&mode.tool==='Places');overlay.clear()}
   window.onkeyup=e=>{if(e.code==='Space')space=false}
   window.onkeydown=e=>{
-    if($('dialog').open)return
+    if($('dialog').open||e.target.matches('select,input:not([type=range])'))return
     if(e.key==='Escape'){finish(true);overlay.clear();menus();return}
     if(session.drag)return
     if(e.ctrlKey||e.metaKey){
@@ -187,7 +194,7 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
     if(e.code==='Space'&&!e.target.matches('button:focus-visible')){space=true;e.preventDefault()}
     if(e.key==='g')$('grid').click()
     if(e.key==='f')view.reset()
-    if(/^[1-6]$/.test(e.key))select(tools[e.key-1])
+    if(/^[1-7]$/.test(e.key))select(tools[e.key-1])
     if(e.target.type==='range')return
     if(e.key==='ArrowLeft')view.rotate(12,0)
     if(e.key==='ArrowRight')view.rotate(-12,0)

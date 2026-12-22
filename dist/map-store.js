@@ -1,3 +1,4 @@
+import {useScale,hexMiles} from './scale.js'
 import {fillShelf} from './shelf.js'
 import {validate,generate} from './world.js'
 import {historyChange} from './history-change.js'
@@ -27,6 +28,7 @@ export function mapStore(session,mode,view,overlay,select){
     return paths.length<=2500&&paths.reduce((n,p)=>n+p.points.length,0)<=80000&&
       paths.every(p=>!p.linear||p.points.every(([x,z])=>Math.max(Math.abs(x),Math.abs(z))<=32))
   }
+  useScale(session.map.hexMiles)
   const original=session.map
   session.map=repaired(session.map)
   if(original.paths!==session.map.paths&&JSON.stringify(original.paths)!==JSON.stringify(session.map.paths)){
@@ -35,24 +37,32 @@ export function mapStore(session,mode,view,overlay,select){
   }
   function state(){
     $('undo').disabled=!edits.canUndo;$('redo').disabled=!edits.canRedo
+    $('scale').textContent=hexMiles+' mi / hex'
     $('name').textContent=session.map.name
+    $('file').title=session.map.name+' · Map menu'
     if($('climateOpen'))$('climateOpen').title=session.map.climate?'Edit climate zones':'Set up optional climate zones'
     for(const button of document.querySelectorAll('[data-clear]')){
       button.disabled=!session.map.paths.some(p=>button.dataset.clear==='Both'||button.dataset.clear===p.type)
     }
   }
+  function saveStatus(saved){
+    const status=$('saved')
+    status.title=status.lastElementChild.textContent=saved?'Saved locally':'Unsaved'
+    status.classList.toggle('unsaved',!saved)
+  }
   function save(current=snapshot()){
     state()
     try{
       localStorage.setItem(storeKey,current)
-      $('saved').lastElementChild.textContent='Saved locally'
+      saveStatus(true)
       try{sessionStorage.setItem(historyKey,edits.pack(current))}catch{}
-    }catch{$('saved').lastElementChild.textContent='Unsaved';toast('Storage unavailable. Export a map file to save.')}
+    }catch{saveStatus(false);toast('Storage unavailable. Export a map file to save.')}
   }
   function commit(before,current=snapshot()){
     if(edits.commit(before,current))save(current)
   }
   function restore(w,island=false,change){
+    useScale(w.hexMiles)
     session.map=w
     if(island){
       view.land.seedRivers(session.map)
@@ -63,7 +73,8 @@ export function mapStore(session,mode,view,overlay,select){
     }
     else if(change)view.land.replay(w,change)
     else view.land.rebuild(session.map)
-    if(change?.layer==='metadata')return
+    if(mode.tool==='Label'&&!session.drag)select('Label')
+    if(change?.layer==='metadata'){session.labels?.draw();return}
     view.redraw(true);overlay.clear()
     if((mode.tool==='Road'||mode.moving())&&!session.drag)select(mode.tool)
   }
@@ -75,6 +86,7 @@ export function mapStore(session,mode,view,overlay,select){
     restore(w,false,historyChange(session.map,w));save();toast(redo?'Change redone.':'Change undone.')
   }
   function replace(w,island=false){
+    useScale(w.hexMiles)
     const before=snapshot()
     view.loading?.start()
     try{

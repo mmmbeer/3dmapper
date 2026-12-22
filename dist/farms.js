@@ -83,7 +83,7 @@ export function countryside(plan,w,net,height,occupied,river,districts,cache){
         const q=offset(offset(p,a,t),a+half,u)
         if(!arable(q)||!usable(q,true)||occupied(...q))continue
         const id=landform(w,key(...hex(...q)),...q)
-        const soil=id===13?1.12:[2,8,12].includes(id) ? .65 : id===21 ? .84 : 1
+        const soil=id===13?1.12:[2,8,12].includes(id) ? .65 : [21,23,24,34].includes(id) ? .84 : 1
         const grade=Math.abs(height(...q)-height(...p))/Math.hypot(t,u)
         area+=soil*Math.max(0,1-grade*1.85)
       }

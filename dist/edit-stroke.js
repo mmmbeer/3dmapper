@@ -31,7 +31,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     if(!session.drag.start){
       session.drag.start=view.land.network.snap(p)||p
       session.drag.samples=[session.drag.start]
-      session.drag.path={type:'Road',kind:mode.roadKind,width:mode.widths.Road,points:session.drag.samples}
+      session.drag.path={type:'Road',fine:true,kind:mode.roadKind,width:mode.widths.Road,points:session.drag.samples}
       if(mode.routing)session.drag.path.routed=true
       else session.drag.path.linear=true
       return
@@ -161,7 +161,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
         seen.add(stamp)
         // Explicit water over a derived island keeps it submerged on reload.
         const submerge=id===7&&view.land.hasIslet(a,b)
-        const edit=editCell(session.map,k,id,mode.removeFeature,mode.tool==='Terrain'?mode.category:'Erase',index)
+        const edit=editCell(session.map,k,id,mode.removeFeature,mode.tool==='Terrain'?mode.category:'Erase',index,mode.peakLevel)
         if(edit.reason)continue
         if(id===22&&!mode.removeFeature&&!edit.same)edit.f.erupted=Date.now()
         const old=session.map.cells[k]??7
@@ -287,6 +287,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
   function finish(cancel=false){
     const {drag}=session
     if(!drag)return
+    if(drag.labelDrag)return session.labels.finish(cancel)
     clearTimeout(drag.previewTimer)
     clearTimeout(drag.sceneryTimer)
     if(drag.frame!=null)cancelAnimationFrame(drag.frame)

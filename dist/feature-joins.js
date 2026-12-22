@@ -1,3 +1,4 @@
+import {featureScale} from './peak-levels.js'
 import {anchors} from './segments.js'
 import {center,key,mix,noise,clamp} from './world.js'
 import {ease} from './climate.js'
@@ -17,8 +18,8 @@ export function featureJoins(w){
     const nodes=anchors.map(([u,v],i)=>{
       const bit=1<<i
       const id=f?.pools&bit?14:f?.peaks&bit?3:f?.hills&bit?2:0
-      if(id)return {x:x+u,z:z+v,id,small:true}
-      if(!i&&whole)return {x,z,id:whole,natural:!f?.relief&&whole!==14}
+      if(id)return {x:x+u,z:z+v,id,small:true,scale:featureScale(f.heights?.[i])}
+      if(!i&&whole)return {x,z,id:whole,scale:featureScale(f?.heights?.peak),natural:!f?.relief&&whole!==14}
     })
     const body=whole?nodes[0]:null
     cells.set(k,{q,r,nodes,body})
@@ -42,7 +43,7 @@ export function featureJoins(w){
     if(a.id===3&&b.id===3&&!a.small&&!b.small)return
     const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz)
     const width=n=>n.small?(n.id===14?.42:.32):.63
-    const rise=n=>n.id===3?(n.small?.37:.49):(n.small?.14:.23)
+    const rise=n=>n.id===3?n.scale*(n.small?.37:.49):(n.small?.14:.23)
     links.push({x:(a.x+b.x)/2,z:(a.z+b.z)/2,u:dx/length,v:dz/length,length,
       start:width(a),end:width(b),low:rise(a),high:rise(b),water:a.id===14})
   }

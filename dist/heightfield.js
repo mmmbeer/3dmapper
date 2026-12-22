@@ -1,15 +1,17 @@
+import {featureScale} from './peak-levels.js'
 import {featureJoins,joinSurface} from './feature-joins.js'
 import {forestField} from './forest.js'
 import {anchors,segmentAt,patchStrength} from './segments.js'
-import {climateAt,jungleAt,dryGround,frozenGround,treeline,highland} from './climate.js'
+import {snowCover,climateAt,jungleAt,dryGround,frozenGround,treeline,highland} from './climate.js'
 import {landform} from './layers.js'
 import * as T from './lib/three.module.min.js'
 import {brush,center,key,span,root,noise,rand,localSeed,mix,clamp} from './world.js'
 import {rangeBins,rangeHeight,peakHeight} from './ranges.js'
 import {coastPlan,coastBins,binAt} from './coast.js'
-import {surfaces,isWater} from './biomes.js'
+import {surfaces,isWater,lotFloor,wetland as isWetland} from './biomes.js'
 export const resolution=320
 const N=resolution, stride=N+1, step=span/N
+const bankReach=2.2
 const C=h=>new T.Color(h)
 const palette=surfaces.map(b=>C(b.tint))
 const scrub=C('#c59b50'),woodland=C('#92983f'),swamp=C('#418563'),steppe=C('#c7bb64')
@@ -17,9 +19,12 @@ function woodlandTint(id){
   if(dryGround(id))return scrub
   if(frozenGround(id))return palette[10]
   if(id===21)return woodland
-  if(id===6||id===13)return swamp
+  if(isWetland(id))return swamp
+  if(id===25)return palette[25]
+  if(id===11)return palette[11]
   return palette[1]
 }
+const granite=C('#a18d79'),shale=C('#61616d')
 const basalt=C('#54515b'),cinder=C('#852e22'),lava=C('#ff591a'),magma=C('#ffba37')
 const abyss=C('#103469'),reef=C('#22b7ae'),oasis=C('#35bdd0'),bank=C('#9ac556'),slate=C('#686a78')
 const sand=C('#ffdc93'), foam=C('#caf9e9'),shallows=C('#46d7cf'),sea=C('#176995'),deep=C('#17588a'),rock=C('#837e87'),snow=C('#f6ffff')
@@ -53,9 +58,10 @@ export function heightfield(pos,color){
       const id=world.cells[key(a,b)]??7
       return (a!==q||b!==r)&&!isWater(id)&&id!==17
     }))
-    const peak=peakHeight(x,z,q,r,world.seed,seed)
+    const peak=peakHeight(x,z,q,r,world.seed,seed,f?.heights?.land)
+    const scale=featureScale(f?.heights?.peak)
     const rim=!f?.volcano?0:mountain?1.17+peak:island?.48+.084*peak:
-      shape.level+.46+.12*peak+(f.relief===3?.58:f.relief===2?.3:0)
+      shape.level+.46+.12*peak+(f.relief===3?.58*scale:f.relief===2?.3:0)
     const soil=palette[mountain?0:baseId],c=soil.clone(),shade=woodlandTint(baseId)
     if(dry&&f?.forest)c.lerp(shade,.66)
     const dx=(rand(q,r,seed+3)-.5)*.69,dz=(rand(q,r,seed+2)-.5)*.72
@@ -69,10 +75,12 @@ export function heightfield(pos,color){
       // Anchor small pools to a vertex so even the smallest has visible water.
       const pool=!!(f.pools&bit)
       patches.push({x:pool?Math.round((x+u)/step)*step:x+u,
-        z:pool?Math.round((z+v)/step)*step:z+v,pool,peak:!!(f.peaks&bit)})
+        z:pool?Math.round((z+v)/step)*step:z+v,pool,peak:f.peaks&bit?featureScale(f.heights?.[i]):0})
     })
-    return cells[idx(q,r)]={x,z,b,vent,patches,groves:f?.groves,gaps:f?.gaps,baseId,variant:world.variants?.[k]?seed:null,h:mountain?.69:shape.level,relief:shape.relief,
-      water,depthScale,c,dry,rim,island,local:f?.relief,soil,shade,cold:frozenGround(baseId),
+    return cells[idx(q,r)]={x,z,b,vent,patches,groves:f?.groves,gaps:f?.gaps,baseId,cleared:f?.forest===false,variant:world.variants?.[k]?seed:null,h:mountain?.69:shape.level,relief:shape.relief,
+      temperate:baseId>=23&&![26,27,29,30,33].includes(baseId),
+      lowland:!water&&shape.relief<.25&&b!==15&&b!==16&&!f?.volcano,
+      water,depthScale,c,dry,rim,island,scale,local:f?.relief,soil,shade,cold:frozenGround(baseId),
       dx,dz,peak:1.1+rand(q,r,seed)*1.65}
   }
   const col=C(0)
@@ -83,6 +91,8 @@ export function heightfield(pos,color){
     const u=x+.48*m+.17*rough,v=z+.47*(noise(.66*x,.66*z,seed+16)-.5)+.17*detail
     const r=Math.round(v/1.5)
     let depthChange=0,h=0,rr=0,g=0,b=0,sum=0,peaks=0,stone=0,relief=0,land=0
+    let dunes=0,mesa=0,gullies=0,glacier=0,temperate=0
+    let lowland=0,waterDist2=bankReach**2
     const forest=woods.density(x,z)
     let vent=Infinity,cap=0,rain=0,feature,facet=0
     let tint,tintWeight=0,woodChange=0,wetland=0,grass=0,cliffs=0,shore=0,desert=0,coral=0,pool=0,cold=0,support=0,weightSum=0
@@ -93,7 +103,9 @@ export function heightfield(pos,color){
         const dx=u-cell.x,dz=v-cell.z
         // Use unwarped distance for broad coastal grades. Fine noise
         // should move the waterline without pulling a whole ridge with it.
-        const radial=Math.max(0,1-((x-cell.x)**2+(z-cell.z)**2)/5.76)**2
+        const dist2=(x-cell.x)**2+(z-cell.z)**2
+        const radial=Math.max(0,1-dist2/5.76)**2
+        if(cell.water&&cell.baseId!==17)waterDist2=Math.min(waterDist2,dist2)
         weightSum+=radial
         if(!cell.water)support+=radial
         let f=1-(dx*dx+dz*dz)/4.25
@@ -102,18 +114,24 @@ export function heightfield(pos,color){
         sum+=f;h+=cell.h*f;depthChange+=cell.depthScale*f
         if(!cell.water){
           land+=f
+          if(cell.lowland)lowland+=f
           const cover=cell.dry?0:forest*(cell.cold?.54:.82)
           rr+=mix(cell.c.r,cell.shade.r,cover)*f
           g+=mix(cell.c.g,cell.shade.g,cover)*f
           b+=mix(cell.c.b,cell.shade.b,cover)*f
         }
-        if(cell.b===15)cliffs+=f
-        if(cell.b===16)shore+=f
+        if(cell.baseId===15)cliffs+=f
+        if(cell.baseId===16)shore+=f
+        if(cell.baseId===29)dunes+=f
+        if(cell.baseId===28)mesa+=f
+        if(cell.baseId===27)gullies+=f
+        if(cell.baseId===30)glacier+=f
+        if(cell.temperate)temperate+=f
         if(cell.b===20)coral+=f
         if(cell.dry)desert+=f
         if(cell.cold)cold+=f
-        if(cell.baseId===11)rain+=f
-        if(cell.baseId===6||cell.baseId===13)wetland+=f
+        if(cell.baseId===11&&!cell.cleared)rain+=f
+        if(isWetland(cell.baseId))wetland+=f*(cell.baseId===13?.37:1)
         if(cell.baseId===21)grass+=f
         if(cell.variant!==null){
           const ripple=noise(x*2.1,z*2.1,cell.variant)-.5
@@ -138,7 +156,7 @@ export function heightfield(pos,color){
           if(patch.pool)pool=Math.max(pool,clamp((.34-d)*6))
           else if(!cell.vent){
             const t=clamp(1-d/(.455+.078*rough+.042*detail))
-            const height=patch.peak?.59*t**1.12:.205*t*t*(3-2*t)
+            const height=patch.peak?.59*patch.peak*t**1.12:.205*t*t*(3-2*t)
             facet=Math.max(facet,height*(.89+.073*cell.peak))
           }
         }
@@ -159,7 +177,7 @@ export function heightfield(pos,color){
           if(d<.76){
             const peak=cell.local===3
             const t=clamp(1-d/(.66+.13*rough+.07*detail))
-            const height=(peak?.74:.33)*(cell.island?.64:1)*(.82+.11*cell.peak)
+            const height=(peak?.74*cell.scale:.33)*(cell.island?.64:1)*(.82+.11*cell.peak)
             facet=Math.max(facet,height*(peak?t**1.16:t*t*(3-2*t)))
           }
         }
@@ -190,6 +208,27 @@ export function heightfield(pos,color){
       stone=Math.max(stone,rise*.24)
     }
     h=h/sum+.13*m+.067*rough+.02*detail+peaks+(rough*.19+detail*.11)*relief/sum
+    // Evaluate whole formations in map space, tapered by the same
+    // displaced kernel as elevation. Adjacent strokes share a crest.
+    if(dunes){
+      const wave=Math.cos(6.7*x+3.3*z+5*m+.44*rough)
+      h+=dunes/sum*(.21*(.5+.5*wave)**1.6-.036)
+    }
+    if(mesa){
+      const t=clamp((mesa/sum-.22+.12*m)/.54)
+      h+=t*t*(3-2*t)*(.37-.08*m-.04*rough)
+    }
+    let strata=0
+    if(gullies){
+      const cut=Math.abs(noise(x*1.55+.65*m,z*.91,seed+781)-.5)
+      h+=gullies/sum*(.49*clamp(cut*4)-.18+.13*rough)
+      strata=gullies/sum*(.5+.5*Math.sin(h*27+3*m))
+    }
+    let fissure=0
+    if(glacier){
+      fissure=glacier/sum*clamp((.16-Math.abs(Math.sin(4*x-5*z+4*m+rough)))*6)
+      h-=fissure*.12
+    }
     arid[k]=desert/sum
     treeCover[k]=clamp(forest+woodChange)
     // Coastlines reduce density without changing the soil's climate.
@@ -226,7 +265,7 @@ export function heightfield(pos,color){
       const across=Math.abs(dx*part.dz-dz*part.dx)
       const mask=clamp((.84-across)*3.1)*clamp((.73-Math.abs(along))*3.2)
       if(mask<=0)continue
-      if(part.wet)bedrock=Math.max(bedrock,mask)
+      if(part.wet&&!part.bench)bedrock=Math.max(bedrock,mask)
       if(!part.cliff)continue
       // Adjacent faces share their grade at corners. Only the lower
       // shoulder breaks into rock, with a gentler toe below it.
@@ -238,6 +277,15 @@ export function heightfield(pos,color){
       contribution+=weight
     }
     if(contribution)h+=face*rise/contribution
+    // Spread the last descent over the landward side of the hex. Measure
+    // from still water without the fine warp, which otherwise makes steep
+    // steps. Keep the wet margin and the lowest dry lots in place.
+    let bankWeight=0
+    if(h>0&&lowland&&waterDist2<bankReach**2){
+      const t=clamp((bankReach-Math.sqrt(waterDist2))/1.45)
+      bankWeight=t*t*(3-2*t)*clamp((lowland/land-.25)/.75)
+      h-=.62*bankWeight*(1-pool)*Math.max(0,h-lotFloor)
+    }
     if(summit>0)h=Math.max(h,summit)
     // Keep detail on top of an existing flank from forming a second
     // vertical step where two scales of relief overlap.
@@ -258,7 +306,7 @@ export function heightfield(pos,color){
     const patch=land&&h>.5?noise(x*1.8,z*1.8,seed+831)-.5:0
     const high=highland(h,patch),growth=treeline(h,patch)
     const humid=jungleAt(world,x,z,zone?.warm,treeCover[k],swampWeight)
-    const jungle=Math.max(rain/sum*(1-polar),humid*Math.max(0,(land-desert-cold-grass)/sum))*(1-high)
+    const jungle=Math.max(rain/sum*(1-polar),humid*Math.max(0,(land-desert-cold-grass-temperate)/sum))*(1-high)
     rainCover[k]=jungle
     let light=1+m*.26+rough*.09+detail*.055
     shoreRock[k]=0
@@ -284,17 +332,24 @@ export function heightfield(pos,color){
       if(pool)col.lerp(bank,clamp(pool*2.5))
       if(facet>.18)col.lerp(rock,clamp((facet-.18)*3.45))
       if(stone>0)col.lerp(rock,clamp((h-1-treeCover[k]*growth*(1-dry)*.6)*2)*clamp(stone*5))
-      col.lerp(snow,clamp((h-2.17+.4*rough+.19*detail)*6))
-      if(cold)col.lerp(snow,clamp(cold/sum)*clamp((h-1.5+rough*.68)*3))
-      if(polar){
-        col.lerp(snow,polar*clamp(.17+(h-.47)*.93+rough*.46))
+      // Expose bands of warmer rock and darker shale through the alpine turf.
+      if((stone||facet)&&h>1){
+        const exposed=clamp((h-1)*1.28)*clamp(stone*4+facet*2)
+        const band=clamp(.44+1.3*m+.58*rough+.32*patch+.34*dry)
+        col.lerp(shale,exposed*(1-band)*.78).lerp(granite,exposed*band*.82)
       }
+      const snowWeight=snowCover(h,zone?.warm,chill,dry,.28*rough+.14*detail+.18*patch)
+      if(snowWeight)col.lerp(snow,snowWeight)
+      if(strata)col.lerp(granite,strata*.5)
+      if(fissure)col.lerp(shallows,fissure*.54)
       if(cliffs)col.lerp(slate,clamp(cliffs/sum*4)).lerp(palette[8],clamp((h-1.27)*6)*.7)
       if(summit>0)col.copy(summitRock?rock:palette[17])
       const stoneCoast=Math.max(bedrock,clamp((cliffs+shore)*3/sum),summitRock?1:0)
       shoreRock[k]=Math.round(255*stoneCoast)
       col.lerp(slate,face*.68)
-      col.lerp(sand,clamp((.267-h)*9)*(1-stoneCoast)*(1-pool)*(1-.96*swampWeight))
+      // Narrow the sand band in elevation as the bank flattens.
+      const beachHeight=h/(1-.4*bankWeight)
+      col.lerp(sand,clamp((.267-beachHeight)*9)*(1-stoneCoast)*(1-pool)*(1-.96*swampWeight))
       col.lerp(slate,stoneCoast*clamp((.44-h)*4)).lerp(foam,clamp(1-h*23))
       if(feature&&feature.b!==3)vent*=1.55
       if(vent<1.1){

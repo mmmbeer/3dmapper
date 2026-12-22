@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {generate,validate} from './dist/world.js'
-import {surfaces,groups,defaultRiver,radiusOf} from './dist/biomes.js'
+import {surfaces,groups,landBrushes,defaultRiver,radiusOf} from './dist/biomes.js'
 import {tile} from './dist/tiles.js'
 import {styles,roadNetwork,roadPlanner} from './dist/roads.js'
 import {planPlaces,chooseSites,buildPlaces} from './dist/settlements.js'
@@ -11,10 +11,11 @@ const dry=()=>.4,clear=()=>false
 const road={type:'Road',linear:true,kind:'dirt',width:.18,points:[[-14,0],[14,0]]}
 const plan=(villages=[],paths=[],height=dry,occupied=clear,river=clear)=>
   planPlaces({seed:931,villages},roadNetwork(paths),height,occupied,river)
-test('Brushes and legacy shores have route costs and repeatable terrain',()=>{
-  const brushes=new Set(Object.values(groups).flat())
-  assert.deepEqual(surfaces.map((_,id)=>id).filter(id=>!brushes.has(id)),[8,9,10,11,12,13,15,16])
+test('All land brushes and shores have route costs and repeatable terrain',()=>{
+  const brushes=new Set([...landBrushes,...groups.Coast,...groups.Features])
+  assert.deepEqual(surfaces.map((_,id)=>id).filter(id=>!brushes.has(id)),[])
   for(const [id,surface] of surfaces.entries()){
+    if(id===22){assert.equal(surface,undefined);continue}
     assert(!tile(id).includes('undefined'))
     assert(Number.isFinite(surface.cost))
     const w=generate(1,'blank')
@@ -28,7 +29,8 @@ test('Brushes and legacy shores have route costs and repeatable terrain',()=>{
     assert.deepEqual(validate(w),generate(seed,'archipelago'))
     for(const id of Object.values(w.cells))all.add(id)
   }
-  assert.deepEqual(all,new Set([...groups.Land,17,18,19,20]))
+  for(const id of all)assert(groups.Land.includes(id)||[17,18,19,20].includes(id))
+  for(const id of [0,2,3,4,5,6,11,12,13,17,18,19,20,21,23,24,25,26,27,28,29,30,31,33,34])assert(all.has(id),'missing generated terrain '+id)
 })
 test('River and road defaults shrink without rescaling saved strokes',()=>{
   assert.equal(Math.round((defaultRiver/.48)**2*100),44)

@@ -7,9 +7,9 @@ import {plant} from './rural.js'
 import {countryside,drawFarms} from './farms.js'
 import {subdivide,enclosure} from './urban.js'
 import {offset,distance,bearing,ring,closest,waterfront,addStops} from './landmarks.js'
-import {miles,laneWidth} from './scale.js'
+import {laneWidth} from './scale.js'
 import {rand,center,hex,key,localSeed} from './world.js'
-import {isStronghold,isWater,radiusOf,settlementSizes,siteFloor,lotFloor} from './biomes.js'
+import {barren,isStronghold,isWater,radiusOf,settlementSizes,siteFloor,lotFloor} from './biomes.js'
 
 const tau=2*Math.PI
 // A painted region has its own capacity. The thresholds for automatic
@@ -26,7 +26,7 @@ export function chooseSites(world,net,height,river,canBuild,walled){
   const candidates=[]
   for(const k of Object.keys(world.cells)){
     const id=landform(world,k)
-    if(isWater(id)||[3,5,6,14,15,16,17].includes(id))continue
+    if(isWater(id)||barren(id)||[3,5,6,14,15,16,17,26].includes(id))continue
     const [q,r]=k.split(',').map(Number),p=center(q,r),h=height(...p)
     if(h<siteFloor||h>1.28||river(...p)||Math.max(...p.map(Math.abs))>29.6)continue
     const grade=ring(p,.62,8).reduce((m,v)=>Math.max(m,Math.abs(height(...v)-h)),0)
@@ -131,14 +131,14 @@ export function planDistricts(w,net,height,occupied,river,water){
     // reachable road in range with a distinct approach to the settlement.
     const seen=new Set()
     for(let i=0;i<3;i++){
-      const road=net.nearest(hub,radius+miles(33),r=>!seen.has(r))
+      const road=net.nearest(hub,radius+33*laneWidth,r=>!seen.has(r))
       if(!road)break
       seen.add(road.road)
       if(road.d<plaza||arms.some(line=>distance(line.at(-1),road.p)<.06))continue
       if(!approach(road.p)){
         // A bend may dodge a river or a cove blocking the nearest point.
         for(const p of ring(hub,radius*.76,8,rotation)){
-          const q=net.nearest(p,miles(32),r=>r===road.road)
+          const q=net.nearest(p,32*laneWidth,r=>r===road.road)
           if(q&&approach(q.p))break
         }
       }

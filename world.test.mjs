@@ -26,7 +26,9 @@ test('Same seed generates the same landscape and the JSON round trip preserves s
 })
 test('Invalid biomes and path coordinates are refused',()=>{
   const w=generate()
-  w.cells['0,0']=32
+  w.cells['0,0']=22
+  assert.throws(()=>validate(w))
+  w.cells['0,0']=999
   assert.throws(()=>validate(w))
   w.cells['0,0']=2
   w.paths[1].points.push([0,Infinity])

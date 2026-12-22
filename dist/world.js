@@ -1,3 +1,5 @@
+import {validLabel,labelLimit} from './banners.js'
+import {validScale} from './scale.js'
 import {fillShelf,validShelf} from './shelf.js'
 // Pointy-top hexes, axial coordinates. The saved model consists of brush
 // decisions and strokes only. All geometry can be rebuilt from this data.
@@ -86,11 +88,15 @@ export function generate(seed=931,mode='example'){
       if(coast<1){
         const height=n(4.5,2),wet=n(5.3,7),heat=clamp(.53+z*.032+.62*(n(7,3)-.5)-.34*(height-.5))
         if(height>.79)id=heat<.26?5:3
-        else if(heat<.29)id=wet>.44&&height>.4?10:0
-        else if(wet<.32&&heat>.42)id=height>.55?9:n(2,15)>.77?14:4
-        else if(height>.6)id=wet>.45?8:2
-        else if(wet>.64)id=height<.22?6:1
-        else id=heat>.67?21:wet>.52?1:0
+        else if(heat<.29)id=heat<.13&&height>.54?30:wet>.44?(height>.55?10:25):12
+        else if(wet<.32&&heat>.42){
+          if(height>.55)id=height>.69?27:9
+          else id=n(2,15)>.77?14:height<.22?33:heat>.67?29:4
+        }else if(height>.6)id=wet>.45?8:height>.71?28:2
+        else if(wet>.64)id=height<.25?(heat>.58?26:6):heat>.62?11:1
+        else if(wet>.52&&height<.27)id=13
+        else if(wet<.4)id=heat>.54?34:23
+        else id=heat>.67?21:wet>.52?1:heat<.39?24:0
       }
     }
     if(id!==7)world.cells[key(q,r)]=id
@@ -113,6 +119,7 @@ export function generate(seed=931,mode='example'){
       else if(id===4)id=x>10.7?9:4
 
     }else if(neighbors===1)id=17
+    else if(neighbors<7&&[0,4,21,23,34].includes(id)&&n(3,48)>.66)id=31
     if(id!==undefined)world.cells[k]=id
   }
   if(mode==='example'){
@@ -131,6 +138,8 @@ export function generate(seed=931,mode='example'){
 }
 export function validate(w){
   if(!w||w.version!==1||typeof w.name!=='string'||w.name.length>50||!Number.isSafeInteger(w.seed)||!w.cells||!Array.isArray(w.paths)||w.paths.length>2500)throw Error()
+  if(w.labels!==undefined&&(!Array.isArray(w.labels)||w.labels.length>labelLimit||!w.labels.every(validLabel)))throw Error()
+  if(w.hexMiles!==undefined&&!validScale(w.hexMiles))throw Error()
   for(const [k,v] of Object.entries(w.cells)){
     const [q,r]=k.split(',').map(Number)
     if(!Number.isInteger(q)||!Number.isInteger(r)||k!==key(q,r)||!center(q,r).every(a=>Math.abs(a)<=bound)||!Number.isInteger(v)||!biomes[v])throw Error()
@@ -182,6 +191,7 @@ export function validate(w){
   let count=0
   for(const p of w.paths){
     if(!['Road','River'].includes(p.type)||!Number.isFinite(p.width)||p.width<=0||p.width>2||!Array.isArray(p.points)||p.points.length<2||(count+=p.points.length)>80000)throw Error()
+    if(p.fine!==undefined&&typeof p.fine!=='boolean')throw Error()
     if(p.linear!==undefined&&typeof p.linear!=='boolean')throw Error()
     if(p.type==='Road'&&((p.kind!==undefined&&!roadKinds.includes(p.kind))||(p.routed!==undefined&&typeof p.routed!=='boolean')))throw Error()
     for(const a of p.points)if(!Array.isArray(a)||a.length!==2||!a.every(x=>Number.isFinite(x)&&Math.abs(x)<=32))throw Error()

@@ -1,3 +1,4 @@
+import {useScale,symbolScale} from './scale.js'
 import {groundDetail,soilMap,landColor,landNormal} from './ground-material.js'
 import {coverSamplers} from './climate.js'
 import {waterSurface} from './water-surface.js'
@@ -55,15 +56,16 @@ export function terrain(scene,events){
   tex.colorSpace=T.SRGBColorSpace
   tex.anisotropy=4
   const mat=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specular:0x000000})
-  const soils=soilMap(fields,N)
+  const soils=soilMap(fields,N),detailScale={value:1}
   const grid={value:1}, routes={value:tex}
   mat.onBeforeCompile=s=>{
+    s.uniforms.detailScale=detailScale
     s.uniforms.soils={value:soils.map}
     s.uniforms.soilSize={value:N}
     s.uniforms.surfaceDetail={value:groundDetail()}
     s.uniforms.grid=grid;s.uniforms.routes=routes
     s.vertexShader='varying vec3 land;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nland=position;')
-    s.fragmentShader='varying vec3 land; uniform sampler2D routes,soils,surfaceDetail;uniform float soilSize;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader='varying vec3 land; uniform sampler2D routes,soils,surfaceDetail;uniform float soilSize,detailScale;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     vec2 p=land.xz;
     vec4 trail=texture2D(routes,vec2(p.x,-p.y)/64.+.5);
@@ -107,6 +109,8 @@ export function terrain(scene,events){
     surface=undefined
   }
   function ground(w,changes){
+    useScale(w.hexMiles)
+    detailScale.value=1/symbolScale
     client.invalidate()
     clipped=undefined
     clearLava()
@@ -388,6 +392,8 @@ export function terrain(scene,events){
     return enoughLots(sample,site)
   }
   function rebuild(w){
+    useScale(w.hexMiles)
+    detailScale.value=1/symbolScale
     if(client.available){
       client.invalidate()
       world=w

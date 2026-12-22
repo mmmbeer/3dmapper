@@ -90,7 +90,7 @@ export function coastPlan(world){
       // A short run of open water approximates exposure to waves. Wet
       // lowlands stay soft. A single low bench can front an upland ridge.
       const behind=around[(i+3)%6]
-      const bench=wet&&high(behind)&&[0,1,4,11,12,21].includes(id)
+      const bench=wet&&high(behind)&&[0,1,4,11,12,21,23,24,25,31,34].includes(id)
       if(!upland&&!bench)continue
       const drop=relief(id)-(wet?0:relief(other))
       // Ordinary inland mountain slopes descend through generated foothills.
@@ -104,7 +104,7 @@ export function coastPlan(world){
         strength:clamp(.32*drop+.28*fetch+.22*hardness,.32,1),source:k})
     }
     // Favor capes but allow an occasional islet along a quiet shore.
-    if(water<2||water>5||[6,13,14].includes(id))continue
+    if(water<2||water>5||[6,13,14,26,31].includes(id))continue
     const length=Math.hypot(nx,nz)
     if(length<.95)continue
     const score=(water-3)*.2+(upland?.29:0)+(backing?.11:0)+rand(q,r,seed+317)*.65

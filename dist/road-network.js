@@ -29,7 +29,7 @@ function representative(parent,i){
 // road. Adjacent segments that touch at a sample contribute only one arm.
 export function roadNetwork(paths){
   const strokes=paths.filter(p=>p.type==='Road'&&p.points.length>1).map((path,id)=>({
-    path,id,width:roadWeight(path.width),kind:path.kind??'dirt',samples:sample(path)
+    path,id,width:roadWeight(path.width,path.fine===true),kind:path.kind??'dirt',samples:sample(path)
   }))
   const bins=new Map(),nodes=new Map(),parent=strokes.map(r=>r.id)
   function meet(p,s,t){

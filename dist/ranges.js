@@ -1,8 +1,9 @@
 import {center,key,clamp,rand,noise,mix,localSeed} from './world.js'
+import {crestHeight,featureScale} from './peak-levels.js'
 import {featureBins} from './coast.js'
 
-export function peakHeight(x,z,q,r,seed,local){
-  return 1.52+noise(x*.28,z*.28,seed+97)*.67+rand(q,r,local)*.56
+export function peakHeight(x,z,q,r,seed,local,level){
+  return crestHeight(1.52+noise(x*.28,z*.28,seed+97)*.67+rand(q,r,local)*.56,level)
 }
 
 // Each pair of neighbors is visited once. Prefer through-routes over short
@@ -15,8 +16,9 @@ export function rangeBins(w){
   for(const k of Object.keys(w.cells)){
     if(w.cells[k]!==3&&w.features?.[k]?.relief!==3)continue
     const [q,r]=k.split(',').map(Number),[x,z]=center(q,r),s=localSeed(w,k)
-    const h=peakHeight(x,z,q,r,w.seed,s),small=w.cells[k]!==3
-    nodes.set(k,{k,q,r,x:x+.42*(rand(q,r,s+3)-.5),z:z+.42*(rand(q,r,s+2)-.5),h,small})
+    const levels=w.features?.[k]?.heights,small=w.cells[k]!==3
+    const h=peakHeight(x,z,q,r,w.seed,s,levels?.land),scale=small?featureScale(levels?.peak):1
+    nodes.set(k,{k,q,r,x:x+.42*(rand(q,r,s+3)-.5),z:z+.42*(rand(q,r,s+2)-.5),h,small,scale})
   }
   for(const a of nodes.values()){
     for(const [q,r] of directions){
@@ -45,6 +47,7 @@ export function rangeBins(w){
     const x=(a.x+b.x)/2,z=(a.z+b.z)/2
     if(a.small&&a===b)return
     ridges.push({x,z,dx,dz,small:a.small||b.small,inv:1/(dx*dx+dz*dz||1),start:a.h,end:b.h,
+      spurStart:a.scale,spurEnd:b.scale,
       saddle:.04+.31*noise(x*1.31,z*1.31,w.seed+175)})
   }
   edges.sort((u,v)=>v.rank-u.rank||u.a.q-v.a.q||u.a.r-v.a.r||u.b.q-v.b.q||u.b.r-v.b.r)
@@ -77,7 +80,7 @@ export function rangeHeight(parts,x,z,seed,rough){
     if(p.small){
       // A narrow shared saddle joins neighboring feature peaks without
       // importing the wide skirts of a mountain biome.
-      spurHeight=Math.max(spurHeight,.52*clamp(1-d/.55)**1.6)
+      spurHeight=Math.max(spurHeight,.52*mix(p.spurStart,p.spurEnd,t+.5)*clamp(1-d/.55)**1.6)
       continue
     }
     near=Math.min(near,d)

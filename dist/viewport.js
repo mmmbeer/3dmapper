@@ -72,6 +72,7 @@ export function viewport(session,canvas,overlay,pen,clear){
     if(land.growing&&!document.hidden)shoreTimer=setTimeout(growShore,1200)
     land.detail(cam,H)
     renderer.render(scene,cam)
+    session.labels?.draw()
     const motion=land.motion
     if(motion?.visible(cam)){
       const animate=!reducedMotion.matches&&!document.hidden
