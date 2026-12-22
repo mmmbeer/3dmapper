@@ -58,8 +58,8 @@ export function labelTool(session,mode,view,store){
   function positionRemove({x,y,radius,above,below}){
     const top=y-above
     if(x+radius<0||x-radius>view.W||top>view.H||y+below<0)return
-    remove.style.left=Math.max(14,Math.min(view.W-14,x+radius))+'px'
-    remove.style.top=Math.max(14,Math.min(view.H-14,top))+'px'
+    remove.style.left=Math.max(14,Math.min(view.W-14,x+radius+4))+'px'
+    remove.style.top=Math.max(14,Math.min(view.H-14,top-4))+'px'
     remove.title=selection?'Remove label':'Cancel new label'
     remove.setAttribute('aria-label',remove.title)
     remove.hidden=false
@@ -122,7 +122,7 @@ export function labelTool(session,mode,view,store){
   function preview(){
     const pen=$('labelPreview').getContext('2d')
     pen.setTransform(2,0,0,2,0,0);pen.clearRect(0,0,220,74)
-    drawBanner(pen,{...draft,text:draft.text.trim()||'Emerald Reach'},110,30,208)
+    drawBanner(pen,{...draft,text:draft.text.trim()||'Emerald Reach'},110,37,208)
     draw()
   }
   function thumbnails(){
@@ -130,7 +130,7 @@ export function labelTool(session,mode,view,store){
       const pen=b.querySelector('canvas').getContext('2d')
       pen.setTransform(2,0,0,2,0,0);pen.clearRect(0,0,180,80)
       const banner=b.dataset.banner
-      drawBanner(pen,{...draft,text:banner,font:'Fraunces',banner},90,33,174)
+      drawBanner(pen,{...draft,text:banner,font:'Fraunces',banner},90,40,174)
     }
   }
   if(typeof document.fonts!=='undefined')Promise.all([artReady,document.fonts.ready]).then(()=>{

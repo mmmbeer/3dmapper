@@ -190,3 +190,38 @@ test('The PNG sheet has a shading and a tint row per banner, with space for long
     assert(box.above>=20&&box.below>=20)
   }
 })
+
+test('Both banner ends keep their aspect ratio as only the text area grows',async t=>{
+  const draws=[]
+  const context={drawImage:(...args)=>draws.push(args),fillRect(){}}
+  const pen=new Proxy({measureText:s=>({width:s.length*9})},{get:(o,k)=>o[k]??(()=>{})})
+  const original={document:globalThis.document,Image:globalThis.Image}
+  t.after(()=>{
+    for(const [k,v] of Object.entries(original)){
+      if(v===undefined)delete globalThis[k]
+      else globalThis[k]=v
+    }
+  })
+  globalThis.Image=class{async decode(){}}
+  globalThis.document={createElement:()=>({getContext:()=>context})}
+  const art=await import('./dist/banners.js?testEnds')
+  await art.artReady
+  for(const banner of art.banners){
+    const widths=[]
+    for(const text of ['Bay','Kingdom of the Seven Islands']){
+      draws.length=0
+      art.drawBanner(pen,{text,banner,font:'Georgia',color:'#efe3bf'},0,0)
+      assert.equal(draws.length,6)
+      for(const offset of [0,3]){
+        const [left,middle,right]=draws.slice(offset,offset+3)
+        for(const end of [left,right])assert.equal(end[3]*end[8],end[4]*end[7],banner)
+        assert.equal(left[7],right[7])
+        assert.equal(left[5]+left[7],middle[5])
+        assert.equal(middle[5]+middle[7],right[5])
+      }
+      widths.push(draws.slice(0,3).map(draw=>draw[7]))
+    }
+    assert.equal(widths[0][0],widths[1][0])
+    assert(widths[0][1]<widths[1][1])
+  }
+})
