@@ -170,7 +170,7 @@ export function planDistricts(w,net,height,occupied,river,water){
       const end=offset(origin,bearing(origin,p)+(roll()>.5?1:-1)*(.32+.38*roll()),radius*.8)
       lane(p,end,(roll()-.5)*radius*.22)
     }
-    const block=subdivide({origin,hub,radius,plaza,rank,style,roll,rotation,streets,net,height,occupied,
+    const block=subdivide({level:site[6]?.level,origin,hub,radius,plaza,rank,style,roll,rotation,streets,net,height,occupied,
       dry:p=>dry(p)&&!river(...p),ports,fortified})
     lots.push(...block.lots)
     streets.push(...block.alleys)

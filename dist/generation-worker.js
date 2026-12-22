@@ -40,7 +40,7 @@ function routesFor(data){
   const output={...result,mesh,ground:data.full?ground:undefined}
   // Structured cloning preserves aliases. Avoid copying two more height
   // grids and a full color array on land without cuts or leveled valleys.
-  if(data.full&&!routes.channels.length&&!routes.water?.lakes.size&&!world.villages.some(v=>v[6]?.valley)){
+  if(data.full&&!routes.channels.length&&!routes.water?.lakes.size&&!world.villages.some(v=>v[6]?.valley||v[6]?.level)){
     output.mesh={...mesh,heights:ground.base,natural:ground.base,colors:ground.dryColors}
   }
   // Only reuse a layout the renderer actually accepted. A cancelled job

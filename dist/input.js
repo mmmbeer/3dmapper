@@ -19,6 +19,10 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
       touches.set(e.pointerId,[x,y])
       if(touches.size>1){finish(true);gesture=pinch();return}
     }
+    // A visible sign takes precedence over a brush stroke beneath it.
+    // Modified clicks and secondary buttons still control the camera.
+    if(!session.drag&&e.button===0&&!e.altKey&&!e.shiftKey&&!space&&
+      mode.tool!=='Label'&&session.labels?.pick(x,y))select('Label')
     const action=e.button===2||e.altKey?'orbit':space||e.button===1||e.shiftKey?'pan':mode.tool==='Move'?(e.pointerType==='touch'?'orbit':'pan'):'edit'
     if(session.drag?.waiting?.at(-1)?.up){
       session.drag.waiting.push({e,x,y,action,moves:[]})

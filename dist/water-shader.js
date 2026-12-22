@@ -133,6 +133,9 @@ export function waterMaterial(atlas){
         float surf=0.;
         float wash=0.;
         if(edge>0.){
+          // Leave a gap in the surf where a channel opens onto the sea.
+          vec4 channel=texture2D(routes,vec2(p.x,-p.y)/64.+.5);
+          edge*=1.-channel.a*smoothstep(.02,.15,channel.b-channel.r);
           // Lock the line of foam to the actual long-wave crest. Estimate
           // the phase at the beach so its leading edge advances and recedes.
           float arrival=coast.z+2.53*d*(1.85+coast.w);

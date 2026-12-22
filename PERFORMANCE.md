@@ -1,5 +1,20 @@
 # Hexgrove performance review
 
+## Route texture updates in version 58
+
+The renderer keeps the 3,072 × 3,072 texture and its existing map coordinates. It compares the cropped road, river and lake pixels that placement already reads. It includes the previous and current bounds of lava, river outlets, streets, plazas and farms so removing a feature clears its old location. Farm and landmark edits restore the saved base pixels under these overlays and skip drawing all the roads and channels again.
+
+For a WebGL check, start with grassland extending six hexes around the origin. Draw a dirt road of width 0.34 through (1, −1.4), (2, −1) and (3, −1.3). Move the middle point to (2, −1.5), then erase the road. Compare each frame with the same view after forcing a full texture update. The browser test used a 320 × 248 viewport. All three frames matched byte for byte.
+
+| Edit | Uploaded rectangle | Base-level RGBA bytes |
+| --- | --- | ---: |
+| Add | 110 × 33 | 14,520 |
+| Move | 104 × 32 | 13,312 |
+| Erase | 110 × 24 | 10,560 |
+| Full texture | 3,072 × 3,072 | 37,748,736 |
+
+These figures measure upload size. They exclude GPU mipmap generation and say nothing about frame rate. Actual route changes still draw the base network into the canvas. For combined mask bounds over two million pixels, the renderer skips the pixel comparison and uses the combined bounds. The first upload and edits covering more than 40% of the texture use a full upload. Widely spaced settlements and farms can expand the upload area. Run `node --test route-atlas.test.mjs performance.test.mjs` to check the bounds, erasure, texture selection and layout reuse.
+
 ## Single-hex edits in version 56
 
 The generation worker keeps the road graph for unchanged paths. It reuses the ocean mask when no vertex crosses sea level. For small shoreline changes it floods a box around those crossings and checks connectivity along its boundary. Splits, new connections to enclosed water, large changes and edits at the map edge use the full ocean flood.

@@ -115,3 +115,23 @@ test('Undo of one merge restores the original geometry and redo restores both ne
   assert.equal(JSON.stringify(h.step(false,after)),before)
   assert.deepEqual(h.step(true,before),w)
 })
+
+test('A short outlet from the tip of a loop reaches water in either direction exactly once',()=>{
+  for(const [width,d] of [[.32,.14],[.48,.21],[.86,.39],[.32,.29]]){
+    const loop={type:'River',linear:true,width,points:[[0,-2],[.2,-.8],[.2,-.2],[.1,-.1],[0,0],[-.1,-.1],[-.2,-.2],[-.2,-.8],[0,-2]]}
+    const tip=[-d*.68,d*.73]
+    for(const points of [[[0,0],tip],[tip,[0,0]]]){
+      const connector={type:'River',linear:true,width:.32,points}
+      const paths=mergePaths([loop],[connector])
+      assert.equal(paths.length,2)
+      assert.deepEqual(mergePaths(paths,[connector]),paths)
+      assert.deepEqual(mergePaths(paths,[{...connector,points:points.toReversed()}]),paths)
+      const h=(x,z)=>z>=d*.68?0:.3-z*.05
+      const link=rivers(paths,h,()=>false).filter(c=>c.path===connector)
+      assert(link.length)
+      assert(link.every(c=>c.samples[0].z<c.samples[1].z))
+      assert(link.some(c=>c.samples[1].h===0))
+      assert(!link.some(c=>c.delta))
+    }
+  }
+})

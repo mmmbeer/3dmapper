@@ -35,7 +35,11 @@ test('Four surfaces survive map validation. Snow appears on high stone roads and
   map.paths=Object.keys(catalog).map(path)
   assert.deepEqual(validate(map).paths,map.paths)
   assert(tiles('stone').every(t=>t.kind==='stone'))
-  assert(tiles('stone',()=>2.3).every(t=>t.kind==='snow'))
+  assert(tiles('stone',()=>2.3).every(t=>t.kind==='stone'))
+  assert(tiles('stone',()=>3.4).every(t=>t.kind==='snow'))
+  world.climate={equator:0}
+  assert(tiles('stone',()=>3.4).every(t=>t.kind==='stone'))
+  delete world.climate
   world.cells['0,0']=5
   assert(tiles('stone').some(t=>t.kind==='snow'))
   assert(tiles('gravel').every(t=>t.kind==='gravel'))

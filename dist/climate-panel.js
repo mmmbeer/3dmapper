@@ -14,7 +14,7 @@ const slider=(name,label,min,max,value)=>`<label class="latitude" for="${name}">
 export function climatePanel(c={}){
   return `<div class="climate">
     <div class="overview"><canvas id="zoneMap" width="360" height="360" aria-label="Climate preview, north up"></canvas>
-    <div><h3>Climate zones</h3><p>Blend rainforest near the equator and tundra near the poles. Count rows from the map center.</p></div></div>
+    <div><h3>Climate zones</h3></div></div>
     ${zones.map(([key,title,effect,value])=>`<div class="zone">
       <label><input id="enable-${key}" type="checkbox" ${c[key]!==undefined?'checked':''}>${title}<small>${effect}</small></label>
       <div id="sliders-${key}" hidden>${slider(key,key==='equator'?'Position':'Starts at',key==='equator'?-20:1,20,c[key]??value)}

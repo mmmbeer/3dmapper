@@ -34,8 +34,12 @@ export function solveRoutes(world,vents,base,n,basin,field,list=world.paths,netw
       return water.route(nodes,...args)
     }
   }:water
-  const channels=rivers(list,height,reads?.ocean??basin.ocean,world.seed,world.villages,observed)
-  for(const c of channels)for(const p of c.samples)p.width=riverWeight(p.width)
+  const channels=rivers(list,height,reads?.ocean??basin.ocean,world.seed,world.villages,observed,world)
+  for(const c of channels)for(const p of c.samples){
+    const width=riverWeight(p.width)
+    // Keep secondary channels visible and narrower than their parents.
+    p.width=(c.delta?Math.max(c.depth>1?.032:.044,width*1.14):width)*(1+.87*p.estuary**2)
+  }
   return {network,water,channels,field}
 }
 

@@ -39,7 +39,7 @@ export function regionOverlay(session,mode,view,pen,{project,projector,badge,out
     session.drag.previewTimer=setTimeout(()=>{
       if(current!==session.drag)return
       const request=mode.towns()
-        ?{kind:'district',item,options:[mode.settlement,mode.walls,mode.carveValley]}
+        ?{kind:'district',item,options:[mode.settlement,mode.walls,mode.carveValley,mode.levelTerrain]}
         :{kind:'fields',item}
       if(!view.land.preview?.(request,accept))accept(regionSample(item))
     },180)
@@ -54,12 +54,12 @@ export function regionOverlay(session,mode,view,pen,{project,projector,badge,out
     }
   }
   function regionLabel({fields,farms,plan,site,joined}){
-    if(plan)return (joined.length?'Expanded ':'')+site[2]+' · '+plan.lots.length+' buildings'+(site[6]?.valley?' · Valley':'')+(site[3]?' · Walled':'')
+    if(plan)return (joined.length?'Expanded ':'')+site[2]+' · '+plan.lots.length+' buildings'+(site[6]?.valley?' · Valley':site[6]?.level?' · Level':'')+(site[3]?' · Walled':'')
     const noun=mode.ruralKind.toLowerCase()
     return fields.length+' '+noun+(fields.length===1?'':'s')+(farms.length?' · '+farms.length+' farmhouse'+(farms.length===1?'':'s'):'')
   }
   function regionSample(item){
-    if(mode.towns())return proposeTown(session.map,view.land,item[3],mode.settlement,mode.walls,mode.carveValley)
+    if(mode.towns())return proposeTown(session.map,view.land,item[3],mode.settlement,mode.walls,mode.carveValley,mode.levelTerrain)
     if((session.map.rural?.length??0)>=ruralLimit)return {reason:'Farm brush limit reached'}
     return view.land.previewRegion(item)
   }

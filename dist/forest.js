@@ -22,7 +22,8 @@ export function forestField(w){
   }
   for(const k of Object.keys(w.cells).sort()){
     const f=w.features?.[k]
-    if(dryGround(w.cells[k])||!f?.groves&&!wooded(w,k))continue
+    if(!f?.groves&&!wooded(w,k))continue
+    if(dryGround(w.cells[k])&&f?.relief!==3&&!f?.peaks)continue
     const [x,z]=center(...k.split(',').map(Number)),seed=localSeed(w,k)
     if(!f?.groves||f.groves===full)add(x,z,.975,seed,f?.gaps)
     else for(let i=0;i<7;i++)if(f.groves&(1<<i)){

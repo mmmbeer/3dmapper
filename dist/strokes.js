@@ -1,5 +1,5 @@
-import {roadWeight} from './scale.js'
 import * as T from './lib/three.module.min.js'
+import {riverWeight,roadWeight} from './scale.js'
 import {clamp} from './world.js'
 
 const length=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
@@ -34,7 +34,7 @@ function pathIndex(){
   const bins=new Map()
   function add(path){
     const line=centerline(path)
-    const radius=path.type==='River'?clamp(path.width*.49,.135,.48):clamp(path.width*.64,.125,.52)
+    const radius=path.type==='River'?clamp(riverWeight(path.width)*.5,.065,.12):clamp(path.width*.64,.125,.52)
     for(let i=1;i<line.length;i++){
       const a=line[i-1],b=line[i],dx=b[0]-a[0],dz=b[1]-a[1],len=length(a,b)
       if(len<1e-7)continue
@@ -53,8 +53,9 @@ function pathIndex(){
     for(const {a,dx,dz,len,radius,path} of bins.get(bin(...p))||[]){
       const t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dz)/(len*len))
       const q=[a[0]+t*dx,a[1]+t*dz],d=length(p,q)
-      if(d>radius||best&&d>=best.d)continue
+      if(d>radius||best&&d>best.d+1e-8)continue
       const alignment=Math.abs(dx*ux+dz*uz)/(size*len||1)
+      if(best&&d>=best.d-1e-8&&alignment<=best.alignment)continue
       best={q,d,alignment,path,radius}
     }
     return best
@@ -87,7 +88,12 @@ function trimLine(path,index,line){
       if(i>start){
         const d=length(line[i],line[i-1])
         total+=d
-        if(hits[i].alignment>.87)parallel+=d
+        // A stroke leaving a bend can project onto a single point for
+        // its entire length. Count only distance along the old channel.
+        if(hits[i].alignment>.87){
+          const advance=length(hits[i-1].q,hits[i].q)
+          parallel+=path.type==='River'?Math.min(d,advance):d
+        }
       }
       i++
     }
@@ -97,7 +103,7 @@ function trimLine(path,index,line){
     const whole=start===0&&stop===end
     const required=(start===0||stop===end) ? .27 : .48
     if(!whole&&(parallel<required||parallel<total*.58))continue
-    if(whole&&parallel<total*.5)continue
+    if(whole&&parallel+1e-8<total*.5)continue
     if(!whole&&start>0&&stop<end&&hits[start].path===hits[stop].path){
       const a=hits[start],b=hits[stop]
       const dot=(line[start][0]-a.q[0])*(line[stop][0]-b.q[0])+(line[start][1]-a.q[1])*(line[stop][1]-b.q[1])
@@ -122,7 +128,7 @@ function trimLine(path,index,line){
     if(points.length<2)return
     let distance=0
     for(let i=1;i<points.length;i++)distance+=length(points[i-1],points[i])
-    if(distance<.12)return
+    if(distance<(path.type==='River'?.055:.12))return
     // Subdivide splices for incision, bridge placement and future snapping.
     pieces.push({...path,linear:true,points:densify(points,.078)})
   }

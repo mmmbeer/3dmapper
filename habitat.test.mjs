@@ -13,7 +13,9 @@ import {planPlaces} from './dist/settlements.js'
 import {roadNetwork} from './dist/roads.js'
 
 const flat=()=>.38,clear=()=>false
-const trees=new Set(['oak','fir','pine','palm','canopy','snow','willow'])
+const arid=['acacia','yucca','thorn'],wetland=['cypress','mangrove','willow']
+const rainforest=['kapok','featherPalm','jungleFig']
+const trees=new Set([...rainforest,'acacia','yucca','mangrove','cypress','oak','fir','pine','palm','canopy','snow','willow'])
 const k='0,0'
 function plain(id){
   const w=generate(69,'blank')
@@ -42,12 +44,12 @@ test('Repainting a forest updates trunks and soil, survives reload and reverses 
   const original=field.dryColors.slice(),read=mesh(field)
   const local=()=>collect(w,read).filter(t=>t.k===k)
   const before=local()
-  assert(before.some(t=>t.name==='canopy'))
+  assert(before.some(t=>rainforest.includes(t.name)))
   paint(w,4)
   field.update(w,[[0,0]])
   const dry=local()
-  assert(dry.some(t=>t.name==='thorn'))
-  assert(!dry.some(t=>trees.has(t.name)))
+  assert(dry.some(t=>t.name==='acacia'||t.name==='yucca'))
+  assert(dry.every(t=>!trees.has(t.name)||arid.includes(t.name)))
   const middle=(160*321+160)*3
   assert(field.dryColors[middle]>field.dryColors[middle+1])
   const fresh=groundField(),copy=validate(structuredClone(w))
@@ -71,8 +73,8 @@ test('Generated maps obey the ground at the trunk, even at wet, snowy and desert
       if(dryGround(id)){
         desert++
         if(trees.has(name)){
-          assert.equal(name,'palm')
-          assert(w.features?.[k]?.oasis)
+          if(name==='palm')assert(w.features?.[k]?.oasis)
+          else assert(arid.includes(name))
         }
       }else if(frozenGround(id)&&trees.has(name)){
         snow++
@@ -84,13 +86,13 @@ test('Generated maps obey the ground at the trunk, even at wet, snowy and desert
   assert(desert>0&&snow>0&&other>0)
 })
 test('All seven painted segments grow species suited to the underlying soil',()=>{
-  for(const [id,expected] of [[4,'thorn'],[5,'snow'],[21,'canopy'],[6,'willow']]){
+  for(const [id,expected] of [[4,arid],[5,['snow']],[21,['canopy']],[6,wetland]]){
     for(let i=0;i<7;i++){
       const w=plain(id)
       paint(w,1,i)
       const parts=collect(w).filter(p=>p.k===k&&localSegment(k,p.x,p.z)===i)
-      assert(parts.some(t=>t.name===expected),id+' segment '+i)
-      assert(parts.every(t=>!trees.has(t.name)||t.name===expected))
+      assert(parts.some(t=>expected.includes(t.name)),id+' segment '+i)
+      assert(parts.every(t=>!trees.has(t.name)||expected.includes(t.name)))
       if(id===4)assert(!collect(w,{models:false}).some(p=>p.name==='pine'||p.name==='rock'))
     }
   }
@@ -195,7 +197,11 @@ test('Generated and legacy forests use the same dense placement as painted trees
   assert(snow.length>55&&snow.every(t=>t.name==='snow'))
   w.cells[k]=11
   const tropical=local()
-  assert(tropical.length>80&&tropical.every(t=>t.name==='canopy'))
+  assert(tropical.length>80&&tropical.every(t=>rainforest.includes(t.name)))
+  assert.deepEqual(new Set(tropical.map(t=>t.name)),new Set(rainforest))
+  const heights=name=>tropical.filter(t=>t.name===name).map(t=>t.height)
+  assert(Math.min(...heights('kapok'))>Math.max(...heights('jungleFig')))
+  assert.deepEqual(collect(w,{models:false}).filter(t=>t.k===k&&rainforest.includes(t.name)),tropical)
 })
 
 test('Forest fringes cross the grid in clusters and neighboring stands share one canopy',()=>{
@@ -252,4 +258,95 @@ test('A peak on a neighboring segment thins the exposed side of a forest across 
   paintCell(w,'1,0',editCell(w,'1,0',3,true,'Features',4))
   field.update(w,[[1,0]])
   assert.deepEqual(treesInStrip(),before)
+})
+
+test('Unpainted and painted dry and wet ground support distinct native trees',()=>{
+  for(const [id,native] of [[4,arid],[6,wetland]]){
+    const w=plain(id)
+    for(const forest of [false,true]){
+      if(forest)for(const p of brush(0,0,2))paintCell(w,key(...p),editCell(w,key(...p),1,false,'Features'))
+      const names=collect(w).map(t=>t.name)
+      for(const name of native)assert(names.includes(name),name)
+      assert(names.every(name=>!trees.has(name)||native.includes(name)))
+    }
+  }
+})
+
+test('Native tree geometry includes foliage and wood on one reusable mesh per species',async()=>{
+  const {biomeTrees}=await import('./dist/biome-trees.js')
+  for(const name of ['acacia','yucca','cypress','mangrove',...rainforest]){
+    const model=biomeTrees[name]
+    model.computeBoundingBox()
+    const {position,color}=model.attributes
+    assert(position.array.every(Number.isFinite)&&color.array.every(Number.isFinite))
+    assert.equal(position.count,color.count)
+    assert(new Set(color.array).size>6)
+    assert(model.boundingBox.min.y<=.02&&model.boundingBox.max.y>.76&&model.boundingBox.max.y<1.25)
+  }
+})
+
+test('Lava field forest leaves dark basalt and adds snags only on painted, available ground',()=>{
+  const w=plain(0),field=groundField()
+  paint(w,32);field.update(w)
+  const read=mesh(field),index=160*321+160
+  const local=()=>collect(w,read).filter(p=>p.k===k)
+  assert.equal(local().filter(t=>t.name==='snag').length,0)
+  paint(w,1);field.update(w,[[0,0]])
+  const snags=local().filter(t=>t.name==='snag')
+  assert(snags.length>=18)
+  assert(!local().some(t=>trees.has(t.name)))
+  assert(field.lava[index]>200)
+  assert(field.dryColors[3*index+1]<.12)
+  assert.deepEqual(collect(w,{...read,allowed:()=>false}).filter(t=>t.name==='snag'),[])
+  paint(w,1,undefined,true);field.update(w,[[0,0]])
+  assert(!local().some(t=>t.name==='snag'))
+  paint(w,1,2);field.update(w,[[0,0]])
+  const patch=local().filter(t=>t.name==='snag')
+  assert(patch.length>0&&patch.every(t=>localSegment(k,t.x,t.z)===2))
+  paint(w,0);field.update(w,[[0,0]])
+  assert(!field.lava.some(Boolean))
+})
+test('Painted alpine stands keep pines on steep slopes and snow crowns on high peaks',()=>{
+  for(const mountain of ['land','feature','segment','arid']){
+    const w=plain(mountain==='arid'?4:0)
+    if(mountain==='land')paint(w,3)
+    else paintCell(w,k,editCell(w,k,3,false,'Features',mountain==='segment'?2:undefined,4))
+    paint(w,1,mountain==='segment'?2:undefined)
+    for(const level of [1.4,2.85]){
+      const signs=collect(w,{height:x=>level+.08*Math.sin(x*14)}).filter(t=>t.k===k&&trees.has(t.name))
+      const target=mountain==='segment'?signs.filter(t=>localSegment(k,t.x,t.z)===2):signs
+      assert(target.length>=2,mountain+' '+level)
+      assert(target.every(t=>level>2?t.name==='snow':['pine','fir'].includes(t.name)))
+    }
+  }
+})
+test('Either forest brush preserves lava fields and mountain height settings',()=>{
+  for(const id of [3,32]){
+    const w=plain(0)
+    paintCell(w,k,editCell(w,k,id,false,'Land',undefined,4))
+    paintCell(w,k,editCell(w,k,1,false,'Land'))
+    assert.equal(w.cells[k],id)
+    assert(w.features[k].forest)
+    if(id===3)assert.equal(w.features[k].heights.land,4)
+    assert.deepEqual(validate(JSON.parse(JSON.stringify(w))),w)
+  }
+})
+
+test('Lava stones are small, repeatable and stay on available basalt with or without scenery packs',()=>{
+  const w=plain(0)
+  paint(w,32)
+  const stones=extra=>collect(w,extra).filter(p=>p.name==='crag'&&p.k===k)
+  const initial=stones()
+  assert(initial.length>=4)
+  assert(initial.every(r=>r.width<=.076&&r.height<.082))
+  assert(initial.some(r=>r.width<.031))
+  assert.deepEqual(stones({models:false}),initial)
+  assert.deepEqual(stones({allowed:()=>false}),[])
+  assert.deepEqual(stones({height:()=>0}),[])
+  assert(stones({allowed:x=>x>0}).every(r=>r.x>0))
+  assert(collect(w).filter(p=>p.name==='crag').every(p=>p.k===k))
+  paint(w,1)
+  assert.deepEqual(stones(),initial)
+  paint(w,0)
+  assert.deepEqual(stones(),[])
 })

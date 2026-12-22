@@ -26,10 +26,10 @@ export function groundField(){
     new T.BufferAttribute(new Float32Array(count*3),3))
 }
 
-export function townValley(site,world,natural,protectedBank,n){
+export function townGrade(site,world,natural,protectedBank,n,carve,level){
   const step=64/n,field={getY:i=>natural[i]}
   return valleyPatch(site,world,(x,z)=>sampleGrid(x,z,field,n),
-    (x,z)=>protectedBank[Math.round((z+32)/step)*(n+1)+Math.round((x+32)/step)],step)
+    (x,z)=>protectedBank[Math.round((z+32)/step)*(n+1)+Math.round((x+32)/step)],step,carve,level)
 }
 
 // All height and color inputs are read-only. This pass can run identically
@@ -61,7 +61,7 @@ export function shapeMesh(world,{base,dryColors,arid},{channels,network,water},N
     }
     natural.set(heights)
     for(const {samples} of channels)for(const p of samples){
-      if(p.h<.002)continue
+      if(p.h<.002&&!p.estuary)continue
       const reach=1.21+p.width*1.3+.43*(p.bend??0)
       const u=(p.x+32)/step,v=(p.z+32)/step,d=reach/step
       for(let j=Math.max(0,Math.ceil(v-d));j<=Math.min(N,v+d);j++)
@@ -77,18 +77,42 @@ export function shapeMesh(world,{base,dryColors,arid},{channels,network,water},N
         color.setXYZ(k,col.r,col.g,col.b)
       }
     }
+    // Let shallow water cut into the beach on both sides of the channel.
+    // Keep only the strongest tint at a vertex shared by multiple reaches.
+    const inlets=new Map()
+    for(const {samples} of channels)for(const p of samples){
+      if(!p.estuary)continue
+      const reach=.16+Math.min(.26,1.18*p.width)
+      const u=(p.x+32)/step,v=(p.z+32)/step,d=reach/step
+      for(let j=Math.max(0,Math.ceil(v-d));j<=Math.min(N,v+d);j++)
+      for(let i=Math.max(0,Math.ceil(u-d));i<=Math.min(N,u+d);i++){
+        const k=j*stride+i
+        if(base[k]<=0||base[k]>.16)continue
+        const weight=p.estuary*clamp(1.4-Math.hypot(i-u,j-v)/d*1.4)
+        if(weight>(inlets.get(k)??0))inlets.set(k,weight)
+      }
+    }
+    for(const [k,weight] of inlets){
+      col.fromBufferAttribute(color,k).lerp(shallows,weight)
+      color.setXYZ(k,col.r,col.g,col.b)
+    }
   }
   function levelTowns(){
     const occupied=new Map()
     const meadow=C('#a2b969'),scree=C('#90857c')
     for(const site of world.villages){
-      if(!site[6]?.valley)continue
-      const patch=townValley(site,world,natural,protectedBank,N)
+      if(!site[6]?.valley&&!site[6]?.level)continue
+      const patch=townGrade(site,world,natural,protectedBank,N)
       if(!patch)continue
       for(const [k,{h,weight}] of patch.changes){
         if(weight<=(occupied.get(k)??0))continue
         occupied.set(k,weight)
         pos.setY(k,h)
+        if(patch.kind==='level'){
+          col.fromArray(dryColors,k*3)
+          color.setXYZ(k,col.r,col.g,col.b)
+          continue
+        }
         col.fromArray(dryColors,k*3).lerp(weight>.91?(arid[k]>.4?sand:meadow):scree,weight*.86)
         col.multiplyScalar(.92+.15*rand(k,0,world.seed))
         color.setXYZ(k,col.r,col.g,col.b)

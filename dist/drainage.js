@@ -35,6 +35,35 @@ export function drainage(getHeight,n=320,seed=931,sea=seaMask(getHeight,n)){
   function follow(guide){
     if(guide.length<2)return null
     let start=guide[0],end=guide.at(-1)
+    // When both pins are in water, guide just the land crossing. Start
+    // and finish on the two banks, even for a drag from sea to lake.
+    if(sample(...start)<=.001&&sample(...end)<=.001){
+      if(ocean(...start)&&ocean(...end))return null
+      const reverse=ocean(...start)
+      const line=reverse?guide.toReversed():guide
+      // Anchor the crossing above the wave wash on gently graded banks.
+      const bank=[],dry=p=>sample(...p)>.04&&getHeight(index(...p))>.0001
+      let before=line[0],after
+      for(let i=1;i<line.length;i++){
+        const [x,z]=line[i-1],dx=line[i][0]-x,dz=line[i][1]-z
+        const count=Math.max(1,Math.ceil(Math.hypot(dx,dz)/(step*.4)))
+        for(let j=1;j<=count;j++){
+          const p=[x+dx*j/count,z+dz*j/count]
+          if(dry(p)){
+            if(after)return null
+            bank.push(p)
+          }else if(sample(...p)<=.001){
+            if(bank.length)after??=p
+            else before=p
+          }
+        }
+      }
+      if(!bank.length||!after)return null
+      const across=bank.length===1?bank:follow(bank)
+      if(!across)return null
+      const path=[before,...across,after]
+      return reverse?path.reverse():path
+    }
     const reverse=sample(...start)<sample(...end)
     if(reverse)[start,end]=[end,start]
     if(sample(...start)<.02)return null

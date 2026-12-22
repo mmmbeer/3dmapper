@@ -166,12 +166,14 @@ export function createOverlay(session,mode,view,canvas,pen){
     pendingHover=requestAnimationFrame(()=>{
       pendingHover=null
       if(view.land.pending&&mode.tool!=='Terrain')return
-      if(mode.tool==='Label'){
-        canvas.style.cursor=session.labels.pick(x,y)?'grab':'crosshair'
+      const sign=session.labels?.pick(x,y)
+      if(sign||mode.tool==='Label'){
+        clear()
+        canvas.style.cursor=sign?'grab':'crosshair'
         return
       }
       if(mode.moving())canvas.style.cursor=markers([x,y])?'grab':'default'
-      else hover(x,y)
+      else {canvas.style.cursor='crosshair';hover(x,y)}
     })
   }
   function hover(x,y){
@@ -189,7 +191,7 @@ export function createOverlay(session,mode,view,canvas,pen){
   }
   function hoverRequest(p){
     if(mode.farming())return {kind:'farm',item:[...p,mode.ruralKind]}
-    if(mode.tool==='Places')return {kind:'town',p,options:[mode.settlement,mode.walls,mode.carveValley]}
+    if(mode.tool==='Places')return {kind:'town',p,options:[mode.settlement,mode.walls,mode.carveValley,mode.levelTerrain]}
     if(mode.tool==='River'&&mode.spring)return {kind:'spring',p,width:mode.widths.River}
     if(mode.tool==='Road'&&mode.routing&&!mode.resurfacing)
       return {kind:'accessible',p:view.land.network.snap(p)||p}
@@ -337,13 +339,13 @@ export function createOverlay(session,mode,view,canvas,pen){
       }
       reason=plot.reason
     }else if(mode.tool==='Places'){
-      proposal=answer?answer.value:placement(session.map,view.land,p,mode.settlement,mode.walls,mode.carveValley)
+      proposal=answer?answer.value:placement(session.map,view.land,p,mode.settlement,mode.walls,mode.carveValley,mode.levelTerrain)
       p=proposal.center
       reason=proposal.reason
       if(!reason){
         const port=proposal.plan.ports[0]
         const verb=proposal.repeat?'Regenerate':proposal.old?'Update':'Place'
-        label=verb+' '+(mode.walls?'walled ':'')+mode.settlement.toLowerCase()+(proposal.site[6]?.valley?' · Valley':'')+(port?port.kind==='river'?' · Pier':' · Harbor':'')
+        label=verb+' '+(mode.walls?'walled ':'')+mode.settlement.toLowerCase()+(proposal.site[6]?.valley?' · Valley':proposal.site[6]?.level?' · Level':'')+(port?port.kind==='river'?' · Pier':' · Harbor':'')
         if(scale*settlementSizes[mode.settlement]<36)art=placeTile(mode.settlement)
         pad+=Math.min(142,scale*settlementSizes[mode.settlement]*.82)
       }

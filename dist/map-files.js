@@ -1,3 +1,4 @@
+import {artReady} from './banners.js'
 import {defaultMiles} from './scale.js'
 function scaleField(map){
   return `<label>Miles per hex<input id="hexMiles" type="number" step="any" required min="1" max="500" value="${map.hexMiles??defaultMiles}"></label>
@@ -79,7 +80,8 @@ export function bindFiles(session,view,store,canvas,select){
     link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
   }
   $('json').onclick=()=>download(new Blob([store.snapshot()],{type:'application/json'}),'.json')
-  $('png').onclick=()=>{
+  $('png').onclick=async()=>{
+    await artReady
     view.land.finishPending()
     const old=view.land.grid.value
     view.land.grid.value=0;view.render()
@@ -123,12 +125,14 @@ export function bindFiles(session,view,store,canvas,select){
     ${section('Places',[
       ['pin','Single','Place a settlement, castle or fort. Click again for a new layout. Castles and forts always have walls and face nearby roads.'],
       ['region','Region','Trace a settlement, field or orchard. Touch another settlement to expand it.'],
+      ['layers','Level terrain','Level the town center and blend its edges into the surrounding land. To update an existing town, select its type and wall setting, then click it in Single mode.'],
+      ['mountain','Carve valley','Cut into steep hills and mountains to make room for buildings.'],
       ['dices','Generate places','Add settlements on suitable open land.'],
       ['paintbrush','Brush','Click to place one farm or drag to paint several.'],
       ['move','Landmarks','Drag a gold marker to move it. Reset positions with the circular arrow.']
     ])}
     ${section('Labels',[
-      ['banner','Label','Type a name and click the map. Select a banner to edit it or drag to move it. Custom colors stay in this browser.']
+      ['banner','Label','Choose a style, click the map and type. Press Enter to save or Escape to cancel. Click a label to rename it or use its × to remove it. Drag to move. The eye beside Undo toggles labels on the map and in PNG exports. Custom colors stay in this browser.']
     ])}
     ${section('Touch and files',[
       ['hand','Move','Drag to tilt or rotate. Use two fingers to pan, pinch or twist.'],

@@ -1,7 +1,9 @@
+import {outlet} from './river-mouth.js'
+import {deltaGuard,fan} from './delta.js'
 // River geometry is derived, never serialized. Keep hand-drawn strokes as
 // the canonical data so erasing a tributary can undo every downstream change.
 import {centerline} from './strokes.js'
-import {clamp,mix,noise,rand} from './world.js'
+import {clamp,mix,noise} from './world.js'
 import {distance,bin,ease,inside} from './river-math.js'
 import {Queue} from './priority-queue.js'
 export {Queue} from './priority-queue.js'
@@ -40,7 +42,7 @@ function reachSea(line,height,ocean){
           if(!inside(x,z)||height(x,z)>.4)break
           out.push({x,z,path:end.path})
           if(height(x,z)<=.001){
-            if(ocean(x,z))line.push(...out)
+            if(ocean(x,z)||k<=4)line.push(...out)
             break
           }
         }
@@ -55,7 +57,7 @@ function root(p){
   return p
 }
 function join(a,b){a=root(a);b=root(b);if(a!==b){a.parent=b;b.joined=true}}
-function connect(lines){
+function connect(lines,height,water){
   // Project stroke ends onto nearby channels. For a stroke that crosses
   // another, fuse only at the intersection, never along parallel reaches.
   const bins=new Map()
@@ -72,20 +74,27 @@ function connect(lines){
           const ux=d.x-c.x,uz=d.z-c.z,det=dx*uz-ux*dz
           if(Math.abs(det)<1e-9)continue
           const t=((c.x-a.x)*uz-(c.z-a.z)*ux)/det,v=((c.x-a.x)*dz-(c.z-a.z)*dx)/det
-          if(t>=0&&t<=1&&v>=0&&v<=1)join(t<.5?a:b,v<.5?c:d)
+          if(t<0||t>1||v<0||v>1)continue
+          const x=a.x+t*dx,z=a.z+t*dz,h=height(x,z)
+          if(h>.001&&!water?.basinAt(x,z,h,Math.max(a.path.width,c.path.width)))join(t<.5?a:b,v<.5?c:d)
         }
         bucket.push([a,b])
       }
     }
   }
   for(const line of lines)for(const p of [line[0],line.at(-1)]){
-    let best=Infinity,match
+    // A water destination takes precedence over a nearby bank. Never
+    // fold the tip of a short connector back onto its starting junction.
+    const h=height(p.x,p.z)
+    if(p.joined||p.parent||h<=.001||water?.basinAt(p.x,p.z,h,p.path.width))continue
+    const other=p===line[0]?line.at(-1):line[0]
+    let best=.44*distance(p,other),match
     for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
       for(const [a,b] of bins.get(bin(p.x+dx,p.z+dz))||[]){
         if(p.path===a.path)continue
         for(const q of [a,b]){
           const d=distance(p,q)
-          if(d<best&&d<clamp(.2+q.path.width*.4,.26,.56)){best=d;match=q}
+          if(d<best&&d<clamp(.2+q.path.width*.4,.26,.56)&&height(q.x,q.z)>.001){best=d;match=q}
         }
       }
     }
@@ -94,8 +103,15 @@ function connect(lines){
 }
 
 function network(lines,height,ocean,water){
-  connect(lines)
-  for(const line of lines)reachSea(line,height,ocean)
+  connect(lines,height,water)
+  const crossings=new Set()
+  for(const line of lines){
+    reachSea(line,height,ocean)
+    // A route explicitly drawn between water bodies owns its course,
+    // including shallow dry depressions between the two banks.
+    const a=line[0],b=line.at(-1)
+    if(height(a.x,a.z)<=.001&&height(b.x,b.z)<=.001)crossings.add(a.path)
+  }
   const nodes=[],edges=[],seen=new Set()
   function node(p){
     p=root(p)
@@ -171,7 +187,7 @@ function network(lines,height,ocean,water){
     e.a.down.push(e);e.b.up.push(e)
   }
   nodes.sort(compare)
-  water?.route(nodes,edges)
+  water?.route(nodes,edges,crossings)
   for(const p of nodes){
     if(!p.down.length)continue
     const strength=p.down.reduce((s,e)=>s+e.path.width**2,0)
@@ -210,153 +226,42 @@ function network(lines,height,ocean,water){
   return {nodes,edges}
 }
 
-// Test the whole candidate, including the first bend after the fork.
-// The banks may touch as they separate, but the centerlines may never
-// cross and the banks must stay apart once the branch has cleared them.
-function deltaGuard(edges){
-  const bins=new Map()
-  function add(a,b){
-    for(let x=Math.floor(Math.min(a.x,b.x));x<=Math.max(a.x,b.x);x++)
-    for(let z=Math.floor(Math.min(a.z,b.z));z<=Math.max(a.z,b.z);z++){
-      const id=bin(x,z)
-      if(!bins.has(id))bins.set(id,[])
-      bins.get(id).push([a,b])
-    }
-  }
-  for(const {a,b} of edges)add(a,b)
-  function clear(line){
-    const start=line[0]
-    for(let i=1;i<line.length;i++){
-      const a=line[i-1],b=line[i],dx=b.x-a.x,dz=b.z-a.z
-      const limit=Math.min(.21,distance(start,b)*.25)
-      for(let x=Math.floor(b.x-.27);x<=b.x+.27;x++)
-      for(let z=Math.floor(b.z-.27);z<=b.z+.27;z++){
-        for(const [c,d] of bins.get(bin(x,z))??[]){
-          const u=d.x-c.x,v=d.z-c.z,det=dx*v-dz*u
-          if(Math.abs(det)>1e-10){
-            const t=((c.x-a.x)*v-(c.z-a.z)*u)/det
-            const s=((c.x-a.x)*dz-(c.z-a.z)*dx)/det
-            if(t>1e-7&&t<=1&&s>=0&&s<=1)return false
-          }
-          const f=clamp(((b.x-c.x)*u+(b.z-c.z)*v)/(u*u+v*v||1))
-          if(Math.hypot(c.x+f*u-b.x,c.z+f*v-b.z)<limit)return false
-        }
-      }
-    }
-    return true
-  }
-  return {clear,add}
-}
-
-// Search both banks for actual coastal outlets, following low ground. The
-// upstream fork stays fixed, so no islands appear in a lake or on a cliff.
-function fan(last,height,ocean,seed,villages,guard,water){
-  let fork=last,reach=0
-  const trunk=[]
-  while(fork&&reach<2.55){
-    if(fork.hidden||fork.a.h<=.001||fork.a.h>.56||fork.a.up.length>1||fork.a.down.length>1)break
-    trunk.push(fork);reach+=fork.length
-    fork=fork.a.up[0]
-  }
-  // Preserve one channel below a lake and at small stream mouths.
-  if(last.overflow||reach<1.25||last.end<.255||(last.path.width<=.32&&last.end<.4))return []
-  const origin=trunk.at(-1).a,end=last.b
-  const extent=distance(origin,end)
-  if(extent<1.1||origin.h/extent>.29)return []
-  const branches=[]
-  const r=rand(Math.round(origin.x*9),Math.round(origin.z*9),seed)
-  for(const sign of [-1,1]){
-    // Stagger the bifurcations so the distributaries leave at separate bends.
-    const offset=sign===1&&reach>1.8?Math.round(trunk.length*(.30+.1*r)):0
-    if(!offset&&branches.length)continue
-    const start=trunk.at(-1-offset).a,length=distance(start,end)
-    if(length<.9)continue
-    const dx=(end.x-start.x)/length,dz=(end.z-start.z)/length
-    let best=Infinity,channel
-    const spread=sign*(1.35+.46*(sign<0?r:1-r))
-    for(const factor of [1,.78,1.26,.59]){
-      const line=[start]
-      let high=0,climb=0,flat=0,blocked=false
-      for(let k=1;k<=75;k++){
-        const t=k/40,along=t*length
-        const bend=(.09+.11*r)*Math.sin(Math.min(1,t)*Math.PI*1.6)
-        const side=spread*factor*(.68*Math.min(t,1.15)+.32*ease(t)+bend)
-        const ripple=.05*(noise(start.x+sign*4,t*4,seed)-.5)*ease(t*3)
-        const x=start.x+dx*along-dz*(side+ripple),z=start.z+dz*along+dx*(side+ripple)
-        if(!inside(x,z)||water?.wet(x,z)||villages.some(v=>Math.hypot(v[0]-x,v[1]-z)<.74)){blocked=true;break}
-        const h=height(x,z)
-        high=Math.max(high,h)
-        climb+=Math.max(0,h-line.at(-1).h)
-        if(h>.57||climb>.24){blocked=true;break}
-        if(h>.15)flat++
-        line.push({x,z,h})
-        if(h<=.001)break
-      }
-      const tip=line.at(-1)
-      if(blocked||flat<9||tip.h>.001||!ocean(tip.x,tip.z)||distance(tip,end)<.83)continue
-      if(!guard.clear(line)||line.some((p,i)=>i>line.length*.52&&trunk.some(e=>distance(p,e.a)<.42)))continue
-      const score=high*.8+climb+Math.abs(1-factor)*.45+Math.abs(line.length-41)*.012
-      if(score<best){best=score;channel=line}
-    }
-    if(channel)for(let j=1;j<channel.length;j++)guard.add(channel[j-1],channel[j])
-    if(channel)branches.push({samples:channel,path:last.path,delta:true,offset,share:sign<0?.23+.065*r:.225+.065*(1-r)})
-  }
-  if(!branches.length)return []
-  // Downstream of a fork, divide the actual flow budget. Distributaries
-  // carry less water and occupy a smaller fraction of the floodplain.
-  // Start the transition just upstream so neither bank jumps at a fork.
-  const limit=w=>Math.min(w,.26)+.14*Math.tanh(Math.max(0,w-.26)/.28)
-  const incoming=trunk.at(-1).start,approach=2.1
-  let upstream=trunk.at(-1).a,run=0
-  while(upstream.up.length===1&&!upstream.up[0].hidden&&upstream.down.length===1&&run<approach){
-    const e=upstream.up[0]
-    e.end=mix(limit(e.end),e.end,ease(run/approach))
-    run+=e.length
-    e.start=mix(limit(e.start),e.start,ease(run/approach))
-    upstream=e.a
-  }
-  // Use map distance so freehand and resampled paths taper equally.
-  const upstreamDistance=[0]
-  for(const e of trunk)upstreamDistance.push(upstreamDistance.at(-1)+e.length)
-  function diverted(i){
-    return branches.reduce((sum,b)=>{
-      const run=upstreamDistance[trunk.length-b.offset]-upstreamDistance[i]
-      return sum+b.samples[0].flow*b.share*ease(run/.39)
-    },0)
-  }
-  const taper=(j,fraction)=>fraction**.78*mix(.83,1,ease(upstreamDistance[j]/reach))
-  for(let i=0;i<trunk.length;i++){
-    const e=trunk[i]
-    e.startFlow=e.flow-diverted(i+1)
-    e.endFlow=e.out-diverted(i)
-    e.start=limit(e.start)*taper(i+1,e.startFlow/e.flow)
-    e.end=limit(e.end)*taper(i,e.endFlow/e.out)
-    e.delta=true
-  }
-  for(const b of branches){
-    const start=b.samples[0],width=limit(incoming)*b.share**.78
-    let level=start.bed
-    b.samples=b.samples.map((p,i)=>{
-      level=Math.min(level,p.h)
-      const t=i/(b.samples.length-1)
-      return {...point(p,width*mix(1,.72,ease(t)),seed),bed:level,flow:start.flow*b.share}
-    })
-  }
-  return branches
-}
 function point(p,width,seed,flow=p.flow){
   const variation=1+.10*(noise(p.x*2,p.z*2,seed+113)-.5)
-  return {x:p.x,z:p.z,h:p.h,bed:p.bed,bend:p.bend??0,width:Math.min(1.75,width*variation),flow}
+  return {x:p.x,z:p.z,h:p.h,bed:p.bed,estuary:p.estuary??0,bend:p.bend??0,width:Math.min(1.75,width*variation),flow}
 }
-export function rivers(paths,height,ocean,seed=931,villages=[],water){
+export function rivers(paths,height,ocean,seed=931,villages=[],water,world){
   const lines=paths.filter(p=>p.type==='River'&&p.points.length>=2).map(samples)
   const {edges}=network(lines,height,ocean,water)
   const branches=[]
   let guard
   for(const e of edges){
-    if(e.a.h>.001&&e.b.h<=.001&&e.b.sea)branches.push(...fan(e,height,ocean,seed,villages,guard??=deltaGuard(edges),water))
+    if((e.a.h<=.001)===(e.b.h<=.001))continue
+    const into=e.b.h<=.001
+    const tip=into?e.b:e.a,bank=[tip]
+    for(let edge=e;edge;){
+      const p=into?edge.a:edge.b
+      bank.push(p)
+      if(p.up.length!==1||p.down.length!==1||distance(p,tip)>.55)break
+      edge=into?p.up[0]:p.down[0]
+    }
+    // The triangle surface may turn wet before the nearest drainage
+    // vertex. Look ahead only through continuous water, never across land.
+    const mouth=outlet(bank,height,tip.sea?ocean:()=>true,tip.sea?.55:.23)
+    const sea=tip.sea||mouth&&ocean(tip.x+mouth.dx*Math.min(.16,mouth.reach),
+      tip.z+mouth.dz*Math.min(.16,mouth.reach))
+    if(!into||!sea){
+      if(mouth)e.lakeMouth={...mouth,reverse:!into}
+      continue
+    }
+    e.outlet=mouth
+    for(const branch of fan(e,height,ocean,seed,villages,guard??=deltaGuard(edges),water,world)){
+      const bank=[...branch.samples].reverse()
+      branch.outlet=outlet(bank,height,ocean,Math.min(.4,distance(bank[0],bank.at(-1))*.58))
+      branches.push(branch)
+    }
   }
-  const reaches=edges.map(e=>({path:e.path,mouth:e.delta,samples:[point(e.a,e.start,seed,e.startFlow),point(e.b,e.end,seed,e.endFlow)]}))
+  const reaches=edges.map(e=>({path:e.path,mouth:e.delta,outlet:e.outlet,lakeMouth:e.lakeMouth,samples:[point(e.a,e.start,seed,e.startFlow),point(e.b,e.end,seed,e.endFlow)]}))
   return [...reaches,...branches]
 }
 
@@ -372,7 +277,7 @@ export function carve(channels,base,positions,n=320){
     const shoulder=channel.delta||channel.mouth ? .14+.23*p.width : .24
     const half=p.width*.5,reach=half+shoulder+.10*ease(p.h-.6)
     const x=(32+p.x)/step,z=(32+p.z)/step,r=reach/step
-    const floor=Math.max(.092,Math.min(p.h,p.bed)-depth)
+    const floor=Math.max(.092*(1-(p.estuary??0)),Math.min(p.h,p.bed)-depth)
     const maxCut=depth+.025+.05*p.width
     for(let j=Math.max(0,Math.ceil(z-r));j<=Math.min(n,z+r);j++)
     for(let i=Math.max(0,Math.ceil(x-r));i<=Math.min(n,x+r);i++){
@@ -395,8 +300,10 @@ export function drawRivers(ctx,channels){
         const a=c.samples[i-1],b=c.samples[i]
         if(a.h<=.001&&b.h<=.001)continue
         const width=(a.width+b.width)*.5
+        if(mult>1.12&&b.estuary>.68||mult===.43&&b.estuary>.82)continue
         if(mult===1.39)ctx.strokeStyle=(c.delta||c.mouth)?'#75ab88':a.h>1?'#7c888d':color
         if(mult===.43)ctx.strokeStyle=a.h>1?'#4eb6ca':color
+        if(mult===.74)ctx.strokeStyle=b.estuary>.75?'#219eb1':color
         ctx.lineWidth=mult*width
         ctx.beginPath();ctx.moveTo(a.x,a.z);ctx.lineTo(b.x,b.z);ctx.stroke()
       }

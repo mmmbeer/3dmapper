@@ -201,6 +201,10 @@ test('Drawing previews reuse the surface, reconnect editable towns and defer to 
   assert.deepEqual(await ask({kind:'spring',p,width}),land.previewSpring(p,width))
   assert.deepEqual(await ask({kind:'valley',guide}),land.follow(guide)??[])
   assert.deepEqual(await ask({kind:'road',guide,style:'dirt'}),land.roads().guidedRoute(guide,'dirt')??[])
+  const bend=[[-3,0],[-1,0],[-1,2],[1,2]]
+  const routed=land.roads().guidedRoute(bend,'dirt')
+  assert(routed?.length)
+  assert.deepEqual(await ask({kind:'road',guide:bend,style:'dirt'}),routed)
   const farm=[-2,2,'Field']
   assert.deepEqual(await ask({kind:'farm',item:farm}),land.previewRural(farm))
   const item=[1,1,'Field',[[.1,.1],[2,.1],[2,2],[.1,2]]]

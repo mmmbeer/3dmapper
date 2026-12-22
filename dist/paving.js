@@ -1,3 +1,4 @@
+import {snowyAt} from './climate.js'
 import {groundDetail} from './ground-material.js'
 import {roadWear} from './road-wear.js'
 import {kit} from './optional-kit.js'
@@ -65,7 +66,7 @@ export function tilesAlong(road,world,height,wet,bridges,limit=18000,scale=defau
     }
     if(start&&mid&&end&&start.u*end.u+start.v*end.v>0&&
       Math.hypot(end.x-start.x,end.z-start.z)>step*.66&&!onBridge(bridges,mid.x,mid.z)){
-      const cold=kind==='stone'&&(mid.h>2.18||world.cells[key(...hex(mid.x,mid.z))]===5)
+      const cold=kind==='stone'&&snowyAt(world,mid.x,mid.h,mid.z,world.cells[key(...hex(mid.x,mid.z))])
       tiles.push({start,mid,end,width,kind:cold?'snow':kind,variation:rand(i,seed,84)})
     }
     s+=step

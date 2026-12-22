@@ -55,6 +55,11 @@ function changeLayer(w,k,id,remove,category,index){
   const [base,old]=layers(w,k),f={...old}
   // Composite land brushes write ordinary editable layers. A subsequent
   // feature stroke can remove the canopy or hills without losing the soil.
+  // Forest over a peak or a lava bed adds cover without replacing the
+  // substrate. Both forest buttons use the same removable layer here.
+  if(category==='Land'&&id===1&&(base===3||base===32||old.relief===3||old.peaks)){
+    return changeLayer(w,k,id,false,'Features',index)
+  }
   if(category==='Land'&&legacy[id]&&id!==14){
     const [soil,cover]=legacy[id]
     const next={...f,...cover}

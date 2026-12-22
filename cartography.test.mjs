@@ -8,7 +8,7 @@ import {groundField} from './dist/mesh-generation.js'
 import {useScale,hexMiles,roadWeight,riverWeight,laneWidth} from './dist/scale.js'
 import {historyChange} from './dist/history-change.js'
 import {editHistory} from './dist/history.js'
-import {fonts,banners,colors} from './dist/banners.js'
+import {fonts,banners,colors,styleOf,drawBanner} from './dist/banners.js'
 import {labelTool} from './dist/label-tool.js'
 import {PerspectiveCamera} from './dist/lib/three.module.min.js'
 
@@ -87,7 +87,7 @@ test('Labels validate across all styles and remain an independent undo layer',()
 test('Custom colors persist and deduplicate. Drag, cancellation and PNG use map coordinates',t=>{
   const saved=new Map(),names=[],strip={items:[],replaceChildren(){this.items=[]},append(el){this.items.push(el)}}
   const pen=new Proxy({measureText:()=>({width:80}),fillText:s=>names.push(s)},{get:(o,k)=>o[k]??(()=>{})})
-  const element=()=>({style:{},getContext:()=>pen,width:800,height:600,setAttribute(){}})
+  const element=()=>({style:{},getContext:()=>pen,width:800,height:600,setAttribute(){},focus(){},blur(){},select(){}})
   const ui={}
   globalThis.document={createElement:element,getElementById:id=>ui[id]??=element(),querySelector:()=>strip,querySelectorAll:()=>[]}
   const prev=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
@@ -96,10 +96,12 @@ test('Custom colors persist and deduplicate. Drag, cancellation and PNG use map 
   const cam=new PerspectiveCamera(45,4/3,.2,100)
   cam.position.set(0,10,10);cam.lookAt(0,0,0);cam.updateMatrixWorld()
   const view={cam,W:800,H:600,land:{elevation:()=>0},hit:(x,y)=>[(x-400)/50,(y-300)/50]}
-  const session={map:generate(9,'blank')},store={snapshot:()=>JSON.stringify(session.map),commit:()=>validate(session.map)}
+  const history=editHistory(),session={map:generate(9,'blank')}
+  const store={snapshot:()=>JSON.stringify(session.map),commit:before=>{
+    validate(session.map);history.commit(before,store.snapshot())
+  }}
   const tool=labelTool(session,{tool:'Label'},view,store)
   tool.bind()
-  ui.labelText.value='Twin Lakes';ui.labelText.onchange()
   for(let i=0;i<2;i++)ui.customColor.onchange({target:{value:'#112233'}})
   assert.equal(strip.items.length,colors.length+1)
   const drag=(x,y,cancel=false)=>{
@@ -107,9 +109,41 @@ test('Custom colors persist and deduplicate. Drag, cancellation and PNG use map 
     tool.begin(400,300);tool.move(x,y);tool.finish(cancel)
   }
   drag(400,300)
+  assert(!session.map.labels)
+  const input=ui.labelText
+  assert.equal(input.hidden,false)
+  input.value='Twin Lakes';input.oninput()
+  const key=key=>input.onkeydown({key,preventDefault(){},stopPropagation(){}})
+  key('Enter')
   const item=session.map.labels[0]
+  assert.equal(item.text,'Twin Lakes')
+  const savedMap=store.snapshot()
+  ui.toggleLabels.onclick()
+  assert(ui.labels.hidden)
+  assert.equal(ui.toggleLabels.title,'Show labels')
+  assert.equal(tool.pick(400,300),undefined)
+  assert.equal(tool.exportImage(ui.view),ui.view)
+  assert.equal(store.snapshot(),savedMap)
+  ui.toggleLabels.onclick()
+  assert.equal(ui.toggleLabels.title,'Hide labels')
+  assert.equal(tool.pick(400,300),item)
+  drag(400,300)
+  assert(!ui.removeMapLabel.hidden)
+  assert(parseFloat(ui.removeMapLabel.style.left)>400)
+  assert(parseFloat(ui.removeMapLabel.style.top)<300)
+  input.value='Changed';input.oninput();key('Escape')
+  assert.equal(item.text,'Twin Lakes')
   assert.equal(item.color,'#112233')
   assert.equal(tool.pick(400,300),item)
+  const beforeTint=store.snapshot()
+  for(const value of ['#001122','#b441e0'])ui.customColor.oninput({target:{value}})
+  assert.equal(store.snapshot(),beforeTint)
+  assert(!strip.items.some(b=>b.title==='#001122'))
+  ui.customColor.onchange({target:{value:'#b441e0'}})
+  assert.equal(item.color,'#b441e0')
+  assert(strip.items.some(b=>b.title==='#b441e0'))
+  assert.equal(JSON.stringify(history.step(false,store.snapshot())),beforeTint)
+  assert.equal(history.step(true,beforeTint).labels[0].color,'#b441e0')
   drag(500,350,true)
   assert.equal(item.x,0)
   drag(500,350)
@@ -117,8 +151,42 @@ test('Custom colors persist and deduplicate. Drag, cancellation and PNG use map 
   names.length=0
   assert.notEqual(tool.exportImage(ui.view),ui.view)
   assert.deepEqual(names,['Twin Lakes'])
-  ui.deleteLabel.onclick()
+  ui.removeMapLabel.onclick()
+  assert(!session.map.labels)
+  assert(ui.removeMapLabel.hidden)
+  session.map=history.step(false,store.snapshot());tool.bind()
+  assert.deepEqual(session.map.labels,[item])
+  session.map=history.step(true,store.snapshot());tool.bind()
+  assert(!session.map.labels)
+  drag(400,300)
+  input.value='Temporary';input.oninput()
+  ui.removeMapLabel.onclick()
+  assert(input.hidden&&ui.removeMapLabel.hidden)
   assert(!session.map.labels)
   labelTool(session,{tool:'Label'},view,store).bind()
   assert(strip.items.some(b=>b.title==='#112233'))
+})
+test('Retired labels load without rewriting the map and use the new raster styles',()=>{
+  const map=generate(37,'blank')
+  const old=['Ribbon','Plaque','Pennant','Scroll','Standard','Hanging','Left arrow','Right arrow']
+  map.labels=old.map((banner,x)=>({x,z:2,text:'Wayfarer',banner,font:'Georgia',color:'#21435a'}))
+  const original=JSON.stringify(map)
+  validate(map)
+  for(const item of map.labels){
+    assert(!banners.includes(item.banner))
+    assert(banners.includes(styleOf(item.banner)))
+  }
+  assert.equal(JSON.stringify(map),original)
+})
+test('The PNG sheet has a shading and a tint row per banner, with space for long names',async()=>{
+  const {readFile}=await import('node:fs/promises')
+  const png=await readFile(new URL('./dist/banner-art.png',import.meta.url))
+  assert.equal(png.readUInt32BE(16),648)
+  assert.equal(png.readUInt32BE(20),222*banners.length*2)
+  const pen=new Proxy({measureText:()=>({width:800})},{get:(o,k)=>o[k]??(()=>{})})
+  for(const banner of banners){
+    const box=drawBanner(pen,{banner,font:'Georgia',color:'#21435a',text:'W'.repeat(48)},0,0,208)
+    assert(box.width>0&&box.radius<=107)
+    assert(box.above>=20&&box.below>=20)
+  }
 })

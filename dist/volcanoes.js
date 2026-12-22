@@ -16,7 +16,7 @@ export function lavaFlows(vent,height,blocked,river=()=>false,ocean=()=>false){
     }
     if(rim.h<.15||blocked(rim.x,rim.z))continue
     let front=[{p:rim,bearing:angle,cost:0}],best
-    for(let j=0;j<39&&front.length;j++){
+    for(let j=0;j<64&&front.length;j++){
       const next=[]
       for(const branch of front){
         const {p,bearing}=branch
@@ -29,26 +29,31 @@ export function lavaFlows(vent,height,blocked,river=()=>false,ocean=()=>false){
           const u=p.x+step*dx,v=p.z+step*dz
           if(Math.max(Math.abs(u),Math.abs(v))>=31.8||Math.hypot(u-x,v-z)<radius+.012)continue
           const h=height(u,v)
-          if(h>p.h-.00003)continue
+
           // Stop on the first bank, even where the next step would
           // otherwise reach dry ground on the opposite side.
-          let last=p.h,contact,invalid=false
+          let last=p.h,contact,bankPoint,invalid=false
           for(let n=1;n<=5;n++){
             const a=p.x+step*dx*n/5,b=p.z+step*dz*n/5
             const ground=n===5?h:height(a,b)
-            if(ground>last+.0006){invalid=true;break}
+            // Test the first wet sample before rejecting an uphill end
+            // beyond a narrow stream. Painted inland water sits at zero
+            // even when it has no connection to the ocean or river mask.
             const wet=river(a,b)
-            if(wet||ground<=.01){
+            const shore=ground<=.0001||ground<=.01&&height(a+.07*dx,b+.07*dz)<=.0001
+            if(wet||shore){
               const sea=!wet&&ocean(a+.07*dx,b+.07*dz)
-              if(wet||sea)contact={x:a,z:b,dx,dz,sea,seed,since:vent.since}
-              else invalid=true
+              contact={x:a,z:b,dx,dz,sea,seed,since:vent.since}
+              if(n>1&&last<p.h-.00003){
+                bankPoint={x:p.x+step*dx*(n-1)/5,z:p.z+step*dz*(n-1)/5,h:last}
+              }
               break
             }
-            if(blocked(a,b)){invalid=true;break}
+            if(ground>last+.0006||blocked(a,b)){invalid=true;break}
             last=ground
           }
-          if(invalid)continue
-          const end=contact?{x:contact.x,z:contact.z,h:height(contact.x,contact.z)}:{x:u,z:v,h}
+          if(invalid||!contact&&h>p.h-.00003)continue
+          const end=contact?bankPoint??p:{x:u,z:v,h}
           // Reward a bed below both flanks. Compare cross sections at
           // two scales so narrow gullies lead into wider valley floors.
           const bank=d=>Math.max(Math.abs(u),Math.abs(v))+d>=32?0:
@@ -79,7 +84,7 @@ export function lavaFlows(vent,height,blocked,river=()=>false,ocean=()=>false){
     for(let node=best;node;node=node.prev)points.push(node.p)
     points.reverse()
     if(best.contact){
-      if(best.p.h<=.0001||best.p.h>=best.prev.p.h)points.pop()
+      if(best.p===best.prev.p)points.pop()
       points.at(-1).contact=best.contact
     }
     paths.push({angle,points,score:best.score})
@@ -90,10 +95,9 @@ export function lavaFlows(vent,height,blocked,river=()=>false,ocean=()=>false){
   if(rand(x*100,z*100,seed+102)<.58){
     const second=paths.find(p=>Math.cos(p.angle-main.angle)<.1&&p.score>main.score-.53)
     if(second){
-      // Join the first tongue where both outlets feed the same gully.
+      // Discard a duplicate source. Let the channel pass check the actual join.
       const join=second.points.findIndex(p=>main.points.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<.105))
-      if(join<0)flows.push(second.points)
-      else if(join>=3)flows.push(second.points.slice(0,join+1))
+      if(join<0||join>=3)flows.push(second.points)
     }
   }
   return flows
@@ -110,8 +114,9 @@ export function drawLava(ctx,vents,height,blocked,river,ocean){
 export function planLava(vents,height,blocked,river,ocean){
   const paths=[]
   for(const vent of vents)for(const flow of lavaFlows(vent,height,blocked,river,ocean)){
-    const a=flow[0],size=vent.radius/.38
-    const lip={x:.68*a.x+.32*vent.x,z:.68*a.z+.32*vent.z}
+    const size=(vent.radius??.38)/.44
+    // Keep the first painted and animated segment beneath the lava lake.
+    const lip={x:vent.x,z:vent.z,level:vent.level}
     const path=[lip,...flow]
     // The melt fans out on gentle ground and breaks into patches of
     // darker crust as the tongue cools. Keep steep runs narrow.
@@ -120,10 +125,54 @@ export function planLava(vents,height,blocked,river,ocean){
       const grade=i===1?1:(prev.h-p.h)/Math.max(.001,Math.hypot(prev.x-p.x,prev.z-p.z))
       const spread=1-clamp(grade*2.7),distance=i/flow.length
       const grain=rand(i,vent.seed,Math.floor(vent.x*173))
-      p.width=(.135+.06*grain+.105*spread)*(1-.43*distance)*(.5+.5*size)
+      const width=(.14+.045*grain+.105*spread)*(1-.32*distance)*(.5+.5*size)
+      p.width=i===1?width:prev.width*.57+width*.43
       p.heat=(.63+.47*grain)*(1-.64*distance**3)
     }
     paths.push(path)
+  }
+  return joinFlows(paths,height,blocked,river)
+}
+
+// A tributary ends on a lower sample of the existing flow. Check the
+// short connecting reach just like a normal descent. A crossing ridge,
+// road or stream keeps the two tongues separate.
+function joinFlows(paths,height,blocked,water){
+  if(paths.length<2)return paths
+  const bins=new Map(),bin=(x,z)=>Math.floor(x*5)+512*Math.floor(z*5)
+  for(const flow of paths){
+    for(let i=3;i<flow.length;i++){
+      const p=flow[i],a=flow[i-1],k=bin(p.x,p.z)
+      let match,distance=.14
+      for(const offset of [-513,-512,-511,-1,0,1,511,512,513]){
+        for(const entry of bins.get(k+offset)??[]){
+          const q=entry.path[entry.index],d=Math.hypot(q.x-p.x,q.z-p.z)
+          if(d>=distance||q.h>=a.h-.00003||Math.hypot(q.x-a.x,q.z-a.z)>.19)continue
+          let last=a.h,valid=true
+          for(let n=1;n<=10;n++){
+            const x=a.x+(q.x-a.x)*n/10,z=a.z+(q.z-a.z)*n/10,h=height(x,z)
+            if(h>last+.0006||water(x,z)||blocked(x,z)){valid=false;break}
+            last=h
+          }
+          if(valid){match=entry;distance=d}
+        }
+      }
+      if(!match)continue
+      const {path,index}=match,q=path[index]
+      flow.length=i
+      flow.push({x:q.x,z:q.z,h:q.h,width:p.width,heat:p.heat,joined:true})
+      for(let j=index;j<path.length;j++){
+        const b=path[j],gain=Math.min(1,(j-index+1)/3)
+        b.width=Math.min(.36,Math.hypot(b.width,p.width*.8*gain))
+        b.heat=Math.max(b.heat,p.heat*.76)
+      }
+      break
+    }
+    for(let i=2;i<flow.length;i++){
+      const p=flow[i],k=bin(p.x,p.z)
+      if(!bins.has(k))bins.set(k,[])
+      bins.get(k).push({path:flow,index:i})
+    }
   }
   return paths
 }
@@ -133,6 +182,17 @@ export function paintLava(ctx,paths){
   ctx.lineCap='round'
   // Paint behind the existing route mask, hottest veins first.
   ctx.globalCompositeOperation='destination-over'
+  // Cool the tip against a freshwater bank without drawing over water.
+  for(const path of paths){
+    const end=path.at(-1),c=end.contact
+    if(!c||c.sea)continue
+    ctx.strokeStyle='#29272c'
+    ctx.lineWidth=Math.max(.19,end.width*1.55)
+    ctx.beginPath()
+    ctx.moveTo(c.x-.11*c.dx,c.z-.11*c.dz)
+    ctx.lineTo(c.x-.045*c.dx,c.z-.045*c.dz)
+    ctx.stroke()
+  }
   for(const [tint,width] of [['#ffcc55',.24],['#ff6610',.6],['#d2330f',.85],['#66302a',1]]){
     ctx.strokeStyle=tint
     for(const path of paths)for(let i=1;i<path.length;i++){
@@ -194,10 +254,10 @@ export function smoke(group,vents,height,steam=false){
   mesh.layers.set(1)
   mesh.frustumCulled=false
   const matrix=new T.Matrix4(),v=new T.Vector3()
-  const origins=vents.map(({x,z,seed,radius},i)=>{
-    const y=height(x,z)+(steam?.018:.1),offset=rand(x*100,z*100,seed+503)
+  const origins=vents.map(({x,z,seed,radius,level},i)=>{
+    const y=steam?height(x,z)+.018:(level??height(x,z))+.05,offset=rand(x*100,z*100,seed+503)
     for(let j=0;j<count;j++){
-      matrix.makeScale(offset+j/count,rand(j,seed,Math.floor(100*x)),steam?2:radius/.38)
+      matrix.makeScale(offset+j/count,rand(j,seed,Math.floor(100*x)),steam?2:radius/.48)
       matrix.setPosition(x,y,z)
       mesh.setMatrixAt(i*count+j,matrix)
     }

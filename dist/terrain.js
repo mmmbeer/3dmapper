@@ -1,11 +1,13 @@
+import {routeAtlas} from './route-atlas.js'
 import {useScale,symbolScale} from './scale.js'
 import {groundDetail,soilMap,landColor,landNormal} from './ground-material.js'
+import {drawOutlets} from './river-mouth.js'
 import {coverSamplers} from './climate.js'
 import {waterSurface} from './water-surface.js'
 import {routeMask} from './route-mask.js'
 import {kit} from './optional-kit.js'
 import {castleGate} from './models.js'
-import {setValley} from './valleys.js'
+import {setGrade} from './valleys.js'
 import {siteLayout,restoreHeight,springLines} from './preview-plans.js'
 import {shapeMesh,groundField} from './mesh-generation.js'
 import {routeLava,markLava,lavaKey} from './volcanic-terrain.js'
@@ -34,7 +36,7 @@ export function terrain(scene,events){
   const client=generationClient(events,stage=>{
     if(awaitingGround)ground(world)
     if(stage==='routes'||stage==='layout')synchronous(world.paths)
-    else if(stage==='places'){paintRoutes();layout()}
+    else if(stage==='places'){paint.begin(true);layout()}
     scenery()
   })
   const geometry=new T.PlaneGeometry(span,span,N,N).rotateX(-Math.PI/2)
@@ -55,21 +57,22 @@ export function terrain(scene,events){
   const tex=new T.CanvasTexture(atlas)
   tex.colorSpace=T.SRGBColorSpace
   tex.anisotropy=4
+  const paint=routeAtlas(tex,ctx)
   const mat=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specular:0x000000})
   const soils=soilMap(fields,N),detailScale={value:1}
   const grid={value:1}, routes={value:tex}
   mat.onBeforeCompile=s=>{
     s.uniforms.detailScale=detailScale
     s.uniforms.soils={value:soils.map}
+    s.uniforms.lavaSoil={value:soils.crust}
     s.uniforms.soilSize={value:N}
     s.uniforms.surfaceDetail={value:groundDetail()}
     s.uniforms.grid=grid;s.uniforms.routes=routes
     s.vertexShader='varying vec3 land;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nland=position;')
-    s.fragmentShader='varying vec3 land; uniform sampler2D routes,soils,surfaceDetail;uniform float soilSize,detailScale;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader='varying vec3 land; uniform sampler2D routes,soils,lavaSoil,surfaceDetail;uniform float soilSize,detailScale;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     vec2 p=land.xz;
     vec4 trail=texture2D(routes,vec2(p.x,-p.y)/64.+.5);
-    if(trail.b>trail.r)trail.a*=smoothstep(.0,.067,land.y);
     ${landColor}
     diffuseColor.rgb=mix(diffuseColor.rgb,trail.rgb,trail.a);
     totalEmissiveRadiance+=trail.rgb*heat*.64;
@@ -207,7 +210,7 @@ export function terrain(scene,events){
       chosen.push(p)
       if(chosen.length===4)break
       drainageWater=ponds(roads)
-      draws=rivers(w.paths,(x,z)=>elevation(x,z,field),hydrology().ocean,w.seed,w.villages,drainageWater)
+      draws=rivers(w.paths,(x,z)=>elevation(x,z,field),hydrology().ocean,w.seed,w.villages,drainageWater,w)
     }
   }
   let wet=new Float32Array(base.length)
@@ -221,8 +224,10 @@ export function terrain(scene,events){
     heat=undefined
   }
   function advance(now){
-    if(!delta?.update(now))return false
-    heat=volcanicEffects(effects,flows,delta.outlets,elevation)
+    if(!vents.length)return false
+    const changed=delta?.update(now)
+    if(heat&&!changed)return false
+    heat=volcanicEffects(effects,flows,delta?.outlets??[],elevation,vents)
     planner=null
     return true
   }
@@ -285,6 +290,7 @@ export function terrain(scene,events){
     if(reused)return
     paintRoutes()
     mask=routeMask(ctx,atlas.width,scale,clipped,channels,water?.lakes,fieldWater)
+    paint.capture(mask)
     lavaCells.clear()
     flows=[]
   }
@@ -296,17 +302,15 @@ export function terrain(scene,events){
       paintLava(ctx,flows)
       if(flows.length){
         delta=deposits(flows,pos,color,N,hydrology().ocean,nearPath)
-        advance(now)
         markLava(lavaCells,flows)
       }
+      advance(now)
     }
     waves.refresh(basin.sea,water?.lakes,basin.waves)
     current=currents(scene,channels,elevation,tex)
   }
   function paintRoutes(){
-    ctx.setTransform(scale,0,0,scale,atlas.width/2,atlas.width/2)
-    ctx.clearRect(-32,-32,64,64)
-    ctx.lineCap=ctx.lineJoin='round'
+    paint.begin()
     drawRoads(ctx,clipped)
     drawRivers(ctx,channels)
     if(water?.lakes.size)drawLakes(ctx,fieldWater,water.lakes)
@@ -321,8 +325,9 @@ export function terrain(scene,events){
     plan=result??planPlaces(world,network,elevation,nearPath,onRiver,{
       channels,lake:water?.wet,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12)
     })
+    drawOutlets(ctx,channels)
     drawStreets(ctx,plan)
-    tex.needsUpdate=true
+    paint.commit(plan,channels,flows)
   }
   const objects=new T.Group()
   scene.add(objects)
@@ -333,10 +338,10 @@ export function terrain(scene,events){
     if(vents.length||!clipped||client.pending)paths(world.paths)
     else {
       if(client.places(world,result=>{
-        paintRoutes()
+        paint.begin(true)
         finishLayout(result)
       }))return
-      paintRoutes()
+      paint.begin(true)
       layout()
     }
     scenery()
@@ -361,14 +366,16 @@ export function terrain(scene,events){
   // Moving the pointer within a painted region previews the same update.
   // Reuse it until a map redraw, a different site or a new tool option.
   let lastTown
-  function previewSite(site,old,joined,carve){
-    if(joined?.length)return previewLayout(site,old,joined,carve)
-    if(!old?.[5])return previewLayout(site,old,joined,carve)
-    const key=site.slice(2,5).join('/')+'/'+carve
+  function previewSite(site,old,joined,carve,level){
+    if(joined?.length)return previewLayout(site,old,joined,carve,level)
+    if(!old?.[5])return previewLayout(site,old,joined,carve,level)
+    const key=site.slice(2,5).join('/')+'/'+carve+'/'+level
     if(lastTown?.plan!==plan||lastTown.old!==old||lastTown.key!==key){
-      lastTown={plan,old,key,sample:previewLayout(site,old,joined,carve),site}
+      lastTown={plan,old,key,sample:previewLayout(site,old,joined,carve,level),site}
     }
-    if(lastTown.site[6]?.valley)setValley(site,lastTown.site[6].valley)
+    const grade=lastTown.site[6]
+    if(grade?.valley)setGrade(site,'valley',grade.valley)
+    if(grade?.level)setGrade(site,'level',grade.level)
     return lastTown.sample
   }
   function previewLayout(...args){
@@ -412,7 +419,10 @@ export function terrain(scene,events){
     paths(w.paths)
     scenery()
   }
-  const suggestSites=walls=>chooseSites(world,network,elevation,onRiver,canBuild,walls)
+  function suggestSites(walls,level=false){
+    const check=level?site=>previewLayout(site,null,null,false,true,true):canBuild
+    return chooseSites(world,network,elevation,onRiver,check,walls)
+  }
   function setPavingScale(scale){
     if(tileScale===scale)return
     tileScale=scale
@@ -434,7 +444,7 @@ export function terrain(scene,events){
   const movable=(p,id)=>canMove(plan,world,elevation,nearPath,p,id)
   const previewRegion=item=>regionProposal(item,plan,world,network,elevation,nearPath,onRiver)
   return {
-    paintDepth,settlementGround,brushGround,preview,get background(){return client.available},refreshPlaces,advance,finishPending:client.finish,get pending(){return client.pending},
+    uploadRoutes:paint.upload,paintDepth,settlementGround,brushGround,preview,get background(){return client.available},refreshPlaces,advance,finishPending:client.finish,get pending(){return client.pending},
     get growing(){return !!delta?.growing},
     setPavingScale,detail:(cam,h)=>tiles?.update(cam,h),previewRegion,previewRural,
     get motion(){return motion},get flows(){return flows},
