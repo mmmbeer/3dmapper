@@ -19,11 +19,15 @@ export function habitat(w,cover,wetAt){
     const dry=cover?.dry(x,z)??Number(dryGround(id))
     const cold=cover?.frost?.(x,z)??climateAt(w,x,z).cold
     const frost=frozenGround(id)?1:cold
+    // Dry flats use sparse native plants. An explicitly wooded peak on
+    // that same soil is already covered by the alpine forest pass.
+    if(dryGround(id)&&source!=='stand'&&wooded(w,k,x,z)&&
+      (f?.relief===3||f?.peaks&(1<<localSegment(k,x,z))))return
     const desert=dryGround(id)||dry>=.5
     const marsh=wetland(id)
     const grove=source==='grove'
     const stand=source==='stand'
-    // Arid paint contributes scrub locally, never a stand on nearby grass.
+    // Arid paint contributes native trees locally, never a stand on nearby grass.
     const trees=grove||stand||dryGround(id)&&f?.forest?1:cover?.trees(x,z)??Number(wooded(w,k))
     const rain=(grove||stand)&&w.climate&&!desert&&!frozenGround(id)&&id!==21&&(id<23||id===26)?
       climateAt(w,x,z).warm*(1-high):cover?.rain(x,z)??coverAt(w,k,x,z).jungle*(1-high)
@@ -39,6 +43,15 @@ export function habitat(w,cover,wetAt){
 // a dry, frozen or exposed site. Random draws are local to one candidate.
 export function plantAt(site,roll,kind){
   const {id,patch,high,growth,dry,frost,desert,marsh,grove,trees,rain,open,swamp,palms,y}=site
+  if(site.painted){
+    if(id===32)return roll<.43+.28*patch?'snag':undefined
+    // Natural forest stops at the treeline. Explicit alpine groves grow
+    // in smaller stands even on high ridges, thinning toward the summit.
+    if(site.alpine){
+      if(roll>.43+.34*growth+.14*patch-.25*ease((y-2.45)/1.12))return
+      return frost>.56||y>1.92+.34*patch?'snow':'conifer'
+    }
+  }
   if(id===15||id===16||barren(id))return
   if(!site.stand&&!grove&&growth&&frost<.6&&dry<.5){
     if(id===24&&roll<.54*growth)return 'heather'
@@ -48,14 +61,16 @@ export function plantAt(site,roll,kind){
   if(desert){
     if(palms&&roll<.34*trees)return 'palm'
     if(frost>.58||!growth)return
-    return grove||roll<(.053+.24*trees)*growth*(1-frost)?'thorn':undefined
+    if(!grove&&roll>=(.10+.49*trees)*growth*(1-frost))return
+    if(kind<.26)return 'thorn'
+    return kind<.59+patch*.35?'yucca':'acacia'
   }
   if(y<.18&&!marsh)return
   const snow=id===5||id===10
   const tundra=id===12||!snow&&frost>.78
   // Forest survival was sampled once in map space. Sparse biome details
   // only fill the remainder, without another cutoff at the painted cell.
-  const natural=Math.max(snow?.21:id===21?.19:id===13?.08:0,rain*.93)
+  const natural=Math.max(snow?.21:id===21?.19:id===6?.24:id===13?.08:0,rain*.93)
   const cover=site.stand||grove?clamp(.93+.23*patch):natural*(1-trees)
   // Thin the first ranks on the greener side of the boundary. Warm,
   // low edges transition through low scrub before reaching bare sand.
@@ -68,10 +83,13 @@ export function plantAt(site,roll,kind){
     return
   }
   if(id===25&&frost<.66)return 'conifer'
-  if(snow||tundra||frost>.66||y>1.77)return 'snow'
+  if(snow||tundra||frost>.66)return 'snow'
   if(high>.72||frost>.4||id===3)return 'conifer'
   if(id===21)return 'savanna'
-  if(marsh)return rain>.52?'jungle':'willow'
+  if(marsh){
+    if((id===6||id===26)&&frost<.22&&kind<.28+.36*rain+.19*patch)return 'mangrove'
+    return kind>.62-.24*patch?'cypress':'willow'
+  }
   if(frost<.25&&high<.3&&kind<stress*.85)return 'savanna'
   if(id===11||kind<rain*(1-frost))return 'jungle'
   if(kind<open)return 'savanna'

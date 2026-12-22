@@ -16,7 +16,7 @@ export function validRural(item){
     poly.every(p=>Array.isArray(p)&&p.length===2&&p.every(inMap))&&poly[0][0]===item[0]&&poly[0][1]===item[1]
 }
 import {splitGenerated,validFeatures} from './layers.js'
-import {isStronghold,biomes,settlementSizes} from './biomes.js'
+import {isStronghold,biomes,settlementSizes,siteFloor} from './biomes.js'
 export {biomes}
 export function hex(x,z){
   const y=z/1.5,u=x/root-y/2,v=-u-y
@@ -163,12 +163,13 @@ export function validate(w){
     if(!Array.isArray(p)||![2,4,5,6,7].includes(p.length)||!p.slice(0,2).every(inMap))return false
     if(p.length===2)return true
     if(typeof p[2]!=='string'||!Object.hasOwn(settlementSizes,p[2])||typeof p[3]!=='boolean')return false
-    if(p.length>=5&&(!Number.isInteger(p[4])||p[4]<1||p[4]>2147483646))return false
+    if(p.length>=5&&(!Number.isInteger(p[4])||p[4]<(p[6]?.level?0:1)||p[4]>2147483646))return false
     if(isStronghold(p[2])&&(!p[3]||p[5]||depth))return false
-    const valley=p[6]?.valley
+    const {valley,level}=p[6]??{}
+    if(level!==undefined&&(valley!==undefined||!Number.isFinite(level)||level<siteFloor||level>1.8))return false
     if(valley!==undefined&&(!Number.isFinite(valley)||valley<.2||valley>6))return false
     if(p.length>=6&&!polygon(p[5],p.length===7?1024:256)&&
-      !(p[5]===null&&valley&&p[6].cores?.length===0&&p[6].holes?.length===0))return false
+      !(p[5]===null&&(valley||level)&&p[6].cores?.length===0&&p[6].holes?.length===0))return false
     if(p.length<7)return true
     const meta=p[6]
     return depth<=6&&Array.isArray(meta?.cores)&&meta.cores.length<=64&&meta.cores.every(v=>validSite(v,depth+1))&&

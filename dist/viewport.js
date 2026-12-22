@@ -70,6 +70,7 @@ export function viewport(session,canvas,overlay,pen,clear){
     // Resize can queue an empty frame before the worker returns.
     if(loading.active&&land.pending)return
     if(land.growing&&!document.hidden)shoreTimer=setTimeout(growShore,1200)
+    land.uploadRoutes(renderer)
     land.detail(cam,H)
     renderer.render(scene,cam)
     session.labels?.draw()

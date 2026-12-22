@@ -71,7 +71,10 @@ export function restoreWatershed(base,n,values){
 // until the ground changes. Don't drown existing roads or settlements.
 export function reservoirs(field,network,villages,vents,marsh=()=>false){
   const {pools,labels,base,point,index,next,level,step,stride}=field
-  const available=new Set(pools.filter(p=>p.spill>=0&&p.surface<.82&&p.depth>=.04&&p.area>=.32))
+  // An enclosed water surface is already a lake. Impounding it a second
+  // time would flood the beach and replace a drawn outlet with the spillway.
+  const available=new Set(pools.filter(p=>p.spill>=0&&p.surface<.82&&p.depth>=.04&&p.area>=.32&&
+    !p.cells.some(k=>base[k]<=.0001)))
   function reserve(x,z,r){
     const k=index(x,z),d=Math.ceil(r/step)
     for(let i=-d;i<=d;i++)for(let j=-d;j<=d;j++)available.delete(pools[labels[k+i+j*stride]])
@@ -117,7 +120,7 @@ export function reservoirs(field,network,villages,vents,marsh=()=>false){
       }
     }
   }
-  function route(nodes,edges){
+  function route(nodes,edges,crossings=new Set()){
     if(!available.size)return
     // Retain every independent headwater up to its first inundated
     // reach. Omit the old exit, including any orphaned downstream tail.
@@ -125,7 +128,7 @@ export function reservoirs(field,network,villages,vents,marsh=()=>false){
     for(const a of nodes){
       if(a.up.length&&!reached.has(a))continue
       const path=a.up[0]?.path??a.down[0]?.path
-      const pool=basinAt(a.x,a.z,a.h,path?.width)
+      const pool=!crossings.has(path)&&basinAt(a.x,a.z,a.h,path?.width)
       if(pool){
         if(path)feeders.push({a,pool,path})
         continue
@@ -137,6 +140,30 @@ export function reservoirs(field,network,villages,vents,marsh=()=>false){
     }
     if(!feeders.length)return
     const outlets=new Map(),drains=new Map()
+    // An independent stroke from a river-fed lake to open water replaces
+    // the default spillway. Only keep its dry portion. The saved inlet
+    // still feeds the lake and deleting the outlet restores natural flow.
+    const fed=new Set(feeders.filter(f=>f.a.up.length).map(f=>f.pool))
+    const chosen=new Set()
+    for(const f of feeders){
+      const {a,pool,path}=f
+      if(a.up.length||!fed.has(pool)||outlets.has(pool))continue
+      let p=a,lip
+      const exit=[]
+      while(p.down.length===1&&p.down[0].path===path){
+        const edge=p.down[0]
+        if(!lip&&poolAt(edge.b.x,edge.b.z)!==pool)lip=p
+        if(lip)exit.push(edge)
+        p=edge.b
+        if(p.h<=.001||p.up.length!==1)break
+      }
+      if(!lip||p.h>.001||exit.some(e=>poolAt(e.b.x,e.b.z)===pool))continue
+      lip.h=lip.bed=pool.surface
+      outlets.set(pool,lip)
+      lakes.add(pool)
+      chosen.add(f)
+      for(const e of exit)kept.push(e)
+    }
     // A tributary can merge into an existing route already known to
     // drain to sea. Never join an inlet which could feed back upstream.
     const coastal=new Set()
@@ -154,7 +181,9 @@ export function reservoirs(field,network,villages,vents,marsh=()=>false){
       const [x,z]=point(k),h=level[k]
       return {x,z,h,sea:next[k]<0,bed:h,up:[],down:[],flow:0,run:0}
     }
-    for(const {a,pool,path,overflow=false} of feeders){
+    for(const f of feeders){
+      if(chosen.has(f))continue
+      const {a,pool,path,overflow=false}=f
       // One invisible hydraulic connection per inlet carries discharge
       // across the flat surface, without drawing a line through the lake.
       a.h=a.bed=pool.surface
@@ -181,6 +210,11 @@ export function reservoirs(field,network,villages,vents,marsh=()=>false){
           break
         }
         const b=vertex(k)
+        if(base[k]<=.0001){
+          b.h=b.bed=0
+          link(prev,b,path)
+          break
+        }
         drains.set(k,b)
         link(prev,b,path)
         prev=b

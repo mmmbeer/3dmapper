@@ -142,7 +142,7 @@ export function bindPalette(session,mode,view,overlay,store,canvas,openClimate){
     }
     if(b.dataset.place){mode.settlement=b.dataset.place;select('Places');return}
     if(b.id==='populate'){
-      const sites=view.land.suggestSites(mode.walls)
+      const sites=view.land.suggestSites(mode.walls,mode.levelTerrain)
       if(!sites.length){toast('No open sites found. Paint more level land.');return}
       const before=store.snapshot()
       session.map.villages.push(...sites)
@@ -150,6 +150,7 @@ export function bindPalette(session,mode,view,overlay,store,canvas,openClimate){
       toast(sites.length+(sites.length===1?' settlement added.':' settlements added.'))
       return
     }
+    if(b.id==='levelTerrain'){mode.levelTerrain=!mode.levelTerrain;pressed(b,mode.levelTerrain);overlay.clear();return}
     if(b.id==='valley'){mode.carveValley=!mode.carveValley;pressed(b,mode.carveValley);return}
     if(b.id==='walls'){mode.walls=!mode.walls;pressed(b,mode.walls);return}
     if(b.dataset.clear){store.clearLayer(b.dataset.clear);return}

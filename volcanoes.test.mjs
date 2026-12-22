@@ -203,3 +203,63 @@ test('Lava follows both bends in a winding valley and changes course when the va
     }
   }
 })
+
+test('Dry land flows connect to an animated lava lake enclosed by a rock lip',t=>{
+  const {scene,land}=setup(t),w=generate(931,'blank')
+  for(const c of brush(0,0,6))w.cells[key(...c)]=0
+  for(const id of [0,3]){
+    w.cells['0,0']=id
+    w.features={'0,0':{volcano:true}}
+    land.rebuild(w)
+    const lake=scene.getObjectByName('Caldera lava')
+    assert(lake&&scene.getObjectByName('Moving lava'))
+    const pos=lake.geometry.attributes.position,level=pos.getY(0)
+    assert(land.elevation(0,0)<level-.07)
+    const rim=scene.getObjectByName('Caldera rim').geometry.attributes.position
+    const floor=id===3?.29:.21,angles=new Set()
+    for(let k=0;k<pos.count;k+=3){
+      const x=pos.getX(k+2),z=pos.getZ(k+2),r=Math.hypot(x,z)
+      assert(r>floor*.78&&r<=floor)
+      angles.add(Math.atan2(z,x))
+      assert.equal(rim.getX(k*4),x)
+      assert.equal(rim.getZ(k*4),z)
+      assert.equal(rim.getY(k*4),level)
+    }
+    assert(angles.size>=24)
+    assert(land.flows.length)
+    for(const [source,lip] of land.flows){
+      assert(Math.hypot(source.x,source.z)<.001)
+      assert(Math.abs(source.level-level)<.0001)
+      assert(Math.abs(lip.h-level)<.085)
+    }
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),z=pos.getZ(i)
+      if(Math.hypot(x,z)>(id===3?.29:.21))assert(land.elevation(x,z)>level)
+    }
+    land.motion.update(42)
+    assert.equal(lake.material.uniforms.seconds.value,42)
+    delete w.features
+    land.rebuild(w)
+    assert(!scene.getObjectByName('Caldera lava'))
+    assert(!scene.getObjectByName('Caldera rim'))
+  }
+})
+
+test('An active cone clears meadow flowers and forest scatter around its vent',async()=>{
+  const {vegetation}=await import('./dist/vegetation.js')
+  const w=generate(931,'blank'),clear=()=>false
+  for(const c of brush(0,0,2))w.cells[key(...c)]=0
+  function plants(){
+    const out=[]
+    vegetation({w,height:()=>.52,models:true,allowed:()=>true,trail:clear,reserved:clear,
+      wetAt:()=>0,channels:[],network:{nearest:clear},
+      place(name,tint,x,y,z){if(Math.hypot(x,z)<.86)out.push(name)}})
+    return out
+  }
+  for(const forest of [false,true]){
+    w.features={'0,0':{forest}}
+    assert(plants().length)
+    w.features['0,0'].volcano=true
+    assert.deepEqual(plants(),[])
+  }
+})

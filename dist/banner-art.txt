@@ -1,0 +1,16 @@
+Hexgrove | Map banners
+
+Artwork adapted from the PNG editions of the following public domain
+illustrations. FreeSVG identifies each source as CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Crown       https://freesvg.org/vintage-ribbon-banner
+Atlas       https://freesvg.org/empty-rolled-scroll-banner-in-black-and-white
+Imperial    https://freesvg.org/vintage-engraved-blank-ribbon-banner
+Grove       https://freesvg.org/vintage-floral-ribbon
+Baroque     https://freesvg.org/vintage-curled-ribbon-scroll-banner
+Harvest     https://freesvg.org/black-and-white-vintage-scroll-banner
+
+The first six rows contain neutral lighting for the simplified facets.
+The lower six rows define the full dyeable silhouette of each banner.
+Each row measures 648 by 222 pixels. Rebuild with tools/banner-sheet.cjs.

@@ -26,8 +26,8 @@ export function routeMask(ctx,size,scale,network,channels,lakes,field){
   const width=Math.min(size,Math.ceil((maxX+32)*scale)+2)-left
   const height=Math.min(size,Math.ceil((maxZ+32)*scale)+2)-top
   if(width<=0||height<=0)return maskSampler()
-  const {data}=ctx.getImageData(left,top,width,height)
-  return maskSampler({data,width,height,left,top,scale})
+  const image=ctx.getImageData(left,top,width,height)
+  return {...maskSampler({data:image.data,width,height,left,top,scale}),image}
 }
 export function maskSampler(pixels){
   if(!pixels)return {near:()=>false,river:()=>false}

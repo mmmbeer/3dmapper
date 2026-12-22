@@ -56,7 +56,7 @@ test('No bridge for a glancing touch, a dead end, ocean water or a submerged ban
   assert.equal(plan(line,[]).bridges.length,0)
 })
 
-test('The example delta fits three crossings, preserves the original map and clears on erase',t=>{
+test('The compact example delta fits two crossings, preserves the original map and clears on erase',t=>{
   const old=[globalThis.document,globalThis.Path2D]
   t.after(()=>{[globalThis.document,globalThis.Path2D]=old})
   globalThis.Path2D=class{moveTo(){} lineTo(){}}
@@ -67,7 +67,7 @@ test('The example delta fits three crossings, preserves the original map and cle
   const before=JSON.stringify(w)
   land.ground(w);land.paths(w.paths)
   const spans=land.bridges.filter(b=>b.z>5)
-  assert.equal(spans.length,3)
+  assert.equal(spans.length,2)
   for(const b of spans){
     assert(b.len>.23&&b.len<.76)
     for(const side of [-1,1])assert(land.elevation(...end(b,side))>.1)

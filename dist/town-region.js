@@ -23,7 +23,7 @@ function margin(p,poly){
   }
   return Math.sqrt(gap)
 }
-export function proposeTown(map,land,outline,type,walls,carve=false){
+export function proposeTown(map,land,outline,type,walls,carve=false,level=false){
   const fail=reason=>({reason})
   if(!outline||outline.length<3||outline.some(p=>p.some(v=>Math.abs(v)>30)))return fail('Trace an area inside the map')
   const growth=expansion(map,outline)
@@ -54,12 +54,13 @@ export function proposeTown(map,land,outline,type,walls,carve=false){
   if(!anchor)return fail('Include more dry land')
   const first=joined[0]
   if(first&&!land.onRiver(first[0],first[1])&&land.elevation(first[0],first[1])>=siteFloor)anchor=first.slice(0,2)
-  const site=[...anchor,type,walls,first?.[4]??1,outline]
+  const site=[...anchor,type,walls,first?.[4]||1,outline]
   if(cores){
     const valley=joined.find(v=>v[6]?.valley)?.[6].valley
-    site.push({cores,holes,...(valley?{valley}:{})})
+    const floor=level&&joined.find(v=>v[6]?.level)?.[6].level
+    site.push({cores,holes,...(valley?{valley}:floor?{level:floor}:{})})
   }
-  const plan=land.previewSite(site,first,joined,carve)
+  const plan=land.previewSite(site,first,joined,carve,level)
   if(!plan)return fail('Include more level ground or trace a wider area')
   if(joined.length&&!plan.lots.some(l=>joined.every(v=>!inSite(v,l.p)))&&
     !plan.lanes.some(line=>line.some(p=>joined.every(v=>!inSite(v,p)))))
@@ -383,7 +384,7 @@ export function paintedDistrict(site,w,net,height,occupied,river,plan,roll,rank,
         return !road||road.d>road.road.width*.54+.004
       }}
     const docks=quays(site,w,height,river,water,[...previous,...plan.ports,...district.ports],streets,group)
-    const block=subdivide({origin:hub,hub,radius,plaza,rank,style:Math.floor(roll()*4),roll,rotation:roll()*6.28,
+    const block=subdivide({level:site[6]?.level,origin:hub,hub,radius,plaza,rank,style:Math.floor(roll()*4),roll,rotation:roll()*6.28,
       streets,net,height,occupied,dry:g.dry,ports:docks,fortified,zone})
     if(block.lots.length<2)continue
     district.ports.push(...docks)

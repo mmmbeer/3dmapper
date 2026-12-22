@@ -6,6 +6,7 @@ import {surfaces,radiusOf} from './biomes.js'
 import {clamp,hex,key,noise,mix} from './world.js'
 import {Queue} from './priority-queue.js'
 import {dist,lerp,vertex,EPS,project,simplifyStroke} from './road-geometry.js'
+import {roundJoins} from './road-bends.js'
 import {styles} from './road-styles.js'
 import {roadNetwork} from './road-network.js'
 export {styles,drawRoads,resurface} from './road-styles.js'
@@ -17,7 +18,7 @@ export {drawnRoad} from './road-geometry.js'
 const step=.32,half=95,size=half*2+1,total=size*size
 const moves=[]
 for(let x=-3;x<=3;x++)for(let z=-3;z<=3;z++){
-  if(Math.min(Math.abs(x),Math.abs(z))!==1)continue
+  if(Math.min(Math.abs(x),Math.abs(z))!==1&&Math.abs(x)+Math.abs(z)!==1)continue
   const length=Math.hypot(x,z)
   moves.push({x,z,offset:x+z*size,len:step*length,ux:x/length,uz:z/length})
 }
@@ -226,13 +227,17 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
     for(let i=0;i<total;i++)if(best[i]!==Infinity)region[i]=regionId
     return null
   }
-  // Keep distinct turns as exact pins, leaving terrain search to choose
-  // each intervening stretch. A drag across water can still go around it.
+  function protectedAt([x,z]){
+    const k=at(Math.round(x/step),Math.round(z/step))
+    return river[k]>0||proximity[k]>.6
+  }
+  // Route between distinct turns before blending their approaches.
+  // A drag across water can still go around it.
   function guidedRoute(samples,kind){
     const start=samples[0],end=samples.at(-1)
     if(!accessible(start)||!accessible(end))return null
     const pins=simplifyStroke(samples,.33)
-    const result=[start]
+    const result=[start],joins=[0]
     for(let i=1;i<pins.length;i++){
       const p=pins[i],last=result.at(-1)
       if(i<pins.length-1&&(!accessible(p)||dist(last,p)<.2||dist(p,end)<.12))continue
@@ -242,8 +247,9 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
         return route(start,end,kind,true)
       }
       result.push(...leg.slice(1))
+      joins.push(result.length-1)
     }
-    return result.length>1?result:null
+    return result.length>1?roundJoins(result,joins,height,protectedAt):null
   }
   return {route,guidedRoute,island,accessible,indexRoad}
 }

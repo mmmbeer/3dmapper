@@ -7,7 +7,7 @@ import {spacing as farmSpacing} from './rural.js'
 import {placement} from './placement.js'
 import {intersectsSite} from './outlines.js'
 import {segmentDistance} from './picking.js'
-import {radiusOf} from './biomes.js'
+import {radiusOf,siteFloor} from './biomes.js'
 import {applyTown} from './expansion.js'
 
 export function createStroke(session,mode,view,overlay,store,canvas,select){
@@ -116,7 +116,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     }else if(mode.tool==='Places'){
       if(session.drag.placed)return
       session.drag.placed=true
-      const {old,site,repeat,reason}=placement(session.map,view.land,p,mode.settlement,mode.walls,mode.carveValley)
+      const {old,site,repeat,reason}=placement(session.map,view.land,p,mode.settlement,mode.walls,mode.carveValley,mode.levelTerrain)
       if(reason){toast(reason+'.');return}
       if(old)session.map.villages[session.map.villages.indexOf(old)]=site
       else session.map.villages.push(site)
@@ -216,11 +216,11 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     const redraw=()=>view.redraw()
     if(view.land.background&&check){
       const elevation=view.land.settlementGround(session.map)
-      session.map.villages=session.map.villages.filter(v=>!affected(v)||elevation(v[0],v[1])>.18)
+      session.map.villages=session.map.villages.filter(v=>!affected(v)||elevation(v[0],v[1])>=siteFloor)
     }
     if((!check||view.land.background)&&view.land.brushGround?.(session.map,live?redraw:null))return
     view.land.ground(session.map,changes)
-    if(check)session.map.villages=session.map.villages.filter(v=>!affected(v)||view.land.elevation(v[0],v[1])>.18)
+    if(check)session.map.villages=session.map.villages.filter(v=>!affected(v)||view.land.elevation(v[0],v[1])>=siteFloor)
     if(live)redraw()
   }
   function commitRegion(drag){

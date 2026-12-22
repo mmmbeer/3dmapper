@@ -145,3 +145,52 @@ test('Guided routes can bypass a wet waypoint without moving the remaining bend'
   assert.ok(line.some(([x,z])=>x===2&&z===2))
   assert.deepEqual(line.at(-1),[4,0])
 })
+
+function maxTurn(line){
+  let worst=0
+  for(let i=1;i<line.length-1;i++){
+    const [a,b]=line[i-1],[x,z]=line[i],[c,d]=line[i+1]
+    const u=x-a,v=z-b,s=c-x,t=d-z
+    assert(Math.hypot(u,v)>1e-6&&Math.hypot(s,t)>1e-6)
+    worst=Math.max(worst,Math.abs(Math.atan2(u*t-v*s,u*s+v*t)))
+  }
+  return worst*180/Math.PI
+}
+
+test('Route rounds consecutive turns without losing pins or creating extra junctions',()=>{
+  const planner=roadPlanner(blank(),flat)
+  for(const kind of roadKinds){
+    for(const guide of [[[0,.5],[2,.5],[2,3],[4,3]],[[0,0],[1,0],[1,1],[2,1]]]){
+      const line=planner.guidedRoute(guide,kind)
+      assert(maxTurn(line)<25,kind)
+      assert.deepEqual(planner.guidedRoute(guide,kind),line)
+      for(const p of guide)assert(line.some(q=>q[0]===p[0]&&q[1]===p[1]))
+      assert.equal(roadNetwork([road(...line)]).junctions.length,0)
+    }
+  }
+})
+
+test('Route bends inward on a narrow cape without crossing the shore or climbing a cliff',()=>{
+  const guide=[[0,0],[1.92,0],[1.92,1.92],[0,1.92]]
+  const onCape=(x,z)=>x<=1.92&&z>=0&&z<=1.92
+  for(const outside of [0,2]){
+    const planner=roadPlanner(blank(),(x,z)=>onCape(x,z)?.36:outside)
+    const line=planner.guidedRoute(guide,'dirt')
+    assert.deepEqual(line[0],guide[0])
+    assert.deepEqual(line.at(-1),guide.at(-1))
+    assert(line.every(p=>onCape(...p)))
+    assert(maxTurn(line)<20)
+    for(const [x,z] of guide)assert(line.some(([u,v])=>Math.hypot(u-x,v-z)<.17))
+  }
+})
+
+test('Blending leaves a crossing at a guide point in place',()=>{
+  const world=blank()
+  world.paths=[trunk]
+  const planner=roadPlanner(world,flat)
+  const guide=[[-2,-2],[0,0],[2,.8]]
+  const path=road(...planner.guidedRoute(guide,'cart'))
+  const net=roadNetwork([trunk,path])
+  assert.equal(net.junctions.length,1)
+  assert.deepEqual(net.junctions[0].p,[0,0])
+})

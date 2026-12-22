@@ -92,3 +92,67 @@ test('Rebuilding a painted valley preserves its lake, restores the ground on era
   land.rebuild(validate(JSON.parse(saved)))
   assert.deepEqual(land.lakes,[lake])
 })
+
+test('A painted lake keeps its shoreline and the drawn sea outlet instead of flooding to the opposite spillway',async()=>{
+  const {groundField}=await import('./dist/mesh-generation.js')
+  const {solveRoutes}=await import('./dist/generation-core.js')
+  const w=generate(2,'blank')
+  for(const p of brush(0,0,3))w.cells[key(...p)]=0
+  w.cells['0,0']=19
+  const f=groundField()
+  f.update(w)
+  const basin=drainage(i=>f.base[i])
+  const guide=[[0,.1],[.2,1],[1,2],[1.4,3],[2,4.8],[2.2,6]]
+  const guided=basin.follow(guide)
+  assert(guided&&guided.length>4)
+  assert.deepEqual(guided,basin.follow(guide.toReversed()).reverse())
+  for(const linear of [false,true])for(const reverse of [false,true]){
+    const points=linear?guided:guide
+    w.paths=[{type:'River',width:.32,linear,points:reverse?points.toReversed():points}]
+    const {channels,water}=solveRoutes(w,[],f.base,320,basin,null)
+    assert.equal(water.lakes.size,0)
+    assert(channels.some(c=>c.samples[0].h<=.001&&c.samples[1].h>.001))
+    assert(channels.some(c=>c.outlet&&c.samples[1].x>1&&c.samples[1].z>4))
+    assert(channels.every(c=>c.samples.every(p=>p.z>-.1)))
+  }
+})
+
+test('Two inland lakes retain their own banks after connecting them and erasing the sea outlet',()=>{
+  const h=(x,z)=>Math.abs(x)>7||Math.abs(z)>7||Math.hypot(x-2,z)<.86||Math.hypot(x+2,z)<.86?0:.28
+  const n=320,base=Float32Array.from({length:321**2},(_,k)=>h(k%321/5-32,Math.floor(k/321)/5-32))
+  const basin=drainage(k=>base[k],n)
+  const field=watershed(base,n,basin.ocean)
+  const link=stream([-2,0],[-.3,.2],[2,0])
+  const exit=stream([2,0],[3,1],[3,8])
+  const inlet=stream([-4,-5],[-2,0])
+  const saved=structuredClone([inlet,link,exit])
+  for(const paths of [[inlet,link],[inlet,link,exit],[inlet,link]]){
+    const water=reservoirs(field,{strokes:[]},[],[])
+    const parts=rivers(paths,h,basin.ocean,71,[],water)
+    assert.equal(water.lakes.size,0)
+    assert(!parts.some(c=>c.delta&&c.path!==exit))
+    assert(parts.some(c=>c.path===link&&c.samples[0].h>.1))
+    assert.equal(parts.some(c=>c.outlet),paths.includes(exit))
+    assert.deepEqual([inlet,link,exit],saved)
+  }
+  const route=basin.follow(link.points)
+  assert(route&&route.length>3)
+  assert(route.every(p=>!basin.ocean(...p)))
+})
+
+test('A drawn outlet replaces a river-fed lake spillway and erase restores it',()=>{
+  const {run}=fixture()
+  const original=run([west])
+  const drawn=stream([0,0],[0,-3],[1,-10])
+  const saved=structuredClone(drawn)
+  for(const points of [drawn.points,drawn.points.toReversed()]){
+    const exit={...drawn,points}
+    const {lakes,channels}=run([west,exit])
+    assert.deepEqual(lakes,original.lakes)
+    assert(channels.some(c=>c.path===exit&&c.samples[1].z<=-9))
+    assert(!channels.some(c=>c.samples.some(p=>p.x>1.1)))
+    assert(!channels.some(c=>c.path===exit&&c.samples[0].z> -1.45))
+  }
+  assert.deepEqual(drawn,saved)
+  assert.deepEqual(run([west]),original)
+})

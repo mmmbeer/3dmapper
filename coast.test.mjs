@@ -112,3 +112,39 @@ test('Editing a cape removes its islets and matches a full rebuild, including co
   land.ground(validate(w))
   for(const q of [0,5,10])assert(land.elevation(...center(q,0))>.1)
 })
+
+test('Low banks grade toward a painted inlet without turning a backed beach into cliffs',async()=>{
+  const {groundField}=await import('./dist/mesh-generation.js')
+  const w=generate(931,'blank')
+  for(const c of brush(0,0,7))w.cells[key(...c)]=0
+  const f=groundField()
+  f.update(w)
+  const inland=f.base[160*321+180]
+  const bay=[[-1,0],[0,0],[1,0]]
+  for(const c of bay)w.cells[key(...c)]=19
+  f.update(w,bay)
+  const {base,shoreDepth}=f
+  assert.equal(base[160*321+180],inland)
+  assert.equal(base[160*321+160],0)
+  let count=0
+  for(let i=144;i<=176;i++)for(let j=152;j<=168;j++){
+    const k=j*321+i
+    if(!base[k])continue
+    for(const d of [1,-1,321,-321])if(!base[k+d]){
+      count++
+      assert(base[k]<.115)
+      assert(base[k-d]<.19)
+    }
+  }
+  assert(count>50)
+  const rebuilt=groundField()
+  rebuilt.update(w)
+  assert.deepEqual(base,rebuilt.base)
+  for(const c of bay)w.cells[key(...c)]=18
+  rebuilt.update(w,bay)
+  assert.deepEqual(shoreDepth,rebuilt.shoreDepth)
+  for(const c of brush(0,0,7))w.cells[key(...c)]=c[1]<0?2:c[1]===0?0:19
+  const {coast}=f.update(w)
+  assert(coast.edges.some(e=>e.bench))
+  for(let i=150;i<=170;i++)for(let j=160;j<=164;j++)assert.equal(f.shoreRock[j*321+i],0)
+})

@@ -1,12 +1,11 @@
 import {Vector3} from './lib/three.module.min.js'
-import {banners,colors,fonts,drawBanner,isColor,labelLimit,ink} from './banners.js'
+import {banners,artReady,styleOf,colors,fonts,drawBanner,isColor,labelLimit,ink} from './banners.js'
 import {$,toast} from './editor-dom.js'
 
 export function labelOptions(){
   return `<div class="labelEditor">
-    <label>Label text<input type="text" maxlength="48" id="labelText" placeholder="Enter a name" autocomplete="off"></label>
-    <canvas width="440" height="98" id="labelPreview" aria-label="Banner preview"></canvas>
-    <div class="bannerShapes" role="group" aria-label="Banner style">${banners.map(name=>`<button data-banner="${name}">${name}</button>`).join('')}</div>
+    <canvas width="440" height="148" id="labelPreview" aria-label="Banner preview"></canvas>
+    <div class="bannerShapes" role="group" aria-label="Banner style">${banners.map(name=>`<button data-banner="${name}" title="${name}" aria-label="${name}"><canvas width="360" height="160" aria-hidden="true"></canvas></button>`).join('')}</div>
     <label>Font<select id="labelFont">${Object.keys(fonts).map(f=>`<option>${f}</option>`).join('')}</select></label>
     <div class="colorTitle">Banner color<label>Custom<input type="color" id="customColor"></label></div>
     <div class="swatches" role="group" aria-label="Banner colors"></div>
@@ -25,15 +24,60 @@ function palette(map){
 }
 export function labelTool(session,mode,view,store){
   const layer=$('labels'),ctx=layer.getContext('2d'),v=new Vector3()
-  let selection=null,boxes=[],draft={text:'',color:colors[0],font:'Fraunces',banner:'Ribbon'}
+  const name=$('labelText'),remove=$('removeMapLabel'),toggle=$('toggleLabels')
+  // Visibility is a view setting. Never change the map or history for it.
+  function visibility(visible){
+    if(session.drag)return
+    end(true)
+    layer.hidden=!visible
+    toggle.title=visible?'Hide labels':'Show labels'
+    toggle.setAttribute('aria-label',toggle.title)
+    selection=null;draft.text='';boxes=[];dirty=true
+    remove.hidden=true
+    if(mode.tool==='Label')refresh()
+    else draw()
+  }
+  toggle.onclick=()=>visibility(layer.hidden)
+  // Keep a pointer press on the same target even if the inline editor
+  // would shrink back to the width of a short name on blur.
+  remove.onpointerdown=e=>e.preventDefault()
+  remove.onclick=deleteSelected
+  function deleteSelected(){
+    if(!selection&&!editing)return
+    const item=selection
+    editing=null
+    name.hidden=true
+    if(item&&session.map.labels?.includes(item)){
+      const before=store.snapshot()
+      session.map.labels=session.map.labels.filter(l=>l!==item)
+      if(!session.map.labels.length)delete session.map.labels
+      store.commit(before)
+    }
+    choose(null)
+  }
+  function positionRemove({x,y,radius,above,below}){
+    const top=y-above
+    if(x+radius<0||x-radius>view.W||top>view.H||y+below<0)return
+    remove.style.left=Math.max(14,Math.min(view.W-14,x+radius))+'px'
+    remove.style.top=Math.max(14,Math.min(view.H-14,top))+'px'
+    remove.title=selection?'Remove label':'Cancel new label'
+    remove.setAttribute('aria-label',remove.title)
+    remove.hidden=false
+  }
+  let editing=null
+  let selection=null,boxes=[],draft={text:'',color:'#efe3bf',font:'Fraunces',banner:banners[0]}
   function project({x,z}){
     v.set(x,view.land.elevation(x,z),z).project(view.cam)
     if(v.z< -1||v.z>1)return
     return [(1+v.x)*view.W/2,(1-v.y)*view.H/2]
   }
+  let dirty=false
   function draw(target=ctx,exporting=false){
+    if(layer.hidden)return
     if(!exporting){
-      if(!boxes.length&&!session.map.labels?.length)return
+      remove.hidden=true
+      if(!boxes.length&&!session.map.labels?.length&&!editing&&!dirty)return
+      dirty=!!editing
       const canvas=$('view')
       if(layer.width!==canvas.width||layer.height!==canvas.height){
         layer.width=canvas.width;layer.height=canvas.height
@@ -44,15 +88,28 @@ export function labelTool(session,mode,view,store){
     }
     const drag=session.drag?.labelDrag
     for(const l of session.map.labels??[]){
+      if(!exporting&&editing&&l===selection)continue
       const active=!exporting&&mode.tool==='Label'&&l===selection
       const at=project(!exporting&&drag?.item===l&&drag.to?drag.to:l)
-      if(!at||at[0]<-165||at[0]>view.W+165||at[1]<-25||at[1]>view.H+25)continue
-      const box=drawBanner(target,active&&draft.text.trim()?draft:l,...at,Math.min(310,view.W-12),active)
+      if(!at||at[0]<-165||at[0]>view.W+165||at[1]<-55||at[1]>view.H+55)continue
+      const label=active&&draft.color!==l.color?{...l,color:draft.color}:l
+      const box=drawBanner(target,label,...at,Math.min(310,view.W-12),active)
+      if(active&&!drag)positionRemove(box)
       if(!exporting)boxes.push({...box,item:l})
+    }
+    if(editing&&!exporting){
+      const at=project(editing)
+      if(!at){name.style.visibility='hidden';return}
+      name.style.visibility='visible'
+      const [x,y]=at
+      const box=drawBanner(ctx,draft,x,y,Math.min(310,view.W-12),true,true)
+      positionRemove(box)
+      Object.assign(name.style,{left:x+'px',top:y+'px',width:box.width+'px',
+        color:ink(draft.color),font:fonts[draft.font]})
     }
   }
   function exportImage(canvas){
-    if(!session.map.labels?.length)return canvas
+    if(layer.hidden||!session.map.labels?.length)return canvas
     const image=document.createElement('canvas')
     image.width=canvas.width;image.height=canvas.height
     const pen=image.getContext('2d')
@@ -61,21 +118,42 @@ export function labelTool(session,mode,view,store){
     draw(pen,true)
     return image
   }
-  const pick=(x,y)=>boxes.findLast(b=>Math.abs(b.x-x)<=b.radius&&Math.abs(b.y-y)<=19)?.item
+  const pick=(x,y)=>boxes.findLast(b=>Math.abs(b.x-x)<=b.radius&&y>=b.y-b.above&&y<=b.y+b.below)?.item
   function preview(){
     const pen=$('labelPreview').getContext('2d')
-    pen.setTransform(2,0,0,2,0,0);pen.clearRect(0,0,220,49)
-    drawBanner(pen,{...draft,text:draft.text.trim()||'Emerald Reach'},110,24,210)
+    pen.setTransform(2,0,0,2,0,0);pen.clearRect(0,0,220,74)
+    drawBanner(pen,{...draft,text:draft.text.trim()||'Emerald Reach'},110,30,208)
     draw()
   }
+  function thumbnails(){
+    for(const b of document.querySelectorAll('[data-banner]')){
+      const pen=b.querySelector('canvas').getContext('2d')
+      pen.setTransform(2,0,0,2,0,0);pen.clearRect(0,0,180,80)
+      const banner=b.dataset.banner
+      drawBanner(pen,{...draft,text:banner,font:'Fraunces',banner},90,33,174)
+    }
+  }
+  if(typeof document.fonts!=='undefined')Promise.all([artReady,document.fonts.ready]).then(()=>{
+    if(mode.tool==='Label'){thumbnails();preview()}
+    else draw()
+  })
   function refresh(){
-    $('labelText').value=draft.text
     $('labelFont').value=draft.font
     $('customColor').value=draft.color
     for(const b of document.querySelectorAll('[data-banner]'))b.setAttribute('aria-pressed',b.dataset.banner===draft.banner)
+    status()
+    swatches()
+    thumbnails()
+    preview()
+  }
+  function status(){
     $('deleteLabel').disabled=!selection
-    $('addLabel').disabled=!selection&&!draft.text
-    $('labelHint').textContent=selection?'Drag to move. Choose New label to place another.':'Enter a name and click the map. Select a banner to edit it.'
+    $('addLabel').disabled=!selection&&!editing
+    $('labelHint').textContent=layer.hidden?'Use the eye beside Undo to show labels before editing.':editing?'Enter to save. Esc to cancel.':selection?
+      'Click the banner to edit. Drag it to move. Click elsewhere for a new label.':
+      'Choose a style, click the map and type.'
+  }
+  function swatches(){
     const strip=document.querySelector('.swatches')
     strip.replaceChildren()
     const list=palette(session.map)
@@ -88,11 +166,10 @@ export function labelTool(session,mode,view,store){
       b.onclick=()=>change({color:c})
       strip.append(b)
     }
-    preview()
   }
   function choose(item){
     selection=item??null
-    draft=item?{text:item.text,color:item.color.toLowerCase(),font:item.font,banner:item.banner}:{...draft,text:''}
+    draft=item?{text:item.text,color:item.color.toLowerCase(),font:item.font,banner:styleOf(item.banner)}:{...draft,text:''}
     refresh()
   }
   function change(patch){
@@ -103,22 +180,61 @@ export function labelTool(session,mode,view,store){
       Object.assign(selection,draft)
       store.commit(before)
     }
-    // A text blur can occur between mousedown and click on a swatch.
-    // Leave the color buttons in place until that click has fired.
-    if('text' in patch){
-      $('labelText').value=draft.text
-      preview()
-    }else refresh()
+    refresh()
+  }
+  function start(at){
+    editing=at
+    name.value=draft.text
+    name.hidden=false
+    status()
+    draw()
+    name.focus({preventScroll:true})
+    name.select()
+  }
+  function end(save){
+    if(!editing)return
+    const at=editing,text=name.value.trim()
+    editing=null
+    name.hidden=true
+    if(save&&text&&(!selection||selection.text!==text)){
+      const before=store.snapshot()
+      if(selection)selection.text=text
+      else{
+        selection={...draft,x:at.x,z:at.z,text}
+        ;(session.map.labels??=[]).push(selection)
+      }
+      store.commit(before)
+    }
+    draft.text=selection?.text??''
+    // Preserve the swatch under the pointer when a click commits a name.
+    if(mode.tool==='Label'){status();preview()}
+    else draw()
   }
   function bind(){
-    if(mode.tool!=='Label'){if(selection){selection=null;draft.text='';draw()}return}
-    if(selection&&!session.map.labels?.includes(selection))choose(null)
-    const name=$('labelText')
-    name.oninput=()=>{draft.text=name.value;$('addLabel').disabled=!selection&&!draft.text;preview()}
-    name.onchange=()=>change({text:name.value.trim()})
-    name.onkeydown=e=>{if(e.key==='Enter')name.blur()}
+    if(mode.tool!=='Label'){
+      end(false)
+      selection=null;draft.text='';draw()
+      return
+    }
+    if(selection&&!session.map.labels?.includes(selection)){editing=null;name.hidden=true;choose(null)}
+    name.oninput=()=>{draft.text=name.value;preview()}
+    name.onblur=()=>end(true)
+    name.onkeydown=e=>{
+      if(e.isComposing||!['Escape','Enter'].includes(e.key))return
+      e.preventDefault()
+      e.stopPropagation()
+      const placing=!selection
+      end(e.key==='Enter')
+      if(placing&&selection)choose(null)
+      name.blur()
+    }
     $('labelFont').onchange=e=>change({font:e.target.value})
     for(const b of document.querySelectorAll('[data-banner]'))b.onclick=()=>change({banner:b.dataset.banner})
+    // Preview native picker movements locally. Commit only the final choice.
+    $('customColor').oninput=e=>{
+      draft.color=e.target.value.toLowerCase()
+      thumbnails();preview()
+    }
     $('customColor').onchange=e=>{
       const color=e.target.value.toLowerCase()
       try{
@@ -126,17 +242,16 @@ export function labelTool(session,mode,view,store){
       }catch{toast('Unable to save the custom palette in this browser.')}
       change({color})
     }
-    $('addLabel').onclick=()=>{choose(null);name.focus()}
-    $('deleteLabel').onclick=()=>{
-      if(!selection)return
-      const before=store.snapshot()
-      session.map.labels=session.map.labels.filter(l=>l!==selection)
-      if(!session.map.labels.length)delete session.map.labels
-      store.commit(before);choose(null)
-    }
+    $('addLabel').onclick=()=>choose(null)
+    $('deleteLabel').onclick=deleteSelected
     refresh()
   }
   function begin(x,y){
+    if(layer.hidden){
+      session.drag=null
+      toast('Use the eye beside Undo to show labels.')
+      return
+    }
     const item=pick(x,y),at=item&&project(item)
     if(item)choose(item)
     session.drag.labelDrag={item,dx:at?at[0]-x:0,dy:at?at[1]-y:0}
@@ -151,17 +266,12 @@ export function labelTool(session,mode,view,store){
   function finish(cancel){
     const {labelDrag:{item,to},before,moved}=session.drag
     session.drag=null
-    if(!cancel&&(!item||moved)){
-      if(!to)toast('Choose a point inside the map.')
+    if(!cancel){
+      if(item&&!moved)start(item)
+      else if(!to)toast('Choose a point inside the map.')
       else if(item){Object.assign(item,to);store.commit(before)}
-      else if(selection)choose(null)
-      else if(!draft.text.trim()){$('labelText').focus();toast('Enter a label name first.')}
       else if(session.map.labels?.length>=labelLimit)toast('Label limit reached.')
-      else{
-        const label={...to,...draft,text:draft.text.trim()}
-        ;(session.map.labels??=[]).push(label)
-        store.commit(before);choose(label)
-      }
+      else{choose(null);start(to)}
     }
     $('view').style.cursor='crosshair'
     draw()

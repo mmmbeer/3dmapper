@@ -54,7 +54,10 @@ export function soilMap(fields,n){
   const pixels=new Uint8Array((n+1)**2*4)
   const map=new T.DataTexture(pixels,n+1,n+1)
   map.minFilter=map.magFilter=T.LinearFilter
+  const crust=new T.DataTexture(fields.lava,n+1,n+1,T.RedFormat)
+  crust.minFilter=crust.magFilter=T.LinearFilter
   function refresh(){
+    crust.needsUpdate=true
     for(let k=0;k<fields.marsh.length;k++){
       pixels[4*k]=fields.marsh[k]
       pixels[4*k+1]=Math.round(255*fields.arid[k])
@@ -63,7 +66,7 @@ export function soilMap(fields,n){
     }
     map.needsUpdate=true
   }
-  return {map,refresh}
+  return {map,crust,refresh}
 }
 
 export const landColor=`
@@ -93,6 +96,21 @@ export const landColor=`
     fen*=1.+blades*.78+specks*.31;
     fen=mix(fen,vec3(.038,.171,.162)*(.98+.33*specks+.42*patchwork.g),pools);
     soil=mix(soil,fen,.84*wet);
+    // World-space fissures join across strokes and fade into cooled edges.
+    float basalt=texture2D(lavaSoil,((p/64.+.5)*soilSize+.5)/(soilSize+1.)).r;
+    float aa=min(.16,length(fwidth(p))*2.7);
+    if(basalt>.025){
+      float rockMask=smoothstep(.12,.66,basalt+.18*shade)*onLand*(1.-trail.a);
+      // Mostly cooled basalt. Only short stretches of a fracture retain
+      // heat, with a dimmer red border and no second lattice of cracks.
+      vec2 fault=p+vec2(wide.r-.5,wide.g-.5)*.43+vec2(wide.g,patchwork.r)*.13+vec2(patchwork.g,closeup.r)*.043;
+      float seam=abs(sin(dot(fault,vec2(3.3,5.2)))+.87*sin(dot(fault,vec2(5.1,-3.6)))+.38*shade);
+      float ember=rockMask*smoothstep(.41,.60,patchLevel)*smoothstep(.34,.71,basalt);
+      float core=(1.-smoothstep(.012,.063+aa,seam))*(.07/(.07+aa*.55));
+      float glow=1.-smoothstep(.0,.22,seam);
+      soil=mix(soil,vec3(.031,.026,.034)*(1.+shade+gravel*.9),rockMask*.72);
+      totalEmissiveRadiance+=ember*(vec3(.24,.022,.003)*glow+vec3(.98,.19,.013)*core);
+    }
     diffuseColor.rgb=mix(diffuseColor.rgb,soil,onLand);
     float bump=(.025*shade+.0028*specks+.004*mix(gravel,blades,grass)+.006*tuft)
       *onLand*(1.-wet*pools)*(1.-trail.a);

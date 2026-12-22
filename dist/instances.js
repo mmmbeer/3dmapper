@@ -1,3 +1,4 @@
+import {biomeTrees} from './biome-trees.js'
 import * as T from './lib/three.module.min.js'
 import {sceneryShapes} from './details.js'
 const shapes={
@@ -75,7 +76,7 @@ export function instanceBatch(){
 // The worker transfers these buffers. Bind the active ranges directly.
 export function attachInstances(group,models,parts){
   for(const [name,{count,matrices,colors}] of parts){
-    const model=models?.[name]
+    const model=models?.[name]??biomeTrees[name]
     const mesh=new T.InstancedMesh(model??shapes[name],model?detailed:material,0)
     mesh.instanceMatrix=new T.InstancedBufferAttribute(matrices.subarray(0,count*16),16)
     mesh.instanceColor=new T.InstancedBufferAttribute(colors.subarray(0,count*3),3)

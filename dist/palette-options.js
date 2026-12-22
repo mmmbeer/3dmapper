@@ -39,7 +39,7 @@ function footprint(mode,features=false){
   if(features)buttons.push(option('scope','segment','Segment',small,'segment','',mode.biome===22))
   return group('Brush coverage',buttons,'coverage')
 }
-const climateTile='<button id="climateOpen"><svg class="tile" viewBox="0 0 100 76" aria-hidden="true"><defs><clipPath id="globe"><circle cx="50" cy="38" r="32"/></clipPath></defs><g clip-path="url(#globe)"><path fill="#4288bc" d="M15 4h70v70H15z"/><path fill="#93c46d" d="M22 19l20-8 13 17-12 7-13-3-6 10-8-5zm35 9 27-8 2 28-18 4-5 13-13-8-4-17z"/><path fill="#c2edff" d="M16 8h68v9Q51 24 16 17zM16 70h68V58Q51 51 16 58z"/><path fill="#15bc84" opacity=".7" d="M16 32Q51 39 84 32v10Q51 49 16 42z"/><path fill="none" stroke="#fff6cf" stroke-width="2.8" d="M15 36Q50 44 85 36"/></g></svg>Climate</button>'
+const climateTile='<button id="climateOpen"><svg class="tile" viewBox="0 0 100 76" aria-hidden="true"><defs><clipPath id="globe"><circle cx="50" cy="38" r="32"/></clipPath></defs><g clip-path="url(#globe)"><path fill="#4288bc" d="M15 4h70v70H15z"/><path fill="#93c46d" d="M22 19l20-8 13 17-12 7-13-3-6 10-8-5zm35 9 27-8 2 28-18 4-5 13-13-8-4-17z"/><path fill="#c2edff" d="M16 8h68v9Q51 24 16 17zM16 70h68V58Q51 51 16 58z"/><path fill="#15bc84" opacity=".7" d="M16 32Q51 39 84 32v10Q51 49 16 42z"/><path fill="none" stroke="#fff6cf" stroke-width="2.8" d="M15 36Q50 44 85 36"/></g></svg><span>Climate</span></button>'
 function terrain(mode){
   const features=mode.category==='Features'
   const tabs=group('Terrain',Object.keys(groups).map(g=>option('group',g,g,g===mode.category,'',g)),'tabs')
@@ -51,7 +51,7 @@ function terrain(mode){
     `<option ${mode.family===name?'selected':''}>${name}</option>`).join('')}</select>`:''
   const ids=land?(terrainFamilies[mode.family]??landBrushes):groups[mode.category]
   const tiles=ids.map(i=>
-    `<button data-biome="${i}" aria-pressed="${i===mode.biome}">${tile(i,features)}${mode.terrainName(i)}${icon('check')}</button>`)
+    `<button data-biome="${i}" aria-pressed="${i===mode.biome}">${tile(i,features)}<span>${mode.terrainName(i)}</span>${icon('check')}</button>`)
   const height=mode.biome===3&&(!features||!mode.removeFeature)?
     `<label class="peak-level">Peak height<select id="peakLevel" aria-label="Peak height">${peakLevels.map((name,i)=>
       `<option value="${i}" ${i===mode.peakLevel?'selected':''}>${name}</option>`).join('')}</select></label>`:''
@@ -76,7 +76,9 @@ function places(mode,map){
   const towns=Object.keys(settlementSizes).map(type=>
     `<button data-place="${type}" aria-pressed="${type===mode.settlement}">${placeTile(type)}${type}</button>`)
   return tabs+fill+`<div class="samples towns">${towns.join('')}</div>
-    <div class="settings"><button id="valley" aria-pressed="${mode.carveValley}">Carve valley<span></span></button>
+    <div class="settings">
+    <button id="levelTerrain" title="Level buildings and streets, then blend into nearby fields" aria-pressed="${mode.levelTerrain}">Level terrain<span></span></button>
+    <button id="valley" title="Cut a building site into steep hills and mountains" aria-pressed="${mode.carveValley}">Carve valley<span></span></button>
     <button id="walls" aria-pressed="${fixed||mode.walls}" ${fixed?'disabled':''}>City walls<span></span></button></div>`
 }
 function size(mode){

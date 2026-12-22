@@ -51,7 +51,7 @@ function roadFronts(net,origin,radius){
   return lines
 }
 
-export function subdivide({origin,hub,radius,plaza,rank,style,roll,rotation,streets,net,height,occupied,dry,ports,fortified,zone}){
+export function subdivide({origin,hub,radius,plaza,rank,style,roll,rotation,streets,net,height,occupied,dry,ports,fortified,zone,level}){
   const lots=[],alleys=[],fronts=roadFronts(net,origin,radius)
   const target=zone?.target??[8,25,57][rank]+Math.floor(roll()*[3,6,12][rank])
   const axis=fronts.length?bearing(fronts[0].line[0],fronts[0].line.at(-1)):rotation
@@ -144,6 +144,8 @@ export function subdivide({origin,hub,radius,plaza,rank,style,roll,rotation,stre
       if(onPlot(lot,near,.018)||corners.some(v=>distance(v,closest(v,a,b))<.016))return
     }
     const levels=sample.map(v=>height(...v)),low=Math.min(...levels),high=Math.max(...levels)
+    // Leave the sloping margin for access paths down to the quay.
+    if(level&&(high-low>.012||low<level-.026||high>level+.026))return
     if(high-low>size*(civic?.26:.34))return
     lots.push({...lot,corners,low,high})
     if(zone)index(p,.25,lot,'lots')
