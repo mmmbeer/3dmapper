@@ -59,7 +59,7 @@ export function shapeMesh(world,{base,dryColors,arid},{channels,network,water},N
       else continue
       color.setXYZ(k,col.r,col.g,col.b)
     }
-    for(let k=0;k<pos.count;k++)natural[k]=pos.getY(k)
+    natural.set(heights)
     for(const {samples} of channels)for(const p of samples){
       if(p.h<.002)continue
       const reach=1.21+p.width*1.3+.43*(p.bend??0)

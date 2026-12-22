@@ -71,7 +71,7 @@ export function heightfield(pos,color){
       patches.push({x:pool?Math.round((x+u)/step)*step:x+u,
         z:pool?Math.round((z+v)/step)*step:z+v,pool,peak:!!(f.peaks&bit)})
     })
-    cells[idx(q,r)]={x,z,b,vent,patches,groves:f?.groves,gaps:f?.gaps,baseId,variant:world.variants?.[k]?seed:null,h:mountain?.69:shape.level,relief:shape.relief,
+    return cells[idx(q,r)]={x,z,b,vent,patches,groves:f?.groves,gaps:f?.gaps,baseId,variant:world.variants?.[k]?seed:null,h:mountain?.69:shape.level,relief:shape.relief,
       water,depthScale,c,dry,rim,island,local:f?.relief,soil,shade,cold:frozenGround(baseId),
       dx,dz,peak:1.1+rand(q,r,seed)*1.65}
   }
@@ -89,7 +89,8 @@ export function heightfield(pos,color){
     for(let y=r-1;y<=r+1;y++){
       const q=Math.round(u/root-y/2)
       for(let a=q-1;a<=q+1;a++){
-        const cell=cells[idx(a,y)],dx=u-cell.x,dz=v-cell.z
+        const cell=cells[idx(a,y)]??setCell(a,y,world.cells[key(a,y)]??7)
+        const dx=u-cell.x,dz=v-cell.z
         // Use unwarped distance for broad coastal grades. Fine noise
         // should move the waterline without pulling a whole ridge with it.
         const radial=Math.max(0,1-((x-cell.x)**2+(z-cell.z)**2)/5.76)**2
@@ -316,6 +317,22 @@ export function heightfield(pos,color){
     col.toArray(dryColors,k*3)
   }
 
+  // A dedicated probe samples just the triangles below settlement centers
+  // before history is saved. It never touches the visible or worker mesh.
+  function probe(w){
+    cells=[]
+    world=w
+    seed=w.seed
+    woods=forestField(w)
+    joins=featureJoins(w)
+    ranges=rangeBins(w)
+    bins=coastBins(coastPlan(w))
+    return {getY(k){
+      compute(k%stride,Math.floor(k/stride))
+      return base[k]
+    }}
+  }
+
   function update(w,changes,edited,bedOnly=false){
     const nextCoast=coastPlan(w)
     // Explicit Water can cover a procedurally placed islet, or cause
@@ -383,5 +400,5 @@ export function heightfield(pos,color){
     ranges=rangeBins(w)
     bins=coastBins(coast)
   }
-  return {update,adopt,fields,...fields}
+  return {update,adopt,probe,fields,...fields}
 }

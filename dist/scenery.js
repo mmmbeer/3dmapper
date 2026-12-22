@@ -102,11 +102,11 @@ export function displayScenery(group,models,{parts,mills}){
   return windmills(group,mills)
 }
 
-export function buildScenery(w,height,trail,bridges,branches,network,channels,plan,models,coast,roadClearance=[],wetAt=()=>0,cover){
-  const {place,parts}=instanceBatch()
+export function buildScenery(w,height,trail,bridges,branches,network,channels,plan,models,coast,roadClearance=[],wetAt=()=>0,cover,cache){
+  const batch=instanceBatch(),{place,parts}=batch
   const {reserved,allowed}=clearance(w,plan,trail,roadClearance)
   farmland(plan,height,place)
-  vegetation({w,height,trail,models,place,reserved,allowed,wetAt,cover,channels,coast,network})
+  vegetation({visit:cache?.begin(models,batch),w,height,trail,models,place,reserved,allowed,wetAt,cover,channels,coast,network})
   placeBridges(bridges,height,place,models)
   signposts(network.junctions,bridges,height,place,models,trail,reserved)
   reeds(branches,w,height,reserved,trail,models,place)

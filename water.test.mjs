@@ -1,4 +1,4 @@
-import {shoreline} from './dist/shoreline.js'
+import {shoreline,waveCache} from './dist/shoreline.js'
 import {groundField} from './dist/mesh-generation.js'
 import {generate} from './dist/world.js'
 import test from 'node:test'
@@ -134,4 +134,24 @@ test('Repainting rocky land as a beach clears the same stone mask used by the te
   map.cells['0,0']=0
   ground.update(map,[[0,0]])
   assert(!ground.shoreRock.some(Boolean))
+})
+
+test('Inland edits keep swell and shoreline data, including accurate diagonal coast changes',()=>{
+  const n=64,size=(n+1)**2,k=30*(n+1)+30
+  const sea=new Uint8Array(size).fill(1)
+  const ground={shoreDepth:new Float32Array(size).fill(.3),shoreRock:new Uint8Array(size)}
+  const waves=waveCache(()=>new Uint8Array(3*size))
+  const empty=waves(sea,n,ground)
+  assert.deepEqual([...empty.shore.slice(0,4)],[0,0,32767,0])
+  const island=sea.slice()
+  island[k]=0
+  const start=waves(island,n,ground)
+  assert.notEqual(start.exposure,empty.exposure)
+  ground.shoreDepth[k+10]=.1
+  assert.equal(waves(island,n,ground).shore,start.shore)
+  ground.shoreDepth[k+n+2]=.02
+  const changed=waves(island,n,ground)
+  assert.equal(changed.exposure,start.exposure)
+  assert.notEqual(changed.shore,start.shore)
+  assert.deepEqual(changed.shore,shoreline(island,ground.shoreDepth,ground.shoreRock,n))
 })

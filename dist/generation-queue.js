@@ -20,9 +20,9 @@ export function generationQueue(worker,onFailure){
     try{worker.postMessage(job.data,job.transfer)}
     catch(error){fail(error)}
   }
-  function run(data,accept,transfer=[]){
+  function run(data,accept,transfer=[],progress){
     if(closed)return
-    const job={data,accept,transfer}
+    const job={data,accept,transfer,progress}
     if(!active)return dispatch(job)
     active.accept=null
     queued=job
@@ -33,6 +33,12 @@ export function generationQueue(worker,onFailure){
   }
   worker.onmessage=({data})=>{
     if(closed)return
+    // A terrain preview is not a completion. Keep the timeout and queue
+    // intact and ignore previews from cancelled or superseded requests.
+    if(data?.progress){
+      if(active?.accept)try{active.progress?.(data.progress)}catch(error){fail(error)}
+      return
+    }
     clearTimeout(timer)
     const job=active
     active=null
@@ -51,7 +57,7 @@ export function generationQueue(worker,onFailure){
 export function startGeneration(onFailure){
   if(typeof Worker==='undefined')return
   try{
-    const url=new URL('./generation-worker.js?v=54',import.meta.url)
+    const url=new URL('./generation-worker.js?v=55',import.meta.url)
     return generationQueue(new Worker(url,{type:'module',name:'Hexgrove generation'}),onFailure)
   }catch(error){
     onFailure(error)

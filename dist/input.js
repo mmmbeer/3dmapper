@@ -19,10 +19,37 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
       touches.set(e.pointerId,[x,y])
       if(touches.size>1){finish(true);gesture=pinch();return}
     }
-    if(session.drag)return
     const action=e.button===2||e.altKey?'orbit':space||e.button===1||e.shiftKey?'pan':mode.tool==='Move'?(e.pointerType==='touch'?'orbit':'pan'):'edit'
+    if(session.drag?.waiting?.at(-1)?.up){
+      session.drag.waiting.push({e,x,y,action,moves:[]})
+      session.drag.id=e.pointerId
+      return
+    }
+    if(session.drag)return
     const paints=mode.tool==='Terrain'||mode.tool==='Erase'&&mode.erasing==='Terrain'
-    if(action==='edit'&&(!paints||view.land.loadingGround))view.land.finishPending()
+    // Paint can pick against the visible mesh immediately. Other tools
+    // need the latest paths and parcels. Retain their samples until the
+    // worker commits, instead of repeating the entire job on pointerdown.
+    if(action==='edit'&&!paints&&view.land.pending){
+      return defer([{e,x,y,action,moves:[]}])
+    }
+    begin(e,x,y,action)
+  }
+  function defer(waiting){
+    const drag=session.drag={id:waiting.at(-1).e.pointerId,waiting,resume}
+    function resume(){
+      if(session.drag!==drag)return
+      session.drag=null
+      while(waiting.length){
+        if(view.land.pending)return defer(waiting)
+        const {e,x,y,action,moves,up}=waiting.shift()
+        begin(e,x,y,action)
+        for(const sample of moves)move(sample,...xy(sample))
+        if(up)release(up)
+      }
+    }
+  }
+  function begin(e,x,y,action){
     session.drag={x,y,down:[x,y],id:e.pointerId,mode:action}
     if(action==='edit'){
       overlay.clear()
@@ -66,6 +93,14 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
       return
     }
     if(session.drag.id!==e.pointerId)return
+    const waiting=session.drag.waiting?.at(-1)
+    if(waiting){
+      if(!waiting.up)waiting.moves.push(e)
+      return
+    }
+    move(e,x,y)
+  }
+  function move(e,x,y){
     if(distance(session.drag.down,[x,y])>5)session.drag.moved=true
     if(session.drag.mode==='edit'&&mode.tool==='Places'&&session.drag.samples){
       if(session.drag.moved)session.drag.autoRegion=true
@@ -96,6 +131,13 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
   canvas.onpointerup=e=>{
     touches.delete(e.pointerId)
     if(session.drag?.id!==e.pointerId)return
+    if(session.drag.waiting){
+      session.drag.waiting.at(-1).up=e
+      return
+    }
+    release(e)
+  }
+  function release(e){
     if(session.drag.mode==='edit'&&mode.tool==='Places'&&session.drag.samples){
       const end=xy(e)
       if(distance(session.drag.down,end)>5)session.drag.autoRegion=true
@@ -130,7 +172,7 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
   canvas.onpointercancel=e=>{touches.delete(e.pointerId);if(session.drag?.id===e.pointerId)finish(true)}
   canvas.onpointerleave=overlay.clear
   canvas.onwheel=e=>{e.preventDefault();if(!session.drag)view.wheel(...xy(e),e.deltaY)}
-  canvas.onlostpointercapture=e=>{if(session.drag?.id===e.pointerId)finish(!!session.drag.positioning||!!session.drag.samples&&mode.tool==='Places')}
+  canvas.onlostpointercapture=e=>{if(session.drag?.id===e.pointerId&&!session.drag.waiting?.at(-1)?.up)finish(!!session.drag.positioning||!!session.drag.samples&&mode.tool==='Places')}
   window.onblur=()=>{space=false;touches.clear();finish(!!session.drag?.marker||!!session.drag?.positioning||!!session.drag?.samples&&mode.tool==='Places');overlay.clear()}
   window.onkeyup=e=>{if(e.code==='Space')space=false}
   window.onkeydown=e=>{
