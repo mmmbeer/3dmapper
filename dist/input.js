@@ -30,7 +30,7 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
       return
     }
     if(session.drag)return
-    const paints=mode.tool==='Terrain'||mode.tool==='Erase'&&mode.erasing==='Terrain'
+    const paints=mode.groundBrush()
     // Paint can pick against the visible mesh immediately. Other tools
     // need the latest paths and parcels. Retain their samples until the
     // worker commits, instead of repeating the entire job on pointerdown.
@@ -79,7 +79,7 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
       }
       // Sample against a stable surface for the whole stroke. A raised mountain
       // must not intercept the next pick while the pointer crosses its ridge.
-      if(mode.tool==='Terrain'||mode.tool==='Erase'&&mode.erasing==='Terrain')session.drag.surface=view.land.snapshot()
+      if(mode.groundBrush())session.drag.surface=view.land.snapshot()
       const point=view.hit(x,y)
       if(!point)toast('Outside the map. Pan or reset the view.')
       else{stroke(point);overlay.cursor(point)}

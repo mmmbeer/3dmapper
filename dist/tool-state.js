@@ -1,5 +1,5 @@
 import {styles} from './roads.js'
-import {isStronghold,brushNames} from './biomes.js'
+import {brushNames} from './biomes.js'
 
 export const tools=['Terrain','Road','River','Places','Erase','Move','Label']
 
@@ -11,7 +11,7 @@ export const brushRiverWidth=.16
 export function toolState(session){
   const mode={
     regionPaint:false,townPaint:false,levelTerrain:true,carveValley:true,
-    category:'Land',peakLevel:0,settlement:'Village',walls:false,placeMode:'build',ruralKind:'Farm',
+    category:'Land',peakLevel:0,flowLimit:0,settlement:'Village',walls:false,placeMode:'build',ruralKind:'Farm',
     roadKind:'dirt',routing:true,resurfacing:false,spring:false,valley:true,
     tool:'Terrain',removeFeature:false,biome:0,radius:0,erasing:'Paths',
     widths:{Road:brushRoadWidths.dirt,River:brushRiverWidth},segmentBrush:false
@@ -20,9 +20,14 @@ export function toolState(session){
   function farming(){return mode.tool==='Places'&&mode.placeMode==='farms'}
   function towns(){return mode.tool==='Places'&&mode.placeMode==='build'}
   function regionMode(){
-    return towns()?!isStronghold(mode.settlement)&&(mode.townPaint||!!session.drag?.autoRegion):farming()&&mode.regionPaint&&['Field','Orchard'].includes(mode.ruralKind)
+    return towns()?(mode.townPaint||!!session.drag?.autoRegion):farming()&&mode.regionPaint&&['Field','Orchard'].includes(mode.ruralKind)
   }
   const terrainName=id=>mode.category==='Features'?({2:'Hill',3:'Mountain'})[id]??brushNames[id]:brushNames[id]
-  const segmentMode=()=>mode.tool==='Terrain'&&mode.category==='Features'&&mode.segmentBrush&&mode.biome!==22
-  return Object.assign(mode,{moving,farming,towns,regionMode,terrainName,segmentMode})
+  const clearingForest=()=>mode.tool==='Erase'&&mode.erasing==='Forest'
+  const groundBrush=()=>mode.tool==='Terrain'||mode.tool==='Erase'&&(mode.erasing==='Terrain'||clearingForest())
+  const brushId=()=>mode.tool==='Erase'?(clearingForest()?1:7):mode.biome
+  const brushLayer=()=>mode.tool==='Terrain'?mode.category:clearingForest()?'Features':'Erase'
+  const removing=()=>clearingForest()||mode.tool==='Terrain'&&mode.removeFeature
+  const segmentMode=()=>mode.segmentBrush&&brushLayer()==='Features'&&brushId()!==22
+  return Object.assign(mode,{clearingForest,groundBrush,brushId,brushLayer,removing,moving,farming,towns,regionMode,terrainName,segmentMode})
 }

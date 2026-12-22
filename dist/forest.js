@@ -1,3 +1,4 @@
+import {landscapeScale} from './scale.js'
 import {anchors,full,segmentAt} from './segments.js'
 import {wooded} from './layers.js'
 import {dryGround,ease} from './climate.js'
@@ -5,11 +6,12 @@ import {center,noise,rand,localSeed} from './world.js'
 
 // The brush contributes to a continuous forest. Bins bound the search for
 // nearby paint and give each potential trunk a single owner across strokes.
-const steps=7,spacing=.151,span=steps*spacing
+const span=7*.151
 // Unit radius plus maximum displacement and half the fade width.
 const reachFactor=1+(.58+.35+.17+.54)/2
 const binKey=(i,j)=>i*128+j
 export function forestField(w){
+  const steps=Math.round(7/landscapeScale(w).spacing),spacing=span/steps
   const bins=new Map()
   function add(x,z,radius,seed,gaps=0){
     const reach=radius*reachFactor,source={x,z,radius,seed,gaps}

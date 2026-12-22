@@ -1,45 +1,80 @@
-/* Only filter the backdrop. Controls, scrolling and focus stay sharp. */
+/* Only the backdrop takes the mask. Controls, scrolling and focus stay sharp. */
 :is(header,#palette,.popup,#show,#hide,#scale,#controls,#compass,dialog.panel,#notice,#generating,#paintHint){
   isolation:isolate;background:none;border:0;box-shadow:none;
-  --bleed:6px;--edge-filter:url(#panelWash);--curve:20px
 }
 :is(header,#palette,.popup,#show,#hide,#scale,#controls,#compass,dialog.panel,#notice,#generating,#paintHint)::after{
-  content:"";position:absolute;inset:calc(-1 * var(--bleed));z-index:-1;
-  pointer-events:none;border-radius:var(--curve);
+  content:"";position:absolute;inset:calc(-1 * var(--bleed,14px));z-index:-2;
+  pointer-events:none;mask:var(--edge-mask,url(brush-panel.webp?v=71)) center/100% 100% no-repeat;
   background:linear-gradient(142deg,#172b3f 0%,#142335 60%,#132235 100%);
-  opacity:.97;filter:var(--edge-filter)
+  opacity:.97
 }
-header{--bleed:7px}
-header::after{border-radius:0}
-#options,#controls .panel,button.panel:enabled:hover,#hide:hover,button#scale:hover{
+header{--bleed:16px}
+header::after{--edge-mask:url(brush-header.webp?v=71);margin:16px 16px 0}
+#palette:has(#landFamily){--edge-mask:url(brush-palette.webp?v=71)}
+#controls{--edge-mask:url(brush-controls.webp?v=71);--bleed:9px;gap:2px}
+#compass{--edge-mask:url(brush-dial.webp);--bleed:6px}
+#options,#controls .panel{
   border:0;background:none;box-shadow:none
 }
-#controls,#scale,#show,#hide,#compass,#notice,#paintHint,#generating{
-  --edge-filter:blur(5px);--curve:15px;--bleed:4px
-}
-#compass{--curve:50%}
-#hide{--bleed:2px}
-#controls{gap:2px}
+#scale,#notice,#paintHint,#generating{--edge-mask:url(brush-stroke.webp);--bleed:6px}
+#show,#hide{--edge-mask:url(brush-stroke.webp);--bleed:4px}
+/* Keep the long washes close to level so the edges still cover the panel. */
+#palette::after{rotate:-.65deg}
+#controls::after{rotate:1.6deg}
+#scale::after,#generating::after{rotate:-2deg}
+#paintHint::after,#notice::after{rotate:1deg}
+#mapLoad::before{rotate:-1.4deg}
+.rollBrush::before{rotate:5deg}
+#controls button.panel{position:relative}
 #controls .stack{overflow:visible}
 #controls button:enabled:hover,#show:enabled:hover,#hide:hover,#scale:hover,#compass:hover{color:#ffe29a}
 #grid[aria-pressed=true]{color:#ffc16b}
 .popup{padding:10px;top:calc(100% + 17px)}
-#files,#exports{--bleed:7px}
-dialog.panel{max-height:none;padding:0;overflow:visible;--bleed:9px}
+#files,#exports{--bleed:12px}
+dialog.panel{max-height:none;padding:0;overflow:visible;--bleed:16px}
 dialog #form{padding:20px;overflow:auto;max-height:90dvh;overscroll-behavior:contain}
 dialog::backdrop{background:#08162498}
-#form:has(.climate) #accept{box-shadow:0 5px 15px #142335}
+#form:has(.climate) #accept{box-shadow:none}
 #paintHint{color:#eff9fc}
 .switcher{background:#07162566}
-.switcher.tabs button[aria-pressed=true]{background:#86b5d733}
-.switcher:not(.tabs) button[aria-pressed=true]:not([data-feature=Remove]),
-.bannerShapes [aria-pressed=true]{color:#ffca82;background:#faaa4124;box-shadow:inset 0 0 0 1px #ffb45e70}
-input:not([type=range],[type=color],#labelText),select,.climate .zone,#labelPreview,.labelActions button{
+input:not([type=range],[type=color],#labelText),select,.climate .zone,#labelPreview{
   background-color:#08172985
 }
 select option{background:#15263a;color:var(--ink)}
-button.primary,#tools button[aria-pressed=true]{background:linear-gradient(105deg,var(--sunset))}
-button.primary:hover,#tools button[aria-pressed=true]:hover{filter:brightness(1.09)}
+
+/* Stagger the paint across both two- and three-column grids. Keep each
+   angle stable through hover and selection, independent of the mask flip. */
+button:where(:not(#rerollLore,#removeMapLabel,.swatches button)){isolation:isolate}
+button:where(:not(#rerollLore,#removeMapLabel,.swatches button))::before{
+  content:"";position:absolute;inset:-3px -4px;z-index:-1;pointer-events:none;
+  mask:url(brush-stroke.webp) center/100% 100% no-repeat;
+  rotate:calc(var(--lean,-.85) * var(--tilt,4deg));
+  background:var(--paint,transparent);border-radius:6px;
+  transition:background-color .13s,filter .13s
+}
+button:nth-child(7n+2)::before{--lean:.65}
+button:nth-child(7n+3)::before{--lean:.25}
+button:nth-child(7n+4)::before{--lean:-.55}
+button:nth-child(7n+5)::before{--lean:1}
+button:nth-child(7n+6)::before{--lean:-.3}
+button:nth-child(7n)::before{--lean:.75}
+.switcher:nth-child(even),#export{--tilt:-3deg}
+.settings,.popup,.bulk,dialog,#file,#resetMoves{--tilt:1.25deg}
+#compass::before{rotate:none}
+button:nth-child(even)::before{transform:scaleY(-1)}
+button:nth-child(3n)::before{transform:scaleX(-1)}
+button:enabled:where(:hover,:active,[aria-expanded=true]):not(.primary,[aria-pressed=true]){--paint:#92c9ee42}
+button[aria-pressed=true]{--paint:#ffa74945}
+.switcher.tabs button[aria-pressed=true]{--paint:#86b5d75c}
+.switcher button[data-feature=Remove][aria-pressed=true]{--paint:#ab49448a}
+:is(.samples,.bannerShapes) button[aria-pressed=true]{--paint:linear-gradient(115deg,#e28a3861,#ffb45e33 60%,#ffb45e63)}
+.labelActions button:not(:hover,:active){--paint:#08172985}
+button.primary,#tools button[aria-pressed=true]{--paint:linear-gradient(105deg,var(--sunset))}
+button:enabled:hover::before{filter:brightness(1.18)}
+button:enabled:active::before{filter:brightness(1.36);inset:-2px}
+#compass::before{mask-image:url(brush-dial.webp)}
+@media(prefers-reduced-motion:reduce){button::before{transition:none}}
+@media(forced-colors:active){button[aria-pressed=true]{outline:2px solid Highlight}}
 /* Standard scrollbar-color only accepts solid colors. */
 *{scrollbar-color:#ffb45e #3b4b5e}
 @supports selector(::-webkit-scrollbar){
@@ -61,6 +96,8 @@ button.primary:hover,#tools button[aria-pressed=true]:hover{filter:brightness(1.
   font:700 .78125rem/1.1 Inter,sans-serif;letter-spacing:.022em;
   color:#f8f9fb;text-shadow:0 1px 3px #041424,0 0 6px #061525,0 1px 1px #061525
 }
+#landFamily~#tiles button:not(:hover,:active,[aria-pressed=true]){--paint:transparent}
+#landFamily~#tiles button::before{inset:4px 0 0}
 #landFamily~#tiles button .tile{
   width:100%;height:auto;display:block;transform:scale(1.09);transform-origin:50% 60%;
   filter:drop-shadow(0 4px 4px #020c1c80);transition:filter .14s
@@ -78,9 +115,33 @@ button.primary:hover,#tools button[aria-pressed=true]:hover{filter:brightness(1.
 @media(max-width:770px),(max-height:555px){
   #landFamily~#tiles{padding:3px 2px 7px;gap:9px}
   #landFamily~#tiles button{flex:0 0 98px}
-  #palette{--bleed:4px}
+  #palette,#palette:has(#landFamily){--edge-mask:url(brush-panel.webp?v=71);--bleed:10px}
   #tools{border:0}
 }
 @media(forced-colors:active){
   #landFamily~#tiles button[aria-pressed=true]{outline:2px solid Highlight}
 }
+
+#tiles [data-options]{-webkit-touch-callout:none;-webkit-user-select:none}
+#tiles [data-options]::after{
+  content:"";position:absolute;left:11px;top:11px;width:3px;height:3px;border-radius:50%;
+  color:var(--hot);background:currentColor;box-shadow:5px 0,10px 0
+}
+#brushOptions{
+  position:fixed;z-index:7;min-width:0;width:min(394px,calc(100vw - 16px));padding:10px 12px 14px;
+  --bleed:12px;animation:slideBrush .16s ease-out;filter:drop-shadow(0 6px 12px #07142450)
+}
+#brushOptions::after{opacity:1}
+.brushHeading{display:flex;align-items:center;justify-content:space-between;padding-left:6px;font-size:1rem}
+#brushOptions .brushHeading button{width:34px;height:32px;font-size:1.4rem;justify-content:center}
+.brushChoices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:6px}
+#brushOptions .brushChoices button{flex-direction:column;height:auto;min-width:0;padding:5px 0 9px;gap:4px;font-size:.8125rem}
+.brushChoices button[aria-pressed=true]{color:#ffca82}
+.brushChoices button:first-child{border-right:1px solid var(--line)}
+#brushOptions .tile{width:100%;height:auto}
+#brushOptions small{display:block;color:var(--muted);padding:10px 5px 0;line-height:1.4;font-size:.8125rem}
+@keyframes slideBrush{from{transform:translate(-20px,0);opacity:0}}
+@keyframes riseBrush{from{transform:translate(0,16px);opacity:0}}
+@media(max-width:770px),(max-height:555px){#brushOptions{animation-name:riseBrush}}
+@media(max-width:380px){#brushOptions .brushChoices button{font-size:.72rem}}
+@media(prefers-reduced-motion:reduce){#brushOptions{animation:none}}

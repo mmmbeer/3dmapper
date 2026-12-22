@@ -1,3 +1,4 @@
+import {landscapeScale} from './scale.js'
 import {inSite} from './outlines.js'
 import {windmills} from './windmills.js'
 import {between,furrows,inside} from './parcels.js'
@@ -45,7 +46,7 @@ function clearance(w,plan,trail,roadClearance){
       if(Math.hypot(i,j)/7<=half+.265)roadside.add(bucket(x+i/7,z+j/7))
     }
   }
-  return {reserved,allowed}
+  return {reserved,allowed,zones:{plots,approaches,roadside,stops:plan.stops,ports:plan.ports}}
 }
 
 function farmland(plan,height,place){
@@ -104,12 +105,19 @@ export function displayScenery(group,models,{parts,mills}){
 
 export function buildScenery(w,height,trail,bridges,branches,network,channels,plan,models,coast,roadClearance=[],wetAt=()=>0,cover,cache){
   const batch=instanceBatch(),{place,parts}=batch
-  const {reserved,allowed}=clearance(w,plan,trail,roadClearance)
+  const {reserved,allowed,zones}=clearance(w,plan,trail,roadClearance)
   farmland(plan,height,place)
-  vegetation({visit:cache?.begin(models,batch),w,height,trail,models,place,reserved,allowed,wetAt,cover,channels,coast,network})
+  const {size}=landscapeScale(w)
+  // Scale around the ground contact, including trunk/canopy offsets on
+  // fallback trees and partially buried rocks on a slope.
+  const scenery=size===1?place:(name,tint,x,y,z,sx,sy,sz,...angles)=>{
+    const base=height(x,z)
+    place(name,tint,x,base+(y-base)*size,z,sx*size,sy*size,sz*size,...angles)
+  }
+  vegetation({visit:cache?.begin(models,batch,zones),w,height,trail,models,place:scenery,reserved,allowed,wetAt,cover,channels,coast,network})
   placeBridges(bridges,height,place,models)
   signposts(network.junctions,bridges,height,place,models,trail,reserved)
-  reeds(branches,w,height,reserved,trail,models,place)
+  reeds(branches,w,height,reserved,trail,models,scenery)
   if(models)placeBuildings(plan,height,place)
   else buildPlaces(plan,height,place)
   const mills=[]

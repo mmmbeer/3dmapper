@@ -139,6 +139,7 @@ export function generate(seed=931,mode='example'){
 export function validate(w){
   if(!w||w.version!==1||typeof w.name!=='string'||w.name.length>50||!Number.isSafeInteger(w.seed)||!w.cells||!Array.isArray(w.paths)||w.paths.length>2500)throw Error()
   if(w.labels!==undefined&&(!Array.isArray(w.labels)||w.labels.length>labelLimit||!w.labels.every(validLabel)))throw Error()
+  if(w.sceneryPercent!==undefined&&(!Number.isInteger(w.sceneryPercent)||w.sceneryPercent<50||w.sceneryPercent>125))throw Error()
   if(w.hexMiles!==undefined&&!validScale(w.hexMiles))throw Error()
   for(const [k,v] of Object.entries(w.cells)){
     const [q,r]=k.split(',').map(Number)
@@ -164,7 +165,7 @@ export function validate(w){
     if(p.length===2)return true
     if(typeof p[2]!=='string'||!Object.hasOwn(settlementSizes,p[2])||typeof p[3]!=='boolean')return false
     if(p.length>=5&&(!Number.isInteger(p[4])||p[4]<(p[6]?.level?0:1)||p[4]>2147483646))return false
-    if(isStronghold(p[2])&&(!p[3]||p[5]||depth))return false
+    if(isStronghold(p[2])&&(!p[3]||depth||p[6]?.cores?.length))return false
     const {valley,level}=p[6]??{}
     if(level!==undefined&&(valley!==undefined||!Number.isFinite(level)||level<siteFloor||level>1.8))return false
     if(valley!==undefined&&(!Number.isFinite(valley)||valley<.2||valley>6))return false

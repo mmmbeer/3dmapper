@@ -8,14 +8,14 @@
 }
 body{margin:0;overflow:hidden;background:#207cac;color:var(--ink);font:500 .875rem Inter,system-ui,sans-serif;user-select:none}
 button,input,select{font:inherit;color:inherit}
-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:38px;height:38px;padding:0 9px;border:0;border-radius:8px;background:none;cursor:pointer;transition:background .13s,color .13s}
+button{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:38px;height:38px;padding:0 9px;border:0;border-radius:8px;background:none;cursor:pointer;transition:color .13s}
 button:disabled{opacity:.38;cursor:default}
-button:enabled:hover{background:#ffffff14;color:white}
+button:enabled:hover{color:white}
 :focus-visible{outline:2px solid #fff;outline-offset:1px}
 button svg:not(.tile,#dial),.lucide{width:20px;height:20px;stroke-width:1.9;flex:none}
 button svg.seven,button svg.segment{width:23px;height:23px;stroke-width:1.35}
-button.primary,#tools button[aria-pressed=true]{background:var(--hot);color:#201e1a;font-weight:650}
-button.primary:hover,#tools button[aria-pressed=true]:hover{background:#ffc683;color:#12191e}
+button.primary,#tools button[aria-pressed=true]{color:#201e1a;font-weight:650}
+button.primary:hover,#tools button[aria-pressed=true]:hover{color:#12191e}
 [hidden]{display:none!important}
 .panel,#notice{position:absolute;background:var(--base);border:1px solid var(--line);box-shadow:0 5px 18px #091a3040,0 1px 3px #0a172a22;border-radius:14px}
 
@@ -53,22 +53,20 @@ canvas{display:block;touch-action:none}
 #palette{width:var(--panel)}
 #options{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);padding:var(--pad);max-height:calc(100dvh - var(--head) - 2 * var(--edge) - 40px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
 #hide{position:absolute;left:calc(100% - 1px);top:16px;height:42px;min-width:26px;padding:0 3px;background:var(--base);border:1px solid var(--line);border-left:0;border-radius:0 10px 10px 0;box-shadow:4px 2px 6px #091a3020}
-#hide:hover,button.panel:enabled:hover{background:#334457}
 .switcher{display:flex;gap:3px;padding:3px;background:#0f1924;border-radius:10px}
 .switcher button{flex:1 1 0;min-width:0;height:36px;padding:0 4px;color:var(--muted);white-space:nowrap;border-radius:7px}
 .switcher.tabs button{flex:auto}
-.switcher button[aria-pressed=true]{background:#35485b;color:#fff;box-shadow:0 1px 3px #02071440}
-.switcher:not(.tabs) [aria-pressed=true]{color:#ffbf75;background:#493b2c;box-shadow:inset 0 0 0 1px #ffb45e77}
-.switcher button[data-feature=Remove][aria-pressed=true]{background:#5c302e;color:#ffaea4;box-shadow:inset 0 0 0 1px #ff958c77}
+.switcher button[aria-pressed=true]{color:#fff}
+.switcher:not(.tabs) [aria-pressed=true]{color:#ffca82}
+.switcher button[data-feature=Remove][aria-pressed=true]{color:#ffaea4}
 .coverage [data-scope]{flex:0 0 42px}
 .samples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-.samples button{position:relative;min-width:0;flex-direction:column;gap:3px;padding:5px 2px 8px;height:clamp(76px,11dvh,102px);background:#293747;border-radius:10px;white-space:nowrap}
-.samples button:enabled:hover{background:#384d61}
-.samples button[aria-pressed=true],.samples button[aria-pressed=true]:hover{color:#ffc47f;background:#42392e;box-shadow:inset 0 0 0 2px var(--hot)}
+.samples button{position:relative;min-width:0;flex-direction:column;gap:3px;padding:5px 2px 8px;height:clamp(76px,11dvh,102px);--paint:#293747;border-radius:10px;white-space:nowrap}
+.samples button[aria-pressed=true],.samples button[aria-pressed=true]:hover{color:#ffc47f}
 .tile{height:calc(100% - 20px);max-width:100%;filter:drop-shadow(0 4px 3px #07142338)}
 #tiles .lucide{display:none;width:15px;height:15px;border-radius:50%;padding:2px;position:absolute;right:6px;top:6px;background:var(--hot);stroke-width:3;color:#222}
 #tiles [aria-pressed=true] .lucide{display:block}
-#climateOpen{color:#c1e4f4;background:#223342;border:1px dashed #7593b080}
+#climateOpen{color:#c1e4f4;--paint:#223342}
 .towns{grid-template-columns:repeat(3,minmax(0,1fr))}
 .towns button{height:82px}
 .road-types button{height:62px;padding:4px 3px 7px}
@@ -76,15 +74,14 @@ canvas{display:block;touch-action:none}
 .settings,.actions,.bulk{border-top:1px solid var(--line);padding-top:var(--gap)}
 .settings{display:grid;gap:4px}
 .actions{display:flex;gap:7px}
-.actions button,#resetMoves{background:#2e3f50}
-.actions button:hover,#resetMoves:enabled:hover{background:#40546a}
+.actions button,:where(#resetMoves){--paint:#2e3f50}
 .actions [data-clear]{margin-left:auto}
 #resetMoves{justify-self:center;width:100%}
 .switcher.erase{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .erase button,.bulk button{justify-content:start;padding:0 6px}
 .bulk{display:grid}
 [data-clear]{color:#ffb8a8}
-[data-clear]:enabled:hover,.actions [data-clear]:enabled:hover{background:#692d2b;color:white}
+[data-clear]:enabled:hover,.actions [data-clear]:enabled:hover{--paint:#873735;color:white}
 :is(#walls,#valley,#levelTerrain){width:100%;justify-content:space-between;padding:0 5px}
 :is(#walls,#valley,#levelTerrain) span{width:36px;height:20px;border-radius:12px;background:#526679;padding:3px}
 :is(#walls,#valley,#levelTerrain) span:before{content:'';display:block;width:14px;height:14px;border-radius:50%;background:white}
@@ -131,8 +128,9 @@ select{appearance:none;padding-right:36px;background:#293544 url("data:image/svg
 p,dialog label{line-height:1.55;color:var(--muted);margin:0 0 12px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:12px}
 dd{margin:0;text-align:right;color:var(--muted)}
-#cancelClear{width:100%;background:#364658}
-#form:has(#cancelClear) .primary{margin-top:8px;background:#ffac91}
+#cancelClear{width:100%}
+:where(#cancelClear){--paint:#364658}
+#form:has(#cancelClear) .primary{margin-top:8px;--paint:#ffac91}
 .climate .overview{display:flex;align-items:center;gap:16px;margin:5px 0 15px}
 .climate h3{margin:0 0 6px;font-size:16px}
 .climate p{margin:0;line-height:1.45}
@@ -237,8 +235,6 @@ dd{margin:0;text-align:right;color:var(--muted)}
 .legend b{display:block;color:var(--ink)}
 .legend svg{width:20px;height:20px;stroke-width:1.8;flex:none;color:var(--hot)}
 
-.peak-level{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.peak-level select{margin:0;width:auto;min-width:0;color:#ffc27e;cursor:pointer}
 
 /* First map frame. The postcard stays separate from the editable canvas. */
 main:has(#mapLoad[data-first]){
@@ -258,30 +254,44 @@ body:has(#tools:empty) #brand span{display:inline}
   width:min(540px,calc(100% - 2px));border:0;background:transparent;box-shadow:none;
   isolation:isolate;padding-bottom:clamp(36px,5vw,56px);pointer-events:none
 }
-/* The backdrop itself fades out. Keeping the ink and meter in front
-   avoids blurring text or reducing contrast at the ends of the track. */
-#mapLoad .mist{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+/* The sky and the dark wash overlap. Keep the phrase outside the artwork. */
+#mapLoad::before{
+  content:"";position:absolute;inset:29% 1% 4%;z-index:-1;pointer-events:none;
+  background:url(brush-wash.webp?v=71) center/100% 100% no-repeat
+}
 #rerollLore{
   display:block;width:100%;height:auto;padding:0;background:none;color:var(--ink);opacity:1;
   border-radius:40%;touch-action:manipulation;pointer-events:auto
 }
 #rerollLore:focus-visible{outline:none}
 #rerollLore:focus-visible .roll{outline:2px solid white;outline-offset:3px}
-#rerollLore svg.horizon{display:block;width:100%;height:auto;background:transparent}
+#rerollLore svg.horizon{display:block;width:100%;height:auto;mask:url(brush-wash.webp?v=71) center/100% 100% no-repeat}
 .loreRow{display:flex;align-items:center;gap:12px;padding:0 12% 10px;min-height:58px;text-align:left}
 #mapLore{flex:1;font:600 1.28rem/1.2 Fraunces,serif;letter-spacing:-.24px;text-wrap:balance}
-#rerollLore svg.roll{
-  width:38px;height:38px;padding:6px;stroke-width:1.6;background:#ffffff0d;border:1px solid #ffffff1f;
-  color:var(--hot);border-radius:9px;transition:background .15s,transform .2s
+.rollBrush{
+  display:grid;position:relative;isolation:isolate
 }
-#rerollLore:is(:hover,:focus-visible) .roll{transform:rotate(12deg);background:#ffb45e23}
+.rollBrush::before{
+  content:"";position:absolute;inset:-4px -6px;z-index:-1;
+  background:#ffffff14;mask:url(brush-stroke.webp) center/100% 100% no-repeat
+}
+#rerollLore svg.roll{
+  width:38px;height:38px;padding:6px;stroke-width:1.6;color:var(--hot);transition:transform .2s
+}
+#rerollLore:is(:hover,:focus-visible,:active) .rollBrush::before{background:#ffb45e4a}
+#rerollLore:is(:hover,:focus-visible) .roll{transform:rotate(12deg)}
 #rerollLore:active .roll{transform:rotate(-14deg) scale(.9)}
-#mapMeter{margin:0 12%;border-radius:5px;height:8px;background:#3b4b5e;overflow:hidden;position:relative}
+/* Keep the track still. Move the painted tip with the real stage progress. */
+#mapMeter{
+  margin:0 11%;height:22px;background:#50667e;position:relative;
+  mask:url(brush-meter.webp?v=71) center/100% 100% no-repeat
+}
 #mapMeter span{
-  display:block;width:100%;height:100%;border-radius:inherit;transform-origin:left;transform:scaleX(0);
+  display:block;width:100%;height:100%;transform-origin:left;transform:scaleX(0);
+  mask:url(brush-meter.webp?v=71) center/100% 100% no-repeat;
   transition:transform .38s ease-out;background:linear-gradient(90deg,var(--sunset))
 }
-#mapMeter::after{
+#mapMeter span::after{
   content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 33%,#ffecc880 49%,transparent 66%);
   animation:glint 1.9s ease-in-out infinite
 }
@@ -316,13 +326,12 @@ body:has(#tools:empty) #brand span{display:inline}
   .loreRow{min-height:48px}
 }
 @media(prefers-reduced-motion:reduce){
-  #mapLoad,#mapLoad *,#mapMeter::after{animation:none!important;transition:none!important}
+  #mapLoad,#mapLoad *,#mapMeter span::after{animation:none!important;transition:none!important}
   #rerollLore:is(:hover,:focus-visible,:active) .roll{transform:none}
 }
 
 .scaleHelp{display:block;color:var(--muted);margin:-3px 0 14px;line-height:1.45;font-size:.8125rem}
 button#scale{pointer-events:auto;height:32px}
-button#scale:hover{background:#334457}
 
 input#labelText{
   position:absolute;transform:translate(-50%,-50%);height:26px;min-width:0;
@@ -334,9 +343,8 @@ input#labelText{
 .labelEditor :is(input:not([type=range]),select){margin:5px 0 0;color:var(--ink);min-width:0}
 #labelPreview{width:100%;height:auto;background:#101b28;border-radius:7px;pointer-events:none}
 .bannerShapes,.labelActions{display:grid;grid-template-columns:1fr 1fr;gap:5px}
-.labelEditor button{background:#293747;color:var(--ink)}
-.labelEditor button:enabled:hover{background:#394e64}
-.bannerShapes [aria-pressed=true]{color:var(--hot);box-shadow:inset 0 0 0 1.5px currentColor;background:#45382c}
+.labelEditor button{color:var(--ink)}
+.bannerShapes [aria-pressed=true]{color:var(--hot)}
 .colorTitle,.colorTitle label{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .colorTitle label{cursor:pointer;color:var(--ink)}
 .colorTitle input#customColor{width:32px;height:30px;margin:0;padding:2px;cursor:pointer}
@@ -363,14 +371,13 @@ input#labelText{
 #tiles button{white-space:normal;line-height:1.12}
 #tiles button .tile{min-height:0;flex-shrink:1}
 @media(min-width:771px) and (min-height:556px){
-  #options:has(#landFamily){grid-template-rows:auto auto auto auto minmax(0,1fr)}
-  #options:has(#landFamily):not(:has(#peakLevel)){grid-template-rows:auto auto auto minmax(0,1fr)}
+  #options:has(#landFamily){grid-template-rows:auto auto auto minmax(0,1fr)}
   #landFamily~#tiles{overflow:auto;scrollbar-width:thin;padding:2px;align-content:start}
   #landFamily~#tiles button{font-size:.8125rem}
 }
 
 #toggleLabels .slash{display:none}
-#toggleLabels[aria-label="Show labels"]{color:var(--hot);background:#ffb45e1a}
+#toggleLabels[aria-label="Show labels"]{color:var(--hot);--paint:#ffb45e38}
 #toggleLabels[aria-label="Show labels"] .slash{display:block}
 #removeMapLabel{
   position:absolute;transform:translate(-50%,-50%);padding:0;min-width:0;

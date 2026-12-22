@@ -14,8 +14,8 @@ export function overlaps(a,b){
   return [a.front,a.right,b.front,b.right].every(u=>Math.abs(dot(delta,u))<extent(a,u)+extent(b,u)+.004)
 }
 function onPlot(lot,p,pad){
-  const d=sub(p,lot.p)
-  return Math.abs(dot(d,lot.right))<lot.halfW+pad&&Math.abs(dot(d,lot.front))<lot.halfD+pad
+  const x=p[0]-lot.p[0],z=p[1]-lot.p[1]
+  return Math.abs(x*lot.right[0]+z*lot.right[1])<lot.halfW+pad&&Math.abs(x*lot.front[0]+z*lot.front[1])<lot.halfD+pad
 }
 function edgesOf(lines){
   return lines.flatMap(line=>line.slice(1).map((b,i)=>[line[i],b]))
@@ -120,17 +120,19 @@ export function subdivide({origin,hub,radius,plaza,rank,style,roll,rotation,stre
     const p=original?.p??offset(street,outward,margin+halfD+.008)
     if(!within(p,Math.max(halfD,halfW)+(fortified?.04:0))||distance(p,hub)<plaza+Math.min(halfD,halfW)*.8)return
     if(ports.some(d=>distance(d.base,p)<halfW+.05)||occupied(...p))return
-    // Discard disconnected parcels on the other side of a waterway.
-    const reach=distance(hub,p),a=bearing(hub,p)
-    for(let t=.026;!zone&&t<reach;t+=.026)if(!dry(offset(hub,a,t)))return
     const angle=original?.angle??-outward-Math.PI/2,front=dir(outward+Math.PI),right=dir(-angle)
     const r=Math.hypot(halfW,halfD)
     const lot={p,angle,role,tint,size,r,front,right,halfW,halfD,street}
     const nearby=zone?bucket(p):null
     for(const other of nearby?.lots??lots){
-      if(distance(p,other.p)<r+other.r+.008&&overlaps(lot,other))return
+      const reach=r+other.r+.008
+      if(Math.abs(p[0]-other.p[0])<reach&&Math.abs(p[1]-other.p[1])<reach&&
+        distance(p,other.p)<reach&&overlaps(lot,other))return
       if(onPlot(lot,other.street,.012)||onPlot(other,street,.012))return
     }
+    // Discard disconnected parcels on the other side of a waterway.
+    const reach=distance(hub,p),a=bearing(hub,p)
+    for(let t=.026;!zone&&t<reach;t+=.026)if(!dry(offset(hub,a,t)))return
     const corners=[]
     for(const side of [-1,1])for(const end of [-1,1]){
       corners.push([p[0]+right[0]*halfW*side+front[0]*halfD*end,p[1]+right[1]*halfW*side+front[1]*halfD*end])
@@ -138,7 +140,10 @@ export function subdivide({origin,hub,radius,plaza,rank,style,roll,rotation,stre
     const sample=[p,...corners,...corners.map((v,i)=>[(v[0]+corners[i^1][0])/2,(v[1]+corners[i^1][1])/2]),
       offset(p,outward,halfD),offset(p,outward,-halfD)]
     if(sample.some(q=>!dry(q)||occupied(...q)||zone&&!zone.build(q)))return
+    const marginBox=r+.022
     for(const [a,b] of nearby?.edges??localEdges){
+      if(p[0]<Math.min(a[0],b[0])-marginBox||p[0]>Math.max(a[0],b[0])+marginBox||
+        p[1]<Math.min(a[1],b[1])-marginBox||p[1]>Math.max(a[1],b[1])+marginBox)continue
       const near=closest(p,a,b)
       if(distance(p,near)>r+.022)continue
       if(onPlot(lot,near,.018)||corners.some(v=>distance(v,closest(v,a,b))<.016))return

@@ -241,3 +241,21 @@ test('Painting continues during generation and dependent strokes replay once in 
   resume()
   assert.equal(events.length,8)
 })
+
+test('Forest eraser cuts a segment or the remaining canopy without disturbing land or places',t=>{
+  globalThis.requestAnimationFrame=()=>1
+  globalThis.cancelAnimationFrame=()=>{}
+  t.after(()=>{delete globalThis.requestAnimationFrame;delete globalThis.cancelAnimationFrame})
+  const map=generate(21,'blank')
+  map.cells['0,0']=3
+  map.features={'0,0':{forest:true,heights:{land:2}}}
+  map.villages.push([0,0,'Fort',true])
+  for(const segmentBrush of [true,false]){
+    const e=editing(map,{tool:'Erase',erasing:'Forest',biome:22,segmentBrush},{segmentIndex:()=>3})
+    e.stroke([0,0]);e.finish()
+    assert.equal(map.cells['0,0'],3)
+    assert.deepEqual(map.features['0,0'],segmentBrush?{forest:true,gaps:8,heights:{land:2}}:{heights:{land:2}})
+    assert.equal(map.villages.length,1)
+    assert.equal(e.names().filter(n=>n==='commit').length,1)
+  }
+})

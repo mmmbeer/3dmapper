@@ -25,35 +25,70 @@ export function currentLines(channels,height){
   const through=n=>n.incoming===1&&n.out.length===1
   for(const first of edges){
     if(through(first.from))continue
-    const line=[]
+    const path=[]
     let run=0
     function append(p){
-      line.push({x:p.x,z:p.z,width:p.width,h:height(p.x,p.z),run,time:0,rapid:0,foam:0})
+      path.push({x:p.x,z:p.z,width:p.width,h:height(p.x,p.z),run,time:0,rapid:0,foam:0})
     }
     append(first.a)
     for(let e=first;e;e=through(e.to)?e.to.out[0]:null){
       run+=e.length
       append(e.b)
     }
-    // Average over the carved bed, ignoring single-facet noise. Integrate
-    // time along the curve: changing speed must never reverse a highlight.
-    let lo=0,hi=1
-    for(let i=1;i<line.length;i++){
-      const a=line[i-1],b=line[i]
-      while(lo<i-1&&line[lo+1].run<a.run-.24)lo++
-      while(hi<line.length-1&&line[hi].run<b.run+.24)hi++
-      const drop=Math.max(0,line[lo].h-line[hi].h)
-      const grade=drop/(line[hi].run-line[lo].run)
-      const speed=.085+.24*grade/(grade+.22)
-      const rapid=clamp((grade-.23)/.49)*clamp((a.h-.08)*6)
-      a.rapid=Math.max(a.rapid,rapid)
-      b.rapid=rapid
-      b.time=a.time+(b.run-a.run)/speed
-    }
-    whitewater(line)
-    lines.push(line)
+    downhill(path,lines)
   }
   return lines
+}
+
+// A hand-drawn ridge crossing or a later terrain edit can put a crest
+// inside a reach. Split the animation at real crests and troughs on the
+// finished mesh. Ignore shallow ripples within a channel's carving depth.
+function downhill(path,lines){
+  let start=0,extreme=0,rising=false
+  function emit(end){
+    if(end===start)return
+    const line=path.slice(start,end+1)
+    if(rising)line.reverse()
+    // Adjacent runs have independent times, tangents and landing foam.
+    line[0]={...line[0]}
+    line[line.length-1]={...line.at(-1)}
+    const origin=line[0].run
+    for(const p of line)p.run=Math.abs(p.run-origin)
+    animate(line)
+    lines.push(line)
+    start=end
+  }
+  for(let i=1;i<path.length;i++){
+    const rise=(path[i].h-path[extreme].h)*(rising?-1:1)
+    if(rise<=0)extreme=i
+    else if(rise>.065){
+      // A level run leading into the first climb belongs to that
+      // descent. Avoid inventing a source on the flat apron.
+      if(rising||start||path[0].h-path[extreme].h>.065)emit(extreme)
+      rising=!rising
+      extreme=i
+    }
+  }
+  emit(path.length-1)
+}
+
+function animate(line){
+  // Average over the carved bed, ignoring single-facet noise. Integrate
+  // time along the curve: changing speed must never reverse a highlight.
+  let lo=0,hi=1
+  for(let i=1;i<line.length;i++){
+    const a=line[i-1],b=line[i]
+    while(lo<i-1&&line[lo+1].run<a.run-.24)lo++
+    while(hi<line.length-1&&line[hi].run<b.run+.24)hi++
+    const drop=Math.max(0,line[lo].h-line[hi].h)
+    const grade=drop/(line[hi].run-line[lo].run)
+    const speed=.085+.24*grade/(grade+.22)
+    const rapid=clamp((grade-.23)/.49)*clamp((a.h-.08)*6)
+    a.rapid=Math.max(a.rapid,rapid)
+    b.rapid=rapid
+    b.time=a.time+(b.run-a.run)/speed
+  }
+  whitewater(line)
 }
 
 // Group adjacent steep facets into one descent. A sloping bed makes

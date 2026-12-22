@@ -1,3 +1,5 @@
+import {restorePatch} from './ground-patch.js'
+import {renderInputs} from './render-inputs.js'
 import {routeAtlas} from './route-atlas.js'
 import {useScale,symbolScale} from './scale.js'
 import {groundDetail,soilMap,landColor,landNormal} from './ground-material.js'
@@ -101,6 +103,17 @@ export function terrain(scene,events){
       if(y!==undefined)return y
     }
     return sampleGrid(x,z,field,N)
+  }
+  let pavingReads,currentReads
+  function refreshPaving(){
+    tiles?.dispose()
+    pavingReads=renderInputs(pos,N,elevation,world)
+    tiles=paving(scene,clipped,pavingReads.world,pavingReads.sample,onRiver,bridges,tileScale)
+  }
+  function refreshCurrents(){
+    current?.dispose()
+    currentReads=renderInputs(pos,N,elevation)
+    current=currents(scene,channels,currentReads.sample,tex)
   }
   function clearSurface(){
     waves.hide()
@@ -239,6 +252,7 @@ export function terrain(scene,events){
     if(list===world.paths&&client.routes(state,data=>{
       events?.terrainReady?.()
       if(data.ground){
+        if(data.ground.indices)restorePatch(data.ground,fields,pos,color,natural)
         adopt(world,data.ground)
         soils.refresh()
         vents=data.ground.vents
@@ -247,14 +261,13 @@ export function terrain(scene,events){
       }
       const result=restoreRoutes(data,world,vents,base,N,basin,fieldWater)
       basin=result.basin
-      if(data.sea)basin.waves={exposure:data.exposure,shore:data.shore}
+      if(data.sea)basin.waves={exposure:data.exposure,shore:data.shore,keep:data.keepWaves}
       applyRoutes(result,data.mesh,data.reused)
       if(data.reused){
+        if(vents.length)attachLava(flows)
         waves.refresh(basin.sea,water?.lakes,basin.waves)
-        current?.dispose()
-        current=currents(scene,channels,elevation,tex)
-        tiles?.dispose()
-        tiles=paving(scene,clipped,world,elevation,onRiver,bridges,tileScale)
+        if(!currentReads?.matches())refreshCurrents()
+        if(!pavingReads?.matches(world))refreshPaving()
         lastTown=undefined
         plan.rural.forEach((f,i)=>{f.item=world.rural[data.items[i]]})
         scenery(data.scenery)
@@ -278,11 +291,13 @@ export function terrain(scene,events){
     water=result.water
     channels=result.channels
     fieldWater=result.field
-    wet=data.wet
-    protectedBank=data.protectedBank
-    natural=data.natural
-    for(let k=0;k<pos.count;k++)pos.setY(k,data.heights[k])
-    color.array.set(data.colors)
+    if(data.heights){
+      wet=data.wet
+      protectedBank=data.protectedBank
+      natural=data.natural
+      for(let k=0;k<pos.count;k++)pos.setY(k,data.heights[k])
+      color.array.set(data.colors)
+    }
     color.needsUpdate=pos.needsUpdate=true
     planner=null
     bridges=data.bridges
@@ -296,18 +311,22 @@ export function terrain(scene,events){
   }
   function attachSurface({patch,flows:planned,now=Date.now()}){
     surface=attachRoads(scene,geometry,mat,patch)
-    tiles=paving(scene,clipped,world,elevation,onRiver,bridges,tileScale)
+    refreshPaving()
     if(vents.length){
       flows=planned??routeLava(vents,elevation,nearPath,onRiver,hydrology().ocean)
       paintLava(ctx,flows)
-      if(flows.length){
-        delta=deposits(flows,pos,color,N,hydrology().ocean,nearPath)
-        markLava(lavaCells,flows)
-      }
-      advance(now)
+      attachLava(flows,now)
     }
     waves.refresh(basin.sea,water?.lakes,basin.waves)
-    current=currents(scene,channels,elevation,tex)
+    refreshCurrents()
+  }
+  function attachLava(flows,now=Date.now()){
+    lavaCells.clear()
+    if(flows.length){
+      delta=deposits(flows,pos,color,N,hydrology().ocean,nearPath)
+      markLava(lavaCells,flows)
+    }
+    advance(now)
   }
   function paintRoutes(){
     paint.begin()
@@ -427,8 +446,7 @@ export function terrain(scene,events){
     if(tileScale===scale)return
     tileScale=scale
     if(!clipped)return
-    tiles?.dispose()
-    tiles=paving(scene,clipped,world,elevation,onRiver,bridges,tileScale)
+    refreshPaving()
   }
   function setModels(data){
     models=kit.gate?{...data,gate:castleGate(kit.gate)}:data

@@ -83,3 +83,111 @@ test('A blocked downstream escape creates a lake and opening it restores the ori
   assert.equal(update([19,20,.7]).water.lakes.size,1)
   assert.deepEqual(update([4,0,.13]).channels,first.channels)
 })
+
+test('Mesh patches preserve untouched cuts and rebuild after edits inside the river footprint',async()=>{
+  const {meshCache}=await import('./dist/mesh-cache.js')
+  const {shapeMesh}=await import('./dist/mesh-generation.js')
+  const world=generate(931,'blank')
+  world.paths=[{type:'River',linear:true,width:.32,points:[[-4,0],[13,0]]}]
+  const base=map((x,z)=>Math.abs(z)>12||Math.abs(x)>12?0:.5-.02*x)
+  const ground={base,arid:new Float32Array(base.length),dryColors:new Float32Array(base.length*3)}
+  const routes=solveRoutes(world,[],base,n,drain(base))
+  const update=meshCache()
+  update(world,ground,routes,n,null)
+  for(const [x,z,local] of [[-10,-10,true],[0,0,false],[11,11,true]]){
+    const k=at(x,z)
+    base[k]+=.08
+    ground.dryColors[k*3]=.75
+    ground.arid[k]=1
+    const next=update(world,ground,routes,n,new Set([k]))
+    assert.equal(!!next.local,local)
+    assert.deepEqual(next.mesh,shapeMesh(world,ground,routes,n))
+  }
+})
+
+test('Retained paving tracks both its sampled shoulders and snow-dependent cell types',async()=>{
+  const {renderInputs}=await import('./dist/render-inputs.js')
+  const base=map(()=>.5),world=generate(931,'blank')
+  world.cells['0,0']=0
+  const inputs=renderInputs({getY:k=>base[k]},n,()=>.5,world)
+  inputs.sample(.1,.1)
+  assert.equal(inputs.world.cells['0,0'],0)
+  world.cells['5,5']=5
+  base[at(12,12)]=1
+  assert(inputs.matches(world))
+  base[at(.5,.5)]=.8
+  assert(!inputs.matches(world))
+  base[at(.5,.5)]=.5
+  world.cells['0,0']=5
+  assert(!inputs.matches(world))
+})
+
+test('Road grade reuse respects local changes, water, color and removal',async()=>{
+  const {gradeRoads}=await import('./dist/roadbed.js')
+  const n=160,colors=new Float32Array(3*(n+1)**2).fill(.45),memo={}
+  const strokes=[-6,6].map(x=>({width:.2,kind:'dirt',samples:[{x,z:-2},{x,z:2}]}))
+  const run=(bump,water,cache)=>gradeRoads(colors,{strokes},
+    (x,z)=>.9+.42*z+(x<0?bump:0),(x,z)=>water&&z>.7,[],n,cache)
+  const first=run(0,false,memo)
+  assert(first.cache.size>0)
+  colors.fill(.8)
+  const next=run(.15,true,memo)
+  assert(memo.hits>0&&memo.hits<next.cache.size)
+  assert.deepEqual(next,run(.15,true))
+  const dry=run(.15,false,memo)
+  assert.deepEqual(dry,run(.15,false))
+  assert(memo.hits<dry.cache.size)
+  assert.deepEqual(run(.15,false,memo),dry)
+  assert.equal(memo.hits,dry.cache.size)
+  strokes.length=0
+  assert.equal(run(0,false,memo),undefined)
+  assert.equal(memo.tiles,undefined)
+})
+
+test('A new town layout replants changed streets, road cuts, masks and parcels only',async()=>{
+  const {vegetationCache}=await import('./dist/vegetation-cache.js')
+  const cache=vegetationCache(),built=[]
+  const batch={capture(fn){fn();return new Map()},append(){}}
+  const points=[-15,-10,-5,0,5,10,15]
+  function grow({lane,plot}){
+    const zones={approaches:new Set([lane*7*1024]),plots:new Set([plot*7*1024]),roadside:new Set(),stops:[]}
+    const visit=cache.begin(false,batch,zones)
+    for(const x of points)visit(x,x,0,()=>built.push(x))
+  }
+  function surface(h,alpha){
+    const pixels={scale:1,left:37,top:32,width:1,height:1,data:new Uint8ClampedArray([0,0,0,alpha])}
+    const patch={n:64,div:1,cache:new Map([[32*64+32,0],[32*64+47,4]]),xyz:new Float32Array(24)}
+    patch.xyz[1]=h
+    return {pixels,patch}
+  }
+  grow({lane:-15,plot:-5})
+  built.length=0
+  cache.invalidate({centers:[],cover:[]},64,null,null,new Set())
+  const {changedRoutes}=await import('./dist/route-atlas.js')
+  const a=surface(.42,0),b=surface(.45,255)
+  cache.surface(a,b,changedRoutes(a.pixels,b.pixels))
+  grow({lane:-10,plot:10})
+  assert.deepEqual(built,[-15,-10,-5,0,5,10])
+})
+
+test('Retained street inputs survive a canopy edit and still detect a reroll or slope change',async()=>{
+  const {layoutInputs}=await import('./dist/layout-inputs.js')
+  const world={cells:{'0,0':0},features:{},variants:{}}
+  const trees={...world,features:{'0,0':{forest:true}}}
+  const heights=new Float32Array(65*65),sea=new Uint8Array(heights.length)
+  const reads=layoutInputs(64)
+  const town=reads.track(world)
+  assert.equal(town.variants['0,0'],undefined)
+  reads.sample(0,0)
+  const streets=reads.checkpoint()
+  assert.equal(town.features['0,0'],undefined)
+  reads.finish()
+  const matches=(tracker,next,inputs,terrain=heights)=>tracker.matches(world,next,sea,sea,{heights},{heights:terrain},inputs)
+  assert(!matches(reads,trees))
+  assert(matches(reads,trees,streets))
+  const another=layoutInputs(64),retained=another.checkpoint(streets)
+  assert(!matches(another,{...trees,variants:{'0,0':1}},retained))
+  const hill=heights.slice()
+  hill[32*65+32]=1
+  assert(!matches(another,trees,retained,hill))
+})

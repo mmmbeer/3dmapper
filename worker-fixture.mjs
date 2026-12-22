@@ -4,7 +4,7 @@ import {Scene} from './dist/lib/three.module.min.js'
 import {terrain} from './dist/terrain.js'
 
 export function setup(t,preview){
-  const sent=[],errors=[]
+  const sent=[],errors=[],updates=[]
   const ctx=new Proxy({getImageData(x,y,width,height){
     const data=new Uint8ClampedArray(width*height*4)
     for(let i=0;i<width*height;i+=31)data[i*4+2]=data[i*4+3]=255
@@ -23,7 +23,10 @@ export function setup(t,preview){
         parentPort.on('message',data=>self.onmessage({data}))`
       this.thread=new NodeWorker(new URL('data:text/javascript,'+encodeURIComponent(source)))
       t.after(()=>this.terminate())
-      this.thread.on('message',data=>this.onmessage({data}))
+      this.thread.on('message',data=>{
+        if(data.ground)updates.push({vertices:data.ground.indices?.length,keepWaves:!!data.keepWaves})
+        this.onmessage({data})
+      })
       this.thread.on('error',error=>{errors.push(error);this.onerror(error)})
     }
     postMessage(data,transfers){
@@ -43,5 +46,5 @@ export function setup(t,preview){
     assert.deepEqual(errors,[])
     assert(!land.pending)
   }
-  return {land,run,sent}
+  return {land,run,sent,updates}
 }

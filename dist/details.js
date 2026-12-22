@@ -1,3 +1,4 @@
+import {symbolScale} from './scale.js'
 import * as T from './lib/three.module.min.js'
 import {distance,bearing,offset} from './landmarks.js'
 
@@ -37,10 +38,11 @@ export function details(plan,height,place,mills=[],models){
   for(const {p,q,stronghold} of plan.gates??[]){
     const a=-bearing(p,q),x=(p[0]+q[0])/2,z=(p[1]+q[1])/2
     const y=Math.max(height(...p),height(...q),height(x,z)),w=distance(p,q)
-    const base=Math.min(height(...p),height(...q),height(x,z))-.018
-    const h=y-base+.12
+    const scale=stronghold?symbolScale:1
+    const base=Math.min(height(...p),height(...q),height(x,z))-.018*scale
+    const h=y-base+.12*scale
     if(models?.gate){
-      place('gate',stronghold==='Fort'?0xc09d79:0xffffff,x,base,z,w+.034,h+(stronghold==='Castle'?.045:stronghold==='Fort'?-.012:.018),.068,a)
+      place('gate',stronghold==='Fort'?0xc09d79:0xffffff,x,base,z,w+.034*scale,h+(stronghold==='Castle'?.045:stronghold==='Fort'?-.012:.018)*scale,.068*scale,a)
       continue
     }
     place('arch',0xd5cbbb,x,base,z,w,h,.052,a)

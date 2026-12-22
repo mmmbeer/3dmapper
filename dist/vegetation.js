@@ -1,3 +1,4 @@
+import {landscapeScale} from './scale.js'
 import {forestField} from './forest.js'
 import {anchors,localSegment} from './segments.js'
 import {climateAt,dryGround,frozenGround,ease} from './climate.js'
@@ -11,6 +12,8 @@ const oak=['#88bb36','#bace45','#6ba93c','#669f2d','#e5ad39']
 const stones=['#858682','#a7a399','#73767c','#646970']
 
 export function vegetation({visit,w,height,trail,models,place,reserved,allowed,wetAt,cover,channels,coast,network}){
+  const {density}=landscapeScale(w)
+  const attempts=n=>Math.round(n*density)
   const sample=habitat(w,cover,wetAt)
   // Scatter can cross a hex edge. Check where each plant actually lands,
   // including meadow clumps and plants coming from a neighboring brush.
@@ -207,7 +210,7 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
       const [cx,cz]=center(q,r)
       seed=rand(q,r,localSeed(w,k)+24)*2**31|0;serial=0
       if(id===20){
-        const start=rng()*6,amount=7+Math.floor(rng()*7)
+        const start=rng()*6,amount=attempts(7+Math.floor(rng()*7))
         for(let i=0;i<amount;i++){
           const a=start+i*.42,r=.21+rng()*.58
           const x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r
@@ -266,7 +269,7 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
         if(!forest)return
       }
       const distribution=seed
-      for(let i=0;i<20;i++){
+      for(let i=0;i<attempts(20);i++){
         seed=distribution;serial=32*i
         const x=cx+(rng()-.5)*1.87,z=cz+(rng()-.5)*1.65,y=height(x,z)
         if(y<.12||onCone(x,z))continue
@@ -283,7 +286,7 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
           plant(choice,x,y,z,size,a)
           continue
         }
-        if(i>=surfaces[species].count||!allowed(x,z))continue
+        if(i>=attempts(surfaces[species].count)||!allowed(x,z))continue
         if(species===13){
           if(models)place('bush',0x689332,x,y-.035,z,.39*s,.25*s,.34*s,rng()*6)
           else place('rock',0x648e37,x,y+.025,z,.17*s,.112*s,.14*s)
@@ -314,8 +317,8 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
           for(let m=-1;m<=1;m++)place('trunk',0x61722c,x+m*.06,y+.085*s,z,.015,s*.22,.015,0,m*-.23)
         }
       }
-      serial=720
-      for(let i=0;i<14;i++){
+      serial=density===1?720:2400
+      for(let i=0;i<attempts(14);i++){
         let x=cx+rng()*2-1,z=cz+rng()*2-1,y=height(x,z)
         if(trail(x,z)||reserved(x,z)||onCone(x,z))continue
         if(y>.063&&y<.46&&wetland(id)&&allowed(x,z)){

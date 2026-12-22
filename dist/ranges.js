@@ -105,3 +105,30 @@ export function rangeHeight(parts,x,z,seed,rough){
   const relief=high*(1+shoulder*(spur-.45)*.87)+shoulder*spur*.23
   return Math.max(spurHeight,relief*(1-.66*valley))
 }
+
+// Keep the original spine as the primary divide. Smaller peaks flank it
+// at mesh vertices, so the additional summits survive triangulation.
+export function satellitePeaks(x,z,seed,extra,height,step){
+  const count=Math.floor(extra+rand(x,z,seed+813))
+  const phase=rand(x,z,seed+814)*Math.PI*2
+  const peaks=[]
+  for(let i=0;i<count;i++){
+    const a=phase+i*2.39996+(rand(i,1,seed)-.5)*.32
+    const d=.52+.20*rand(i,2,seed)
+    peaks.push({x:Math.round((x+Math.cos(a)*d)/step)*step,
+      z:Math.round((z+Math.sin(a)*d)/step)*step,
+      rise:height*(.32+.18*rand(i,3,seed)),radius:.40+.18*rand(i,4,seed)})
+  }
+  return peaks
+}
+
+export function satelliteRise(summits,x,z){
+  let rise=0
+  for(const top of summits){
+    const r2=(x-top.x)**2+(z-top.z)**2
+    if(r2>=top.radius**2)continue
+    const t=1-Math.sqrt(r2)/top.radius
+    rise=Math.max(rise,top.rise*t**1.35)
+  }
+  return rise
+}

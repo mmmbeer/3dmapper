@@ -1,3 +1,4 @@
+import {toolOptions} from "./dist/palette-options.js"
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {generate,validate} from './dist/world.js'
@@ -23,7 +24,8 @@ for(const type of ['Castle','Fort']){
   test(type+' uses single placement, survives save, rerolls and stays outside region merges',()=>{
     const w=map()
     const mode=Object.assign(toolState({drag:{autoRegion:true}}),{tool:'Places',townPaint:true,settlement:type})
-    assert(!mode.regionMode())
+    assert(mode.regionMode())
+    assert.match(toolOptions(mode,w),new RegExp('data-place="'+type+'" aria-pressed="true"'))
     assert.notEqual(placeTile(type),placeTile('Village'))
     const land={elevation:flat,onRiver:clear,previewSite:site=>layout({...w,villages:[site]})}
     const stamp=()=>placement(w,land,[0,0],type,false)
@@ -55,7 +57,7 @@ for(const type of ['Castle','Fort']){
     assert.notDeepEqual(reroll.plan.walls,again.walls)
     const region=[[-1,-1],[1,-1],[1,1],[-1,1]]
     assert(proposeTown(w,land,region,'Town',false).reason)
-    assert.throws(()=>validate({...w,villages:[[...site,1,region]]}))
+    assert.deepEqual(validate({...w,villages:[[...site,1,region]]}).villages[0][5],region)
   })
   test(type+' faces its access road, opens through gates and rejects unsafe terrain',()=>{
     const w=map()
@@ -123,3 +125,34 @@ test('Repainting a marsh replaces the wet soil mask on the same texture',()=>{
   assert.equal(soil.map.image.data[k*4],rebuilt.marsh[k])
   assert(soil.map.image.data[k*4]>0&&soil.map.image.data[k*4]<128)
 })
+
+import {inside} from './dist/outlines.js'
+import {regionGesture} from './dist/gesture.js'
+for(const type of ['Castle','Fort']){
+  test(type+' respects a drawn notch, roads, saved walls, and rerolls inside the same lasso',()=>{
+    const w=map()
+    w.paths=[road(0)]
+    const network=roadNetwork(w.paths)
+    const land={network,elevation:flat,onRiver:clear,previewSite:site=>{
+      const plan=layout({...w,villages:[site]})
+      if(enoughLots(plan,site))return plan
+    }}
+    const outline=[[-.85,-.65],[.85,-.65],[.85,.24],[.23,.24],[.23,.65],[-.85,.65]]
+    const samples=[...outline,outline[0]].map(p=>p.map(n=>n*140))
+    const item=regionGesture(samples,type,p=>p.map(n=>n/140),true)
+    const {site,plan}=proposeTown(w,land,item[3],type,false)
+    assert(site[3]&&plan.gates.length===2&&plan.walls.length>20)
+    assert.equal(plan.lots[0].role,type==='Castle'?'keep':'hall')
+    assert(plan.lots.length>=4&&plan.fields.length===0)
+    for(const lot of plan.lots)for(const p of lot.corners)assert(inside(p,outline)&&Math.abs(p[1])>.02)
+    for(const wall of plan.walls)assert(inside(wall.p,outline)&&wall.stronghold===type)
+    w.villages.push(site)
+    const save=validate(JSON.parse(JSON.stringify(w)))
+    assert.deepEqual(layout(save).walls,plan.walls)
+    const reroll=placement(w,land,[0,0],type,false)
+    assert(reroll.repeat)
+    assert.deepEqual(reroll.site[5],site[5])
+    assert.notDeepEqual(reroll.plan.lots,plan.lots)
+    assert.throws(()=>validate({...w,villages:[[0,0,type,false,1,outline]]}))
+  })
+}

@@ -52,12 +52,13 @@ export function waterSurface(scene,terrain,depth,atlas,n,shoreRock,shoreDepth=de
   }
   const point=new T.Vector3()
   function refreshSea(connected,fields){
-    shore.array=fields?.shore??shoreline(connected,shoreDepth,shoreRock,n)
-    shore.needsUpdate=true
-    exposure.array=fields?.exposure??waveExposure(connected,n)
-    exposure.needsUpdate=true
+    if(!fields?.keep){
+      shore.array=fields?.shore??shoreline(connected,shoreDepth,shoreRock,n)
+      exposure.array=fields?.exposure??waveExposure(connected,n)
+      shore.needsUpdate=exposure.needsUpdate=sea.needsUpdate=true
+    }
     sea.array=connected
-    sea.needsUpdate=bed.needsUpdate=true
+    bed.needsUpdate=true
     bounds.length=0
     for(let z=0;z<=n;z+=block)for(let x=0;x<=n;x+=block){
       let wet=false

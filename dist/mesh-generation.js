@@ -34,7 +34,7 @@ export function townGrade(site,world,natural,protectedBank,n,carve,level){
 
 // All height and color inputs are read-only. This pass can run identically
 // on a worker or during an immediate synchronous export.
-export function shapeMesh(world,{base,dryColors,arid},{channels,network,water},N){
+export function shapeMesh(world,{base,dryColors,arid},{channels,network,water},N,footprint){
   const stride=N+1,step=64/N
   const heights=base.slice(),pos=lattice(heights,N)
   const color=new T.BufferAttribute(dryColors.slice(),3),col=C(0)
@@ -43,7 +43,13 @@ export function shapeMesh(world,{base,dryColors,arid},{channels,network,water},N
   carve(channels,base,pos,N)
   colorBanks()
   levelTowns()
-  const crossing=planBridges(network,channels,(x,z)=>sampleGrid(x,z,pos,N))
+  const crossing=planBridges(network,channels,(x,z)=>{
+    if(footprint){
+      const k=Math.floor((x+32)/step)+stride*Math.floor((z+32)/step)
+      footprint[k]=footprint[k+1]=footprint[k+stride]=footprint[k+stride+1]=1
+    }
+    return sampleGrid(x,z,pos,N)
+  })
   return {heights,colors:color.array,wet,natural,protectedBank,bridges:crossing.bridges,strokes:crossing.network.strokes}
 
   function colorBanks(){
@@ -67,6 +73,9 @@ export function shapeMesh(world,{base,dryColors,arid},{channels,network,water},N
       for(let j=Math.max(0,Math.ceil(v-d));j<=Math.min(N,v+d);j++)
       for(let i=Math.max(0,Math.ceil(u-d));i<=Math.min(N,u+d);i++){
         const k=j*stride+i
+        // Includes every potential cut and inlet, even on dry soil
+        // where a later desert edit could introduce a new floodplain.
+        if(footprint)footprint[k]=1
         const distance=Math.hypot(i-u,j-v)*step
         if(distance<p.width*.7+.19)protectedBank[k]=1
         if(!arid[k]||distance>reach)continue

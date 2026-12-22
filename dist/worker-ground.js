@@ -6,7 +6,7 @@ import {groundChange} from './history-change.js'
 export function groundCache(){
   const field=groundField()
   let previous,ground,all=false
-  let dirty=new Set(),changed
+  let dirty=new Set(),changed,plants,cover=new Set(),centers=[]
   function update(world,source){
     if(source!==true){
       field.adopt(world,source)
@@ -15,7 +15,8 @@ export function groundCache(){
       const change=previous?groundChange(previous,world):{layer:'world'}
       if(change){
         all||=!change.cells
-        ground={...field.fields,...field.update(world,change.cells,dirty)}
+        if(change.cells&&!all)centers.push(...change.cells)
+        ground={...field.fields,...field.update(world,change.cells,dirty,false,cover)}
       }
     }
     previous=world
@@ -24,6 +25,9 @@ export function groundCache(){
   function commit(world,source){
     const result=update(world,source)
     changed=all||source!==true?null:dirty
+    plants=changed?{cover,centers}:null
+    cover=new Set()
+    centers=[]
     dirty=new Set()
     all=false
     return result
@@ -49,5 +53,5 @@ export function groundCache(){
     else for(let k=0;k<count;k++)pack(k)
     return {indices,values,coast}
   }
-  return {commit,brush,patch,get changed(){return changed}}
+  return {commit,brush,patch,get changed(){return changed},get plants(){return plants}}
 }

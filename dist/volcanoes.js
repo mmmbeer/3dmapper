@@ -91,14 +91,19 @@ export function lavaFlows(vent,height,blocked,river=()=>false,ocean=()=>false){
   }
   paths.sort((a,b)=>b.score-a.score)
   if(!paths.length)return []
-  const main=paths[0],flows=[main.points]
-  if(rand(x*100,z*100,seed+102)<.58){
-    const second=paths.find(p=>Math.cos(p.angle-main.angle)<.1&&p.score>main.score-.53)
-    if(second){
-      // Discard a duplicate source. Let the channel pass check the actual join.
-      const join=second.points.findIndex(p=>main.points.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<.105))
-      if(join<0||join>=3)flows.push(second.points)
+  // Reuse the twelve descents already surveyed. Separate outlets at
+  // the rim, allowing them to meet downstream in the same valley.
+  const limit=vent.flowLimit??2+Math.floor(3*rand(x*100,z*100,seed+102))
+  const flows=[],angles=[]
+  for(const {points,angle} of paths){
+    if(flows.length){
+      if(points.length<3&&!points.at(-1).contact)continue
+      if(angles.some(a=>Math.cos(angle-a)>.51))continue
+      if(points.slice(0,3).some(p=>flows.some(flow=>flow.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<.14))))continue
     }
+    flows.push(points)
+    angles.push(angle)
+    if(flows.length===limit)break
   }
   return flows
 }
@@ -113,9 +118,11 @@ export function drawLava(ctx,vents,height,blocked,river,ocean){
 
 export function planLava(vents,height,blocked,river,ocean){
   const paths=[]
-  for(const vent of vents)for(const flow of lavaFlows(vent,height,blocked,river,ocean)){
+  for(const vent of vents)for(const [rank,flow] of lavaFlows(vent,height,blocked,river,ocean).entries()){
     const size=(vent.radius??.38)/.44
     // Keep the first painted and animated segment beneath the lava lake.
+    const salt=vent.seed+rank*809
+    const flux=[1.12,.76,.54,.4][rank]*(.91+.18*rand(vent.x*107,vent.z*107,salt+37))
     const lip={x:vent.x,z:vent.z,level:vent.level}
     const path=[lip,...flow]
     // The melt fans out on gentle ground and breaks into patches of
@@ -124,9 +131,10 @@ export function planLava(vents,height,blocked,river,ocean){
       const p=path[i],prev=path[i-1]
       const grade=i===1?1:(prev.h-p.h)/Math.max(.001,Math.hypot(prev.x-p.x,prev.z-p.z))
       const spread=1-clamp(grade*2.7),distance=i/flow.length
-      const grain=rand(i,vent.seed,Math.floor(vent.x*173))
-      const width=(.14+.045*grain+.105*spread)*(1-.32*distance)*(.5+.5*size)
-      p.width=i===1?width:prev.width*.57+width*.43
+      const grain=rand(i,salt,Math.floor(vent.x*173))
+      const pulse=.74+.55*noise(p.x*2.9,p.z*2.9,salt+327)
+      const width=clamp((.117+.048*grain+.166*spread)*pulse*flux*(1-.44*distance)*(.5+.5*size),.042,.34)
+      p.width=i===1?width:prev.width*.4+width*.6
       p.heat=(.63+.47*grain)*(1-.64*distance**3)
     }
     paths.push(path)

@@ -43,7 +43,7 @@ function pine(x,y,h,ice=false){
     path('M-3 0v-14h6V0z','#754328')+path('M0 -36L-13 -8L0 -4L13 -8Z',a)+path('M0 -36V-4L13 -8Z',b)+
     path('M0 -43L-10 -19L0 -15L10 -19Z',c)+path('M0 -43V-15L10 -19Z',d)+'</g>'
 }
-function peak(x,y,h,ice=false){
+export function peak(x,y,h,ice=false){
   return `<g transform="translate(${x} ${y}) scale(${h/48})">`+
   path('M0 -48L-30 -6L-5 2L29 -6Z',ice?'#d5effe':'#9b9daf')+
   path('M0 -48L-6 2L29 -6Z',ice?'#90b6de':'#555d71')+

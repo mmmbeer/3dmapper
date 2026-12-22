@@ -60,7 +60,10 @@ export function farmland(w,automatic=false){
 export function verge(lines,roads,p,reach){
   const edges=[]
   function add(a,b,pad){
-    if(distance(p,closest(p,a,b))>reach+pad)return
+    const max=reach+pad
+    if(p[0]<Math.min(a[0],b[0])-max||p[0]>Math.max(a[0],b[0])+max||
+      p[1]<Math.min(a[1],b[1])-max||p[1]>Math.max(a[1],b[1])+max||
+      distance(p,closest(p,a,b))>max)return
     const dx=b[0]-a[0],dz=b[1]-a[1]
     edges.push({x:a[0],z:a[1],dx,dz,len:dx*dx+dz*dz||1,rr:pad*pad,
       left:Math.min(a[0],b[0])-pad,right:Math.max(a[0],b[0])+pad,

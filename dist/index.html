@@ -2,134 +2,134 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#19222e"><title>Hexgrove · 3D map editor</title>
-<link rel="stylesheet" href="./style.css?v=66">
-<link rel="stylesheet" href="./interface.css?v=66">
+<link rel="preload" href="./brush-wash.webp?v=73" as="image">
+<link rel="preload" href="./brush-meter.webp?v=73" as="image">
+<link rel="stylesheet" href="./style.css?v=73">
+<link rel="stylesheet" href="./interface.css?v=73">
 <!-- Pin module dependencies together across cached releases. -->
 <script type="importmap">
 {
   "imports": {
-    "./label-tool.js": "./label-tool.js?v=67",
-    "./banners.js": "./banners.js?v=67",
-    "./route-atlas.js": "./route-atlas.js?v=66",
-    "./map-loading.js": "./map-loading.js?v=66",
-    "./route-cache.js": "./route-cache.js?v=66",
-    "./local-sea.js": "./local-sea.js?v=66",
-    "./vegetation-cache.js": "./vegetation-cache.js?v=66",
-    "./layout-inputs.js": "./layout-inputs.js?v=66",
-    "./access.js": "./access.js?v=66",
-    "./basalt.js": "./basalt.js?v=66",
-    "./biome-trees.js": "./biome-trees.js?v=66",
-    "./biomes.js": "./biomes.js?v=66",
-    "./bridges.js": "./bridges.js?v=66",
-    "./climate-panel.js": "./climate-panel.js?v=66",
-    "./climate.js": "./climate.js?v=66",
-    "./coast.js": "./coast.js?v=66",
-    "./currents.js": "./currents.js?v=66",
-    "./delta.js": "./delta.js?v=66",
-    "./details.js": "./details.js?v=66",
-    "./drainage.js": "./drainage.js?v=66",
-    "./edges.js": "./edges.js?v=66",
-    "./edit-stroke.js": "./edit-stroke.js?v=66",
-    "./editor-dom.js": "./editor-dom.js?v=66",
-    "./expansion.js": "./expansion.js?v=66",
-    "./farm-cache.js": "./farm-cache.js?v=66",
-    "./farms.js": "./farms.js?v=66",
-    "./feature-joins.js": "./feature-joins.js?v=66",
-    "./forest.js": "./forest.js?v=66",
-    "./fortifications.js": "./fortifications.js?v=66",
-    "./generation-client.js": "./generation-client.js?v=66",
-    "./generation-core.js": "./generation-core.js?v=66",
-    "./generation-queue.js": "./generation-queue.js?v=66",
-    "./gesture.js": "./gesture.js?v=66",
-    "./ground-material.js": "./ground-material.js?v=66",
-    "./habitat.js": "./habitat.js?v=66",
-    "./heightfield.js": "./heightfield.js?v=66",
-    "./history-change.js": "./history-change.js?v=66",
-    "./history.js": "./history.js?v=66",
-    "./homestead.js": "./homestead.js?v=66",
-    "./input.js": "./input.js?v=66",
-    "./instances.js": "./instances.js?v=66",
-    "./islands.js": "./islands.js?v=66",
-    "./lakes.js": "./lakes.js?v=66",
-    "./landmarks.js": "./landmarks.js?v=66",
-    "./layers.js": "./layers.js?v=66",
-    "./map-files.js": "./map-files.js?v=66",
-    "./map-store.js": "./map-store.js?v=66",
-    "./mesh-generation.js": "./mesh-generation.js?v=66",
-    "./models.js": "./models.js?v=66",
-    "./outlines.js": "./outlines.js?v=66",
-    "./overlay.js": "./overlay.js?v=66",
-    "./palette-options.js": "./palette-options.js?v=66",
-    "./palette.js": "./palette.js?v=66",
-    "./parcels.js": "./parcels.js?v=66",
-    "./path-models.js": "./path-models.js?v=66",
-    "./optional-kit.js": "./optional-kit.js?v=66",
-    "./paving.js": "./paving.js?v=66",
-    "./peak-levels.js": "./peak-levels.js?v=66",
-    "./picking.js": "./picking.js?v=66",
-    "./placement.js": "./placement.js?v=66",
-    "./preview-plans.js": "./preview-plans.js?v=66",
-    "./preview.js": "./preview.js?v=66",
-    "./priority-queue.js": "./priority-queue.js?v=66",
-    "./ranges.js": "./ranges.js?v=66",
-    "./region-overlay.js": "./region-overlay.js?v=66",
-    "./regions.js": "./regions.js?v=66",
-    "./relief.js": "./relief.js?v=66",
-    "./river-math.js": "./river-math.js?v=66",
-    "./river-mouth.js": "./river-mouth.js?v=66",
-    "./rivers.js": "./rivers.js?v=66",
-    "./road-bends.js": "./road-bends.js?v=66",
-    "./road-furniture.js": "./road-furniture.js?v=66",
-    "./road-geometry.js": "./road-geometry.js?v=66",
-    "./road-network.js": "./road-network.js?v=66",
-    "./road-styles.js": "./road-styles.js?v=66",
-    "./road-wear.js": "./road-wear.js?v=66",
-    "./roadbed.js": "./roadbed.js?v=66",
-    "./roads.js": "./roads.js?v=66",
-    "./route-mask.js": "./route-mask.js?v=66",
-    "./rural.js": "./rural.js?v=66",
-    "./scale.js": "./scale.js?v=66",
-    "./scenery.js": "./scenery.js?v=66",
-    "./segments.js": "./segments.js?v=66",
-    "./settlements.js": "./settlements.js?v=66",
-    "./shelf.js": "./shelf.js?v=66",
-    "./shoreline.js": "./shoreline.js?v=66",
-    "./spatial-index.js": "./spatial-index.js?v=66",
-    "./strokes.js": "./strokes.js?v=66",
-    "./strongholds.js": "./strongholds.js?v=66",
-    "./terrain.js": "./terrain.js?v=66",
-    "./tiles.js": "./tiles.js?v=66",
-    "./tool-state.js": "./tool-state.js?v=66",
-    "./town-region.js": "./town-region.js?v=66",
-    "./urban.js": "./urban.js?v=66",
-    "./valleys.js": "./valleys.js?v=66",
-    "./vegetation.js": "./vegetation.js?v=66",
-    "./viewport.js": "./viewport.js?v=66",
-    "./volcanic-terrain.js": "./volcanic-terrain.js?v=66",
-    "./volcanoes.js": "./volcanoes.js?v=66",
-    "./water-shader.js": "./water-shader.js?v=66",
-    "./water-surface.js": "./water-surface.js?v=66",
-    "./water-texture.js": "./water-texture.js?v=66",
-    "./wave-exposure.js": "./wave-exposure.js?v=66",
-    "./windmills.js": "./windmills.js?v=66",
-    "./worker-ground.js": "./worker-ground.js?v=66",
-    "./worker-previews.js": "./worker-previews.js?v=66",
-    "./worker-surface.js": "./worker-surface.js?v=66",
-    "./world.js": "./world.js?v=66"
+    "./brush-options.js": "./brush-options.js?v=73",
+    "./castle-region.js": "./castle-region.js?v=73",
+    "./site-survey.js": "./site-survey.js?v=73",
+
+    "./ground-patch.js": "./ground-patch.js?v=73",
+    "./mesh-cache.js": "./mesh-cache.js?v=73",
+    "./render-inputs.js": "./render-inputs.js?v=73",
+    "./label-tool.js": "./label-tool.js?v=73",
+    "./banners.js": "./banners.js?v=73",
+    "./route-atlas.js": "./route-atlas.js?v=73",
+    "./map-loading.js": "./map-loading.js?v=73",
+    "./route-cache.js": "./route-cache.js?v=73",
+    "./local-sea.js": "./local-sea.js?v=73",
+    "./vegetation-cache.js": "./vegetation-cache.js?v=73",
+    "./layout-inputs.js": "./layout-inputs.js?v=73",
+    "./access.js": "./access.js?v=73",
+    "./basalt.js": "./basalt.js?v=73",
+    "./biome-trees.js": "./biome-trees.js?v=73",
+    "./biomes.js": "./biomes.js?v=73",
+    "./bridges.js": "./bridges.js?v=73",
+    "./climate-panel.js": "./climate-panel.js?v=73",
+    "./climate.js": "./climate.js?v=73",
+    "./coast.js": "./coast.js?v=73",
+    "./currents.js": "./currents.js?v=73",
+    "./delta.js": "./delta.js?v=73",
+    "./details.js": "./details.js?v=73",
+    "./drainage.js": "./drainage.js?v=73",
+    "./edges.js": "./edges.js?v=73",
+    "./edit-stroke.js": "./edit-stroke.js?v=73",
+    "./editor-dom.js": "./editor-dom.js?v=73",
+    "./expansion.js": "./expansion.js?v=73",
+    "./farm-cache.js": "./farm-cache.js?v=73",
+    "./farms.js": "./farms.js?v=73",
+    "./feature-joins.js": "./feature-joins.js?v=73",
+    "./forest.js": "./forest.js?v=73",
+    "./fortifications.js": "./fortifications.js?v=73",
+    "./generation-client.js": "./generation-client.js?v=73",
+    "./generation-core.js": "./generation-core.js?v=73",
+    "./generation-queue.js": "./generation-queue.js?v=73",
+    "./gesture.js": "./gesture.js?v=73",
+    "./ground-material.js": "./ground-material.js?v=73",
+    "./habitat.js": "./habitat.js?v=73",
+    "./heightfield.js": "./heightfield.js?v=73",
+    "./history-change.js": "./history-change.js?v=73",
+    "./history.js": "./history.js?v=73",
+    "./homestead.js": "./homestead.js?v=73",
+    "./input.js": "./input.js?v=73",
+    "./instances.js": "./instances.js?v=73",
+    "./islands.js": "./islands.js?v=73",
+    "./lakes.js": "./lakes.js?v=73",
+    "./landmarks.js": "./landmarks.js?v=73",
+    "./layers.js": "./layers.js?v=73",
+    "./map-files.js": "./map-files.js?v=73",
+    "./map-store.js": "./map-store.js?v=73",
+    "./mesh-generation.js": "./mesh-generation.js?v=73",
+    "./models.js": "./models.js?v=73",
+    "./outlines.js": "./outlines.js?v=73",
+    "./overlay.js": "./overlay.js?v=73",
+    "./palette-options.js": "./palette-options.js?v=73",
+    "./palette.js": "./palette.js?v=73",
+    "./parcels.js": "./parcels.js?v=73",
+    "./path-models.js": "./path-models.js?v=73",
+    "./optional-kit.js": "./optional-kit.js?v=73",
+    "./paving.js": "./paving.js?v=73",
+    "./peak-levels.js": "./peak-levels.js?v=73",
+    "./picking.js": "./picking.js?v=73",
+    "./placement.js": "./placement.js?v=73",
+    "./preview-plans.js": "./preview-plans.js?v=73",
+    "./preview.js": "./preview.js?v=73",
+    "./priority-queue.js": "./priority-queue.js?v=73",
+    "./ranges.js": "./ranges.js?v=73",
+    "./region-overlay.js": "./region-overlay.js?v=73",
+    "./regions.js": "./regions.js?v=73",
+    "./relief.js": "./relief.js?v=73",
+    "./river-math.js": "./river-math.js?v=73",
+    "./river-mouth.js": "./river-mouth.js?v=73",
+    "./rivers.js": "./rivers.js?v=73",
+    "./road-bends.js": "./road-bends.js?v=73",
+    "./road-furniture.js": "./road-furniture.js?v=73",
+    "./road-geometry.js": "./road-geometry.js?v=73",
+    "./road-network.js": "./road-network.js?v=73",
+    "./road-styles.js": "./road-styles.js?v=73",
+    "./road-wear.js": "./road-wear.js?v=73",
+    "./roadbed.js": "./roadbed.js?v=73",
+    "./roads.js": "./roads.js?v=73",
+    "./route-mask.js": "./route-mask.js?v=73",
+    "./rural.js": "./rural.js?v=73",
+    "./scale.js": "./scale.js?v=73",
+    "./scenery.js": "./scenery.js?v=73",
+    "./segments.js": "./segments.js?v=73",
+    "./settlements.js": "./settlements.js?v=73",
+    "./shelf.js": "./shelf.js?v=73",
+    "./shoreline.js": "./shoreline.js?v=73",
+    "./spatial-index.js": "./spatial-index.js?v=73",
+    "./strokes.js": "./strokes.js?v=73",
+    "./strongholds.js": "./strongholds.js?v=73",
+    "./terrain.js": "./terrain.js?v=73",
+    "./tiles.js": "./tiles.js?v=73",
+    "./tool-state.js": "./tool-state.js?v=73",
+    "./town-region.js": "./town-region.js?v=73",
+    "./urban.js": "./urban.js?v=73",
+    "./valleys.js": "./valleys.js?v=73",
+    "./vegetation.js": "./vegetation.js?v=73",
+    "./viewport.js": "./viewport.js?v=73",
+    "./volcanic-terrain.js": "./volcanic-terrain.js?v=73",
+    "./volcanoes.js": "./volcanoes.js?v=73",
+    "./water-shader.js": "./water-shader.js?v=73",
+    "./water-surface.js": "./water-surface.js?v=73",
+    "./water-texture.js": "./water-texture.js?v=73",
+    "./wave-exposure.js": "./wave-exposure.js?v=73",
+    "./windmills.js": "./windmills.js?v=73",
+    "./worker-ground.js": "./worker-ground.js?v=73",
+    "./worker-previews.js": "./worker-previews.js?v=73",
+    "./worker-surface.js": "./worker-surface.js?v=73",
+    "./world.js": "./world.js?v=73"
   }
 }
 </script>
 <script src="./lib/icons.js"></script>
 </head><body>
-<svg width="0" height="0" aria-hidden="true" style="position:absolute">
-  <defs>
-    <filter id="panelWash" x="-30%" y="-50%" width="160%" height="200%" color-interpolation-filters="sRGB">
-      <feTurbulence type="fractalNoise" baseFrequency=".018 .027" numOctaves="2" seed="7" result="grain"/>
-      <feDisplacementMap in="SourceGraphic" in2="grain" scale="22" xChannelSelector="R" yChannelSelector="G"/>
-      <feGaussianBlur stdDeviation="6.5"/>
-    </filter>
-  </defs>
-</svg>
 <header>
 <div id="brand"><svg width="36" height="38" viewBox="0 0 36 38" fill="none"><path d="M18 1 34 10V28L18 37 2 28V10Z" fill="#ffb259"/><path d="M4 26L14 9 20 19 24 14 33 27 18 35Z" fill="#1b2630"/><path d="M9 21 14 12 18 19 14 17ZM15 30 24 17 30 27 24 22Z" fill="#ffca82"/></svg><span>Hexgrove</span></div>
 <div class="anchor map-menu"><button id="file" aria-expanded="false" aria-controls="files"><span id="name">Emerald Reach</span><i data-lucide="chevron-down"></i></button>
@@ -169,6 +169,7 @@
   <svg viewBox="0 0 16 16" aria-hidden="true" stroke="currentColor" stroke-linecap="round"><path d="M4 4L12 12M12 4L4 12"/></svg>
 </button>
 <div id="paintHint" role="status" hidden><span></span><strong></strong></div>
+<section class="popup panel" id="brushOptions" aria-label="Brush options" hidden></section>
 <aside id="palette" aria-label="Tool options">
 <div id="options" class="panel"></div>
 <button id="hide" aria-label="Collapse panel" title="Collapse panel" aria-controls="options"><i data-lucide="chevron-left"></i></button>
@@ -184,17 +185,6 @@
 <button id="focus" title="Reset view (F)" aria-label="Reset view"><i data-lucide="focus"></i></button></div>
 </section>
 <div id="mapLoad" class="panel" data-first>
-  <svg class="mist" viewBox="0 0 520 230" preserveAspectRatio="none" aria-hidden="true">
-    <defs>
-      <filter id="washBlur" filterUnits="userSpaceOnUse" x="0" y="0" width="520" height="230">
-        <feGaussianBlur stdDeviation="10 8"/>
-      </filter>
-    </defs>
-    <g filter="url(#washBlur)" fill="#142335">
-      <path opacity=".66" d="M23 115L68 69 152 84 277 62 379 77 461 70 502 118 487 145 508 178 478 189 452 211 381 201 323 219 202 204 126 216 84 199 32 201 16 174 34 146Z"/>
-      <path d="M24 142Q45 114 36 98L97 93 162 105 217 88 310 100 386 85 474 96 492 127 483 160 496 172 452 194 395 192 368 204 277 194 234 206 155 196 77 201 28 177 37 157Z"/>
-    </g>
-  </svg>
   <button type="button" id="rerollLore" aria-label="Roll another mapmaking phrase" aria-describedby="mapLore" title="Roll another mapmaking phrase">
     <svg class="horizon" viewBox="0 0 360 86" fill="none" aria-hidden="true" preserveAspectRatio="none">
       <defs>
@@ -205,27 +195,9 @@
           <stop stop-color="#ffdc97"/><stop offset="1" stop-color="#6bc5c8"/>
         </linearGradient>
         <path id="fir" d="M0 0l-4 11h2l-5 9h3l-6 10h20L4 20h3l-5-9h2z"/>
-        <!-- Feather the opacity of the landscape only. The dragon, peaks
-             and lettering retain sharp detail wherever the mask is solid. -->
-        <filter id="feather" filterUnits="userSpaceOnUse" x="0" y="0" width="360" height="86" color-interpolation-filters="sRGB">
-          <feGaussianBlur stdDeviation="4.6 3.2"/>
-        </filter>
-        <mask id="landscapeWash" maskUnits="userSpaceOnUse" x="0" y="0" width="360" height="86" mask-type="alpha">
-          <g filter="url(#feather)" fill="white">
-            <path d="M14 42 Q23 38 10 31 L31 27 23 21 Q49 22 60 14 L83 16 96 9
-              Q116 15 138 10 L151 12 Q184 5 210 9 L227 12 243 9
-              Q260 15 280 13 L298 19 314 15 311 22 338 25 332 31
-              L351 37 339 43 349 52 325 53 334 60 Q301 58 285 70
-              L261 67 251 73 227 70 Q214 79 197 74 L179 80 152 74
-              Q125 78 108 71 L81 73 72 65 43 67 48 62 19 59 28 53 9 50Z"/>
-            <path opacity=".48" d="M8 38L46 20 81 11 120 16 152 7 203 14 266 8 295 20 342 19
-              332 30 351 48 310 65 293 63 262 74 223 76 196 73 166 79
-              135 72 99 77 67 65 29 69 36 58 13 56 21 47Z"/>
-          </g>
-        </mask>
         <g id="timber"><use href="#fir"/><use href="#fir" transform="translate(11 6) scale(.83)"/><use href="#fir" transform="translate(20 -4) scale(1.16)"/><use href="#fir" transform="translate(32 4) scale(.88)"/></g>
       </defs>
-      <g mask="url(#landscapeWash)">
+      <g>
       <path fill="url(#dawn)" d="M0 0h360v86H0z"/>
       <circle cx="203" cy="41" r="34" fill="#ffcb802a"/><circle cx="203" cy="41" r="26" fill="#ffeaa042"/><circle cx="203" cy="41" r="19" fill="#ffe5a5"/>
       <g class="wisps" fill="#ffefd9" opacity=".71">
@@ -265,10 +237,10 @@
     </svg>
     <span class="loreRow">
       <span id="mapLore"><span>Sketching infinite coastlines…</span></span>
-      <svg class="roll" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+      <span class="rollBrush"><svg class="roll" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
         <rect x="3" y="3" width="18" height="18" rx="4"/>
         <path d="M8 8h.1M16 8h.1M12 12h.1M8 16h.1M16 16h.1" stroke-linecap="round" style="stroke-width:3"/>
-      </svg>
+      </svg></span>
     </span>
   </button>
   <div id="mapMeter" role="progressbar" aria-label="Loading map" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0" aria-valuetext="Opening editor"><span></span></div>
@@ -278,5 +250,5 @@
 </main>
 <dialog id="dialog" aria-labelledby="dialogTitle" class="panel"><form id="form"><div class="title"><h2 id="dialogTitle"></h2><button type="button" aria-label="Close" id="close"><i data-lucide="x"></i></button></div><div id="content"></div><button id="accept" class="primary"></button></form></dialog>
 <input type="file" id="upload" accept=".json,application/json" hidden>
-<script type="module" src="./map-loading.js?v=66"></script>
-<script type="module" id="editorBundle" src="./editor.js?v=66"></script></body></html>
+<script type="module" src="./map-loading.js?v=73"></script>
+<script type="module" id="editorBundle" src="./editor.js?v=73"></script></body></html>

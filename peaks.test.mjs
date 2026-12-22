@@ -1,3 +1,4 @@
+import {optionPanel} from './dist/brush-options.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {brush,center,generate,key,validate} from './dist/world.js'
@@ -118,13 +119,21 @@ test('Independent heights survive cover edits and are removed with the correspon
   }
 })
 
-test('Only mountain painting offers a height selector, including individual segments',()=>{
+test('Land and segment mountain tiles offer comparable heights before selection',()=>{
   const mode=toolState({})
-  assert.doesNotMatch(toolOptions(mode,{}),/peakLevel/)
-  mode.biome=3
-  assert.match(toolOptions(mode,{}),/value="0" selected>Natural/)
+  assert.match(toolOptions(mode,{}),/data-options="3"/)
+  assert.doesNotMatch(toolOptions(mode,{}),/id="peakLevel"/)
+  assert.match(optionPanel(3,mode),/data-value="0" aria-pressed="true".*Natural/)
   Object.assign(mode,{category:'Features',segmentBrush:true,peakLevel:4})
-  assert.match(toolOptions(mode,{}),/value="4" selected>Towering/)
+  assert.match(toolOptions(mode,{}),/data-options="3"/)
+  assert.match(optionPanel(3,mode),/data-value="4" aria-pressed="true".*Towering/)
+  for(const category of ['Land','Features']){
+    mode.category=category
+    const heights=[...optionPanel(3,mode).matchAll(/translate\(44 63\) scale\(([.0-9]+)\)/g)].map(m=>Number(m[1]))
+    assert.equal(heights.length,4)
+    assert(heights.every((n,i)=>!i||n>heights[i-1]))
+  }
+  mode.category='Features'
   mode.removeFeature=true
-  assert.doesNotMatch(toolOptions(mode,{}),/peakLevel/)
+  assert.doesNotMatch(toolOptions(mode,{}),/data-options=/)
 })
