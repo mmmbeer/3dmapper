@@ -47,7 +47,7 @@ export function reusableLayout(old,next){
     old.routes.water?.lakes.size||next.routes.water?.lakes.size)return false
   const a=old.world,b=next.world
   const same=(x,y)=>JSON.stringify(x)===JSON.stringify(y)
-  if(a.seed!==b.seed||!same(a.climate,b.climate)||!same(a.paths,b.paths)||
+  if(a.hexMiles!==b.hexMiles||a.seed!==b.seed||!same(a.climate,b.climate)||!same(a.paths,b.paths)||
     !same(a.villages,b.villages)||!same(a.moves,b.moves)||!same(a.rural,b.rural))return false
   if(!old.layout.reads.matches(a,b,old.basin.sea,next.basin.sea,old.mesh,next.mesh))return false
   return same(old.routes.channels,next.routes.channels)&&same(old.mesh.bridges,next.mesh.bridges)&&

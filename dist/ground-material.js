@@ -68,10 +68,11 @@ export function soilMap(fields,n){
 
 export const landColor=`
     vec4 cover=texture2D(soils,((p/64.+.5)*soilSize+.5)/(soilSize+1.));
-    vec4 wide=texture2D(surfaceDetail,p*.129);
-    vec2 warped=p+vec2(wide.r-.5,wide.g-.5)*.116;
+    vec2 terrainUV=p*detailScale;
+    vec4 wide=texture2D(surfaceDetail,terrainUV*.129);
+    vec2 warped=terrainUV+vec2(wide.r-.5,wide.g-.5)*.116;
     vec4 patchwork=texture2D(surfaceDetail,mat2(.84,.54,-.54,.84)*warped*.49);
-    vec4 closeup=texture2D(surfaceDetail,p*1.28+patchwork.rg*.035);
+    vec4 closeup=texture2D(surfaceDetail,terrainUV*1.28+patchwork.rg*.035);
     float onLand=smoothstep(.015,.14,land.y);
     float wet=cover.r*(1.-cover.b)*onLand;
     float growth=smoothstep(.014,.145,diffuseColor.g-diffuseColor.r*.81);

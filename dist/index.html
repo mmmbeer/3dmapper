@@ -2,60 +2,60 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#19222e"><title>Hexgrove · 3D map editor</title>
-<link rel="stylesheet" href="./style.css?v=57">
+<link rel="stylesheet" href="./style.css?v=60">
 <!-- Pin module dependencies together across cached releases. -->
 <script type="importmap">
 {
   "imports": {
     "./map-loading.js": "./map-loading.js?v=57",
-    "./route-cache.js": "./route-cache.js?v=56",
+    "./route-cache.js": "./route-cache.js?v=60",
     "./local-sea.js": "./local-sea.js?v=56",
-    "./layout-inputs.js": "./layout-inputs.js?v=55",
+    "./layout-inputs.js": "./layout-inputs.js?v=60",
     "./vegetation-cache.js": "./vegetation-cache.js?v=55",
     "./access.js": "./access.js?v=22",
     "./basalt.js": "./basalt.js?v=28",
-    "./biomes.js": "./biomes.js?v=54",
+    "./biomes.js": "./biomes.js?v=60",
     "./bridges.js": "./bridges.js?v=31",
     "./climate-panel.js": "./climate-panel.js?v=22",
-    "./climate.js": "./climate.js?v=41",
-    "./coast.js": "./coast.js?v=56",
+    "./climate.js": "./climate.js?v=60",
+    "./coast.js": "./coast.js?v=60",
     "./currents.js": "./currents.js?v=37",
     "./details.js": "./details.js?v=54",
     "./drainage.js": "./drainage.js?v=35",
     "./edges.js": "./edges.js?v=40",
-    "./edit-stroke.js": "./edit-stroke.js?v=55",
+    "./edit-stroke.js": "./edit-stroke.js?v=60",
     "./editor-dom.js": "./editor-dom.js?v=34",
     "./expansion.js": "./expansion.js?v=22",
     "./farm-cache.js": "./farm-cache.js?v=35",
-    "./farms.js": "./farms.js?v=54",
-    "./feature-joins.js": "./feature-joins.js?v=44",
+    "./farms.js": "./farms.js?v=60",
+    "./feature-joins.js": "./feature-joins.js?v=60",
     "./forest.js": "./forest.js?v=55",
     "./fortifications.js": "./fortifications.js?v=22",
     "./generation-client.js": "./generation-client.js?v=55",
-    "./generation-core.js": "./generation-core.js?v=56",
-    "./generation-queue.js": "./generation-queue.js?v=56",
+    "./generation-core.js": "./generation-core.js?v=60",
+    "./generation-queue.js": "./generation-queue.js?v=60",
     "./gesture.js": "./gesture.js?v=22",
-    "./ground-material.js": "./ground-material.js?v=54",
-    "./habitat.js": "./habitat.js?v=44",
-    "./heightfield.js": "./heightfield.js?v=55",
-    "./history-change.js": "./history-change.js?v=36",
+    "./ground-material.js": "./ground-material.js?v=60",
+    "./habitat.js": "./habitat.js?v=60",
+    "./heightfield.js": "./heightfield.js?v=60",
+    "./history-change.js": "./history-change.js?v=60",
     "./history.js": "./history.js?v=22",
     "./homestead.js": "./homestead.js?v=22",
-    "./input.js": "./input.js?v=55",
+    "./input.js": "./input.js?v=60",
     "./instances.js": "./instances.js?v=55",
     "./islands.js": "./islands.js?v=26",
     "./lakes.js": "./lakes.js?v=37",
     "./landmarks.js": "./landmarks.js?v=40",
-    "./layers.js": "./layers.js?v=45",
-    "./map-files.js": "./map-files.js?v=54",
-    "./map-store.js": "./map-store.js?v=57",
+    "./layers.js": "./layers.js?v=60",
+    "./map-files.js": "./map-files.js?v=60",
+    "./map-store.js": "./map-store.js?v=60",
     "./mesh-generation.js": "./mesh-generation.js?v=55",
     "./models.js": "./models.js?v=54",
     "./optional-kit.js": "./optional-kit.js?v=34",
     "./outlines.js": "./outlines.js?v=22",
-    "./overlay.js": "./overlay.js?v=45",
-    "./palette.js": "./palette.js?v=54",
-    "./parcels.js": "./parcels.js?v=40",
+    "./overlay.js": "./overlay.js?v=60",
+    "./palette.js": "./palette.js?v=60",
+    "./parcels.js": "./parcels.js?v=60",
     "./path-models.js": "./path-models.js?v=34",
     "./paving.js": "./paving.js?v=54",
     "./picking.js": "./picking.js?v=34",
@@ -63,7 +63,7 @@
     "./preview-plans.js": "./preview-plans.js?v=40",
     "./preview.js": "./preview.js?v=22",
     "./priority-queue.js": "./priority-queue.js?v=34",
-    "./ranges.js": "./ranges.js?v=29",
+    "./ranges.js": "./ranges.js?v=60",
     "./region-overlay.js": "./region-overlay.js?v=36",
     "./regions.js": "./regions.js?v=41",
     "./relief.js": "./relief.js?v=24",
@@ -71,30 +71,30 @@
     "./rivers.js": "./rivers.js?v=37",
     "./road-furniture.js": "./road-furniture.js?v=34",
     "./road-geometry.js": "./road-geometry.js?v=34",
-    "./road-network.js": "./road-network.js?v=35",
+    "./road-network.js": "./road-network.js?v=60",
     "./road-styles.js": "./road-styles.js?v=54",
     "./road-wear.js": "./road-wear.js?v=54",
     "./roadbed.js": "./roadbed.js?v=36",
-    "./roads.js": "./roads.js?v=34",
+    "./roads.js": "./roads.js?v=60",
     "./route-mask.js": "./route-mask.js?v=35",
     "./rural.js": "./rural.js?v=41",
-    "./scale.js": "./scale.js?v=22",
+    "./scale.js": "./scale.js?v=60",
     "./scenery.js": "./scenery.js?v=55",
     "./segments.js": "./segments.js?v=41",
-    "./settlements.js": "./settlements.js?v=54",
+    "./settlements.js": "./settlements.js?v=60",
     "./shelf.js": "./shelf.js?v=45",
     "./shoreline.js": "./shoreline.js?v=55",
     "./spatial-index.js": "./spatial-index.js?v=34",
-    "./strokes.js": "./strokes.js?v=22",
+    "./strokes.js": "./strokes.js?v=60",
     "./strongholds.js": "./strongholds.js?v=54",
-    "./terrain.js": "./terrain.js?v=57",
-    "./tiles.js": "./tiles.js?v=54",
-    "./tool-state.js": "./tool-state.js?v=54",
+    "./terrain.js": "./terrain.js?v=60",
+    "./tiles.js": "./tiles.js?v=60",
+    "./tool-state.js": "./tool-state.js?v=60",
     "./town-region.js": "./town-region.js?v=54",
     "./urban.js": "./urban.js?v=22",
     "./valleys.js": "./valleys.js?v=27",
-    "./vegetation.js": "./vegetation.js?v=56",
-    "./viewport.js": "./viewport.js?v=57",
+    "./vegetation.js": "./vegetation.js?v=60",
+    "./viewport.js": "./viewport.js?v=60",
     "./volcanic-terrain.js": "./volcanic-terrain.js?v=36",
     "./volcanoes.js": "./volcanoes.js?v=36",
     "./water-shader.js": "./water-shader.js?v=39",
@@ -105,7 +105,11 @@
     "./worker-ground.js": "./worker-ground.js?v=55",
     "./worker-previews.js": "./worker-previews.js?v=40",
     "./worker-surface.js": "./worker-surface.js?v=55",
-    "./world.js": "./world.js?v=54"
+    "./world.js": "./world.js?v=60",
+    "./banners.js": "./banners.js?v=60",
+    "./label-tool.js": "./label-tool.js?v=60",
+    "./palette-options.js": "./palette-options.js?v=60",
+    "./peak-levels.js": "./peak-levels.js?v=60"
   }
 }
 </script>
@@ -113,8 +117,7 @@
 </head><body>
 <header>
 <div id="brand"><svg width="36" height="38" viewBox="0 0 36 38" fill="none"><path d="M18 1 34 10V28L18 37 2 28V10Z" fill="#ffb259"/><path d="M4 26L14 9 20 19 24 14 33 27 18 35Z" fill="#1b2630"/><path d="M9 21 14 12 18 19 14 17ZM15 30 24 17 30 27 24 22Z" fill="#ffca82"/></svg><span>Hexgrove</span></div>
-<div class="divider"></div>
-<div class="anchor"><button id="file" aria-haspopup="true"><span id="name">Emerald Reach</span><i data-lucide="chevron-down"></i></button>
+<div class="anchor map-menu"><button id="file" aria-expanded="false" aria-controls="files"><span id="name">Emerald Reach</span><i data-lucide="chevron-down"></i></button>
 <div id="files" class="popup panel" hidden>
 <button id="mapSettings"><i data-lucide="layers"></i>Map settings</button>
 <button id="rename"><i data-lucide="pencil"></i>Rename map</button>
@@ -122,39 +125,51 @@
 <button id="import"><i data-lucide="folder-open"></i>Open map file</button>
 <button id="restore"><i data-lucide="rotate-ccw"></i>Load example</button>
 </div></div>
-<div class="spacer"></div>
-<div id="saved"><i data-lucide="check"></i><span>Saved locally</span></div>
-<div class="divider secondary"></div>
+
+<div id="saved" role="status" title="Saved locally"><i data-lucide="check"></i><span>Saved locally</span></div>
+<nav id="tools" aria-label="Map tools"></nav>
+<div class="utilities">
 <div class="history">
-<button id="undo" title="Undo (Ctrl Z)" aria-label="Undo" disabled><i data-lucide="undo-2"></i>Undo</button>
-<button id="redo" title="Redo (Ctrl Shift Z)" aria-label="Redo" disabled><i data-lucide="redo-2"></i>Redo</button>
+<button id="undo" title="Undo (Ctrl Z)" aria-label="Undo" disabled><i data-lucide="undo-2"></i></button>
+<button id="redo" title="Redo (Ctrl Shift Z)" aria-label="Redo" disabled><i data-lucide="redo-2"></i></button>
 </div>
 <div class="divider"></div>
 <button id="help" title="Controls and shortcuts" aria-label="Help"><i data-lucide="circle-help"></i></button>
-<div class="anchor"><button class="primary" id="export" aria-haspopup="true"><i data-lucide="download"></i><span>Export</span><i data-lucide="chevron-down"></i></button>
+<div class="anchor"><button class="primary" id="export" aria-label="Export" aria-expanded="false" aria-controls="exports"><i data-lucide="download"></i><span>Export</span><i data-lucide="chevron-down"></i></button>
 <div id="exports" class="popup panel" hidden><button id="json"><i data-lucide="file-json"></i>Editable map (.json)</button><button id="png"><i data-lucide="image"></i>Map image (.png)</button></div></div>
+</div>
 </header>
 <main>
 <canvas id="view" aria-label="3D hex terrain editor"></canvas>
+<canvas id="labels" aria-hidden="true"></canvas>
 <canvas id="overlay"></canvas>
 <div id="paintHint" role="status" hidden><span></span><strong></strong></div>
-<nav class="panel" id="tools" aria-label="Map tools"></nav>
-<aside id="palette" class="panel">
-<div class="title"><h2 id="heading">Biomes</h2><button id="hide" aria-label="Collapse panel" title="Collapse panel"><i data-lucide="panel-left-close"></i></button></div>
-<div id="options"></div>
+<aside id="palette" aria-label="Tool options">
+<div id="options" class="panel"></div>
+<button id="hide" aria-label="Collapse panel" title="Collapse panel" aria-controls="options"><i data-lucide="chevron-left"></i></button>
 </aside>
 <button class="panel" id="show" aria-label="Show panel" title="Show panel" hidden><i data-lucide="panel-left-open"></i></button>
 <button class="panel" id="compass" aria-label="Reset north" title="Reset north">
 <svg viewBox="-32 -32 64 64" id="dial"><circle r="29" stroke="#8596a3" stroke-width=".8" fill="none"/><path d="M-29 0h4M29 0h-4M0 29v-4" stroke="#b4c3ce" stroke-width="1.5"/><text text-anchor="middle" y="-16" font-size="12" fill="#fff" font-weight="700">N</text><path d="M0 -12L8 5 0 2 -8 5Z" fill="#ff964e"/><path d="M0 20L8 5 0 2 -8 5Z" fill="#e3edf4"/></svg></button>
-<div id="scale" title="Distance between neighboring hex centers"></div>
+<button id="scale" title="Change distance between neighboring hex centers"></button>
 <section id="controls">
 <button class="panel" id="grid" title="Toggle hex grid (G)" aria-label="Hex grid" aria-pressed="true"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none"><path d="M12 1 17 4V10L12 13 7 10V4ZM7 10L2 13V19L7 22 12 19V13M17 10L22 13V19L17 22 12 19"/></svg></button>
 <div class="panel stack"><button id="plus" title="Zoom in" aria-label="Zoom in"><i data-lucide="plus"></i></button>
 <button id="minus" title="Zoom out" aria-label="Zoom out"><i data-lucide="minus"></i></button>
 <button id="focus" title="Reset view (F)" aria-label="Reset view"><i data-lucide="focus"></i></button></div>
 </section>
-<div id="hint" class="panel"><span><i data-lucide="mouse-pointer-2"></i><b id="action">Drag to paint</b></span><span><i data-lucide="orbit"></i>Right drag to rotate</span><span><i data-lucide="mouse"></i>Scroll to zoom</span></div>
 <div id="mapLoad" class="panel" data-first>
+  <svg class="mist" viewBox="0 0 520 230" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <filter id="washBlur" filterUnits="userSpaceOnUse" x="0" y="0" width="520" height="230">
+        <feGaussianBlur stdDeviation="10 8"/>
+      </filter>
+    </defs>
+    <g filter="url(#washBlur)" fill="#142335">
+      <path opacity=".66" d="M23 115L68 69 152 84 277 62 379 77 461 70 502 118 487 145 508 178 478 189 452 211 381 201 323 219 202 204 126 216 84 199 32 201 16 174 34 146Z"/>
+      <path d="M24 142Q45 114 36 98L97 93 162 105 217 88 310 100 386 85 474 96 492 127 483 160 496 172 452 194 395 192 368 204 277 194 234 206 155 196 77 201 28 177 37 157Z"/>
+    </g>
+  </svg>
   <button type="button" id="rerollLore" aria-label="Roll another mapmaking phrase" aria-describedby="mapLore" title="Roll another mapmaking phrase">
     <svg class="horizon" viewBox="0 0 360 86" fill="none" aria-hidden="true" preserveAspectRatio="none">
       <defs>
@@ -165,8 +180,27 @@
           <stop stop-color="#ffdc97"/><stop offset="1" stop-color="#6bc5c8"/>
         </linearGradient>
         <path id="fir" d="M0 0l-4 11h2l-5 9h3l-6 10h20L4 20h3l-5-9h2z"/>
+        <!-- Feather the opacity of the landscape only. The dragon, peaks
+             and lettering retain sharp detail wherever the mask is solid. -->
+        <filter id="feather" filterUnits="userSpaceOnUse" x="0" y="0" width="360" height="86" color-interpolation-filters="sRGB">
+          <feGaussianBlur stdDeviation="4.6 3.2"/>
+        </filter>
+        <mask id="landscapeWash" maskUnits="userSpaceOnUse" x="0" y="0" width="360" height="86" mask-type="alpha">
+          <g filter="url(#feather)" fill="white">
+            <path d="M14 42 Q23 38 10 31 L31 27 23 21 Q49 22 60 14 L83 16 96 9
+              Q116 15 138 10 L151 12 Q184 5 210 9 L227 12 243 9
+              Q260 15 280 13 L298 19 314 15 311 22 338 25 332 31
+              L351 37 339 43 349 52 325 53 334 60 Q301 58 285 70
+              L261 67 251 73 227 70 Q214 79 197 74 L179 80 152 74
+              Q125 78 108 71 L81 73 72 65 43 67 48 62 19 59 28 53 9 50Z"/>
+            <path opacity=".48" d="M8 38L46 20 81 11 120 16 152 7 203 14 266 8 295 20 342 19
+              332 30 351 48 310 65 293 63 262 74 223 76 196 73 166 79
+              135 72 99 77 67 65 29 69 36 58 13 56 21 47Z"/>
+          </g>
+        </mask>
         <g id="timber"><use href="#fir"/><use href="#fir" transform="translate(11 6) scale(.83)"/><use href="#fir" transform="translate(20 -4) scale(1.16)"/><use href="#fir" transform="translate(32 4) scale(.88)"/></g>
       </defs>
+      <g mask="url(#landscapeWash)">
       <path fill="url(#dawn)" d="M0 0h360v86H0z"/>
       <circle cx="203" cy="41" r="34" fill="#ffcb802a"/><circle cx="203" cy="41" r="26" fill="#ffeaa042"/><circle cx="203" cy="41" r="19" fill="#ffe5a5"/>
       <g class="wisps" fill="#ffefd9" opacity=".71">
@@ -202,6 +236,7 @@
         <circle cx="16" cy="-2" r=".85" fill="#ffb45e"/>
         <path class="fire" fill="#ff882d" d="M21 0q12-7 22 2l-5 1 10 5Q29 7 21 0Z"/>
       </g>
+      </g>
     </svg>
     <span class="loreRow">
       <span id="mapLore"><span>Sketching infinite coastlines…</span></span>
@@ -216,7 +251,7 @@
 <output id="generating" class="panel" role="status" hidden>Updating map…</output>
 <div id="notice" role="status" hidden></div>
 </main>
-<dialog id="dialog" class="panel"><form id="form"><div class="title"><h2></h2><button type="button" aria-label="Close" id="close"><i data-lucide="x"></i></button></div><div id="content"></div><button id="accept" class="primary"></button></form></dialog>
+<dialog id="dialog" aria-labelledby="dialogTitle" class="panel"><form id="form"><div class="title"><h2 id="dialogTitle"></h2><button type="button" aria-label="Close" id="close"><i data-lucide="x"></i></button></div><div id="content"></div><button id="accept" class="primary"></button></form></dialog>
 <input type="file" id="upload" accept=".json,application/json" hidden>
 <script type="module" src="./map-loading.js?v=57"></script>
-<script type="module" id="editorBundle" src="./editor.js?v=57"></script></body></html>
+<script type="module" id="editorBundle" src="./editor.js?v=60"></script></body></html>

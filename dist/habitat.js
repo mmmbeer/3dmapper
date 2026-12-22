@@ -1,5 +1,5 @@
 import {dryGround,frozenGround,climateAt,coverAt,highland,treeline,ease} from './climate.js'
-import {isWater} from './biomes.js'
+import {isWater,barren,wetland} from './biomes.js'
 import {wooded} from './layers.js'
 import {localSegment} from './segments.js'
 import {clamp,hex,key,noise} from './world.js'
@@ -20,12 +20,12 @@ export function habitat(w,cover,wetAt){
     const cold=cover?.frost?.(x,z)??climateAt(w,x,z).cold
     const frost=frozenGround(id)?1:cold
     const desert=dryGround(id)||dry>=.5
-    const marsh=id===6||id===13
+    const marsh=wetland(id)
     const grove=source==='grove'
     const stand=source==='stand'
     // Arid paint contributes scrub locally, never a stand on nearby grass.
     const trees=grove||stand||dryGround(id)&&f?.forest?1:cover?.trees(x,z)??Number(wooded(w,k))
-    const rain=(grove||stand)&&w.climate&&!desert&&!frozenGround(id)&&id!==21?
+    const rain=(grove||stand)&&w.climate&&!desert&&!frozenGround(id)&&id!==21&&(id<23||id===26)?
       climateAt(w,x,z).warm*(1-high):cover?.rain(x,z)??coverAt(w,k,x,z).jungle*(1-high)
     const open=cover?.savanna?.(x,z)??Number(id===21)
     const swamp=cover?.marsh?.(x,z)??Number(marsh)
@@ -39,7 +39,12 @@ export function habitat(w,cover,wetAt){
 // a dry, frozen or exposed site. Random draws are local to one candidate.
 export function plantAt(site,roll,kind){
   const {id,patch,high,growth,dry,frost,desert,marsh,grove,trees,rain,open,swamp,palms,y}=site
-  if(id===15||id===16)return
+  if(id===15||id===16||barren(id))return
+  if(!site.stand&&!grove&&growth&&frost<.6&&dry<.5){
+    if(id===24&&roll<.54*growth)return 'heather'
+    if(id===34&&roll<.51*growth)return 'scrub'
+    if(id===23&&roll<.17*growth)return 'scrub'
+  }
   if(desert){
     if(palms&&roll<.34*trees)return 'palm'
     if(frost>.58||!growth)return
@@ -62,6 +67,7 @@ export function plantAt(site,roll,kind){
     if(!site.stand&&!grove&&growth&&frost>.42&&roll<density+.32*frost*growth)return 'tundra'
     return
   }
+  if(id===25&&frost<.66)return 'conifer'
   if(snow||tundra||frost>.66||y>1.77)return 'snow'
   if(high>.72||frost>.4||id===3)return 'conifer'
   if(id===21)return 'savanna'
@@ -77,6 +83,6 @@ export function plantAt(site,roll,kind){
 // crosses a biome boundary. Other painted crops keep their existing rules.
 export function orchardGround(w,[x,z]){
   const id=w.cells?.[key(...hex(x,z))]
-  return !dryGround(id)&&!frozenGround(id)&&!isWater(id)&&id!==17&&
+  return !barren(id)&&!dryGround(id)&&!frozenGround(id)&&!isWater(id)&&id!==17&&
     (!w.climate||climateAt(w,x,z).cold<.4)
 }

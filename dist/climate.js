@@ -14,12 +14,24 @@ export function climateAt(w,x,z){
   const warm=c.equator===undefined?0:ease((width+.65-Math.abs(row-c.equator))/(width*.75+.5))*(1-cold)
   return {warm,cold}
 }
+// Only the upper tail of natural ridges crosses the temperate snowline.
+// Cold ground and polar zones lower it continuously, even across hex edges.
+export function snowCover(h,warm=0,cold=0,dry=0,variation=0){
+  const line=3.01+1.04*warm+.24*dry-2.04*cold
+  const cap=ease((h+variation-line)/.24)
+  return Math.max(cap,cold*clamp(.16+(h-.47)*.9+variation))
+}
+export function snowyAt(w,x,h,z,id){
+  if(frozenGround(id))return true
+  const {warm,cold}=climateAt(w,x,z)
+  return snowCover(h,warm,cold,Number(dryGround(id)))>.5
+}
 export function coverAt(w,k,x,z){
   const [base,f]=layers(w,k)
   const {warm,cold}=climateAt(w,x,z)
   const id=w.cells[k]
-  const jungle=base===4||base===5||id===12||base===21?0:
-    id===11?1-cold:jungleAt(w,x,z,warm,Number(!!f.forest),Number(base===6))
+  const jungle=dryGround(base)||frozenGround(base)||[21,23,24,25,31,32,34].includes(base)?0:
+    id===11&&f.forest!==false?1-cold:jungleAt(w,x,z,warm,Number(!!f.forest),Number(base===6||base===26))
   return {jungle,cold}
 }
 
@@ -41,5 +53,5 @@ export function jungleAt(w,x,z,warm,forest,marsh){
 
 export const treeline=(y,patch)=>ease((2.08-y+.22*patch)/.65)
 export const highland=(y,patch)=>ease((y-.77-.26*patch)/.52)
-export const dryGround=id=>id===4||id===9||id===14
-export const frozenGround=id=>id===5||id===10||id===12
+export const dryGround=id=>id===4||id===9||id===14||id===27||id===29||id===33
+export const frozenGround=id=>id===5||id===10||id===12||id===30

@@ -307,6 +307,6 @@ export function connectVillages(world,planner,kind,width){
     if(points.length>budget||world.paths.length+added.length>=2500)return {added,complete:false,full:true}
     budget-=points.length
     planner.indexRoad({samples:points.map(vertex),width:roadWeight(width)})
-    added.push({type:'Road',kind,width,routed:true,points})
+    added.push({type:'Road',fine:true,kind,width,routed:true,points})
   }
 }

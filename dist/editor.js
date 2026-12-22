@@ -1,5 +1,5 @@
 import {$,toast} from './editor-dom.js'
-import {hexMiles} from './scale.js'
+import {labelTool} from './label-tool.js'
 import {loadModels} from './models.js'
 
 import {viewport} from './viewport.js'
@@ -18,12 +18,13 @@ const view=viewport(session,canvas,hud,pen,()=>overlay.clear())
 const overlay=createOverlay(session,mode,view,canvas,pen)
 const select=tool=>palette.select(tool)
 const store=mapStore(session,mode,view,overlay,select)
+session.labels=labelTool(session,mode,view,store)
+document.fonts.ready.then(()=>session.labels.draw())
 const files=bindFiles(session,view,store,canvas,select)
 const palette=bindPalette(session,mode,view,overlay,store,canvas,files.openClimate)
 const stroke=createStroke(session,mode,view,overlay,store,canvas,select)
 bindInput(session,mode,view,overlay,store,canvas,select,files.menus,stroke)
 
-$('scale').textContent=hexMiles+' mi / hex'
 window.onresize=view.resize
 view.resize()
 view.land.setPavingScale(mode.pavingScale)

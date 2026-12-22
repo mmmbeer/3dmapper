@@ -15,7 +15,7 @@ export function sampleGrid(x,z,field,n){
 }
 
 export function pondMask(field,network,world,vents){
-  return reservoirs(field,network,world.villages,vents,(x,z)=>world.cells[key(...hex(x,z))]===6)
+  return reservoirs(field,network,world.villages,vents,(x,z)=>[6,26].includes(world.cells[key(...hex(x,z))]))
 }
 
 // Both the worker and the synchronous editor use the same solver.

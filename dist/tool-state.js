@@ -1,15 +1,20 @@
 import {styles} from './roads.js'
-import {isStronghold,defaultRiver,brushNames} from './biomes.js'
+import {isStronghold,brushNames} from './biomes.js'
 
-export const tools=['Terrain','Road','River','Places','Erase','Move']
+export const tools=['Terrain','Road','River','Places','Erase','Move','Label']
+
+// Only new strokes use these defaults. Lake capacity and the reference
+// widths for surface previews and percentages stay on the original scale.
+export const brushRoadWidths=Object.fromEntries(Object.entries(styles).map(([k,s])=>[k,s.width/2]))
+export const brushRiverWidth=.16
 
 export function toolState(session){
   const mode={
     regionPaint:false,townPaint:false,carveValley:true,
-    category:'Land',settlement:'Village',walls:false,placeMode:'build',ruralKind:'Farm',
+    category:'Land',peakLevel:0,settlement:'Village',walls:false,placeMode:'build',ruralKind:'Farm',
     roadKind:'dirt',routing:true,resurfacing:false,spring:false,valley:true,
     tool:'Terrain',removeFeature:false,biome:0,radius:0,erasing:'Paths',
-    widths:{Road:styles.dirt.width,River:defaultRiver},segmentBrush:false
+    widths:{Road:brushRoadWidths.dirt,River:brushRiverWidth},segmentBrush:false
   }
   function moving(){return mode.tool==='Places'&&mode.placeMode==='move'}
   function farming(){return mode.tool==='Places'&&mode.placeMode==='farms'}

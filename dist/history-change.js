@@ -16,6 +16,7 @@ export function groundChange(previous,next){
   if(changed.size)return {layer:'ground',cells:[...changed].map(k=>k.split(',').map(Number))}
 }
 export function historyChange(previous,next){
+  if(previous.hexMiles!==next.hexMiles)return {layer:'world'}
   const terrain=groundChange(previous,next)
   if(terrain)return terrain
   if(!equal(previous.paths,next.paths)||!equal(previous.villages,next.villages))return {layer:'routes'}

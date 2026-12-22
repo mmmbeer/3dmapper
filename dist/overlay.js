@@ -1,3 +1,4 @@
+import {peakLevels} from './peak-levels.js'
 import {$} from './editor-dom.js'
 import {distance} from './landmarks.js'
 import {inside} from './farms.js'
@@ -118,10 +119,12 @@ export function createOverlay(session,mode,view,canvas,pen){
     hint.classList.toggle('blocked',!!reason)
     const w=hint.offsetWidth,h=hint.offsetHeight
     const palette=$('palette')
-    const edge=palette.hidden||view.mobile.matches?5:palette.getBoundingClientRect().right+6
+    const bounds=palette.getBoundingClientRect()
+    const edge=palette.hidden||view.mobile.matches?5:bounds.right+6
     const left=clamp(x-w/2,edge,view.W-w-5)
     let top=y-pad-h
-    if(top<84)top=y+pad
+    const bottom=view.mobile.matches&&!palette.hidden?bounds.top:view.H
+    if(top<5&&y+pad+h<bottom)top=y+pad
     hint.style.left=left+'px'
     hint.style.top=clamp(top,4,view.H-h-5)+'px'
   }
@@ -163,6 +166,10 @@ export function createOverlay(session,mode,view,canvas,pen){
     pendingHover=requestAnimationFrame(()=>{
       pendingHover=null
       if(view.land.pending&&mode.tool!=='Terrain')return
+      if(mode.tool==='Label'){
+        canvas.style.cursor=session.labels.pick(x,y)?'grab':'crosshair'
+        return
+      }
       if(mode.moving())canvas.style.cursor=markers([x,y])?'grab':'default'
       else hover(x,y)
     })
@@ -200,7 +207,7 @@ export function createOverlay(session,mode,view,canvas,pen){
   function segmentCursor(p,mouse){
     const [q,r]=hex(...p),[x,z]=center(q,r)
     const index=segmentIndex(p,q,r)
-    const edit=brush(q,r,0).length?editCell(session.map,key(q,r),mode.biome,mode.removeFeature,mode.category,index):{reason:'Outside the map'}
+    const edit=brush(q,r,0).length?editCell(session.map,key(q,r),mode.biome,mode.removeFeature,mode.category,index,mode.peakLevel):{reason:'Outside the map'}
     const color=edit.reason||mode.removeFeature?'#ff947c':edit.same?'#ffce8e':'#afffc7'
     if(mouse){
       const verb=session.drag?.mode==='edit'&&!mode.removeFeature?'Painted':edit.same?'Already painted':(mode.removeFeature?'Remove ':'Add ')+mode.terrainName(mode.biome).toLowerCase()
@@ -343,7 +350,7 @@ export function createOverlay(session,mode,view,canvas,pen){
     }else if(mode.tool==='Terrain'||mode.tool==='Erase'&&mode.erasing==='Terrain'){
       const cells=brush(...hex(...p),mode.radius)
       const id=mode.tool==='Erase'?7:mode.biome
-      const edits=cells.map(c=>editCell(session.map,key(...c),id,mode.removeFeature,mode.tool==='Terrain'?mode.category:'Erase'))
+      const edits=cells.map(c=>editCell(session.map,key(...c),id,mode.removeFeature,mode.tool==='Terrain'?mode.category:'Erase',undefined,mode.peakLevel))
       const valid=edits.filter(e=>!e.reason)
       const same=edits.every((e,i)=>e.reason||e.same&&!(id===7&&view.land.hasIslet(...cells[i])))
       if(!cells.length)reason='Outside the map'
@@ -351,6 +358,7 @@ export function createOverlay(session,mode,view,canvas,pen){
       else if(same&&(mode.tool==='Erase'||mode.radius>0))reason=mode.tool==='Erase'?'No terrain here':'Already '+brushNames[id].toLowerCase()
       const verb=same?'Regenerate ':mode.category==='Features'?(mode.removeFeature?'Remove ':'Add '):'Paint '
       label=mode.tool==='Erase'?'Erase terrain':verb+mode.terrainName(id).toLowerCase()
+      if(id===3&&(mode.category==='Land'||!mode.removeFeature))label+=' · '+peakLevels[mode.peakLevel]
       if(!reason&&mode.tool==='Terrain')art=tile(id,mode.category==='Features')
       pad+=Math.min(115,scale*.72)
     }else if(mode.tool==='River'&&mode.spring){

@@ -1,3 +1,4 @@
+import {applyHeight,validHeights} from './peak-levels.js'
 import {isLand,refreshShelf} from './shelf.js'
 import {masks,segmentFields,validSegments,changeSegment,localSegment,woods} from './segments.js'
 import {groups, isWater} from './biomes.js'
@@ -7,10 +8,11 @@ import {groups, isWater} from './biomes.js'
 const legacy={
   1:[0,{forest:true}],
   8:[0,{forest:true,relief:2}],9:[4,{relief:2}],10:[5,{forest:true}],
-  11:[0,{forest:true}],12:[0,{}],13:[0,{}],14:[4,{oasis:true}]
+  14:[4,{oasis:true}]
 }
 export function layers(w,k){
   const id=w.cells?.[k]??7
+  if(id===11&&!w.features?.[k])return [11,{forest:true}]
   return legacy[id]??[id,w.features?.[k]??{}]
 }
 export function validFeatures(base,f){
@@ -23,7 +25,8 @@ export function validFeatures(base,f){
   if(groups.Coast.includes(base))return f.volcano===true&&Object.keys(f).length===1
   if(!groups.Land.includes(base)||!validSegments(base,f))return false
   return Object.keys(f).length>0&&Object.entries(f).every(([name,v])=>
-    masks.includes(name)||(name==='relief'?[2,3].includes(v):v===true&&(
+    name==='forest'&&base===11&&v===false?true:
+    name==='heights'?validHeights(base,f):masks.includes(name)||(name==='relief'?[2,3].includes(v):v===true&&(
       name==='forest'||name==='volcano'||name==='oasis'&&base===4&&!f.relief&&!f.volcano)))
 }
 function store(w,k,base,f){
@@ -33,14 +36,33 @@ function store(w,k,base,f){
 }
 export function splitGenerated(w){
   for(const [k,id] of Object.entries(w.cells)){
-    if(legacy[id])store(w,k,legacy[id][0],{...legacy[id][1]})
+    if([11,25,26].includes(id))store(w,k,id,{forest:true})
+    else if(legacy[id])store(w,k,legacy[id][0],{...legacy[id][1]})
   }
   return w
 }
 // A single elevation layer, independent tree cover, and a removable crater.
 // A volcano raises its own cone but remembers the relief under it.
-export function editCell(w,k,id,remove=false,category,index){
+export function editCell(w,k,id,remove=false,category,index,level=0){
+  const edit=changeLayer(w,k,id,remove,category,index)
+  // A bare legacy rainforest ID implies mature canopy. Remember explicit
+  // clearing, including the last segment, without changing the climate.
+  if(edit.base===11&&id===1&&remove&&!edit.f.forest)edit.f.forest=false
+  if(edit.base!==11&&edit.f?.forest===false)delete edit.f.forest
+  return applyHeight(edit,id,remove,category,index,level)
+}
+function changeLayer(w,k,id,remove,category,index){
   const [base,old]=layers(w,k),f={...old}
+  // Composite land brushes write ordinary editable layers. A subsequent
+  // feature stroke can remove the canopy or hills without losing the soil.
+  if(category==='Land'&&legacy[id]&&id!==14){
+    const [soil,cover]=legacy[id]
+    const next={...f,...cover}
+    delete next.oasis;delete next.pools
+    if(cover.forest){delete next.groves;delete next.gaps}
+    if(cover.relief){delete next.hills;delete next.peaks}
+    return {base:soil,f:next,same:base===soil&&JSON.stringify(f)===JSON.stringify(next)}
+  }
   if(category==='Land'||!groups.Features.includes(id)){
     if(!groups.Land.includes(id)){
       const reset=category==='Erase',automatic=w.autoWater?.[k]!==undefined
@@ -48,7 +70,11 @@ export function editCell(w,k,id,remove=false,category,index){
       return {base:id,f:{},same:!old.volcano&&same,reset}
     }
     if(id!==4){delete f.oasis;delete f.pools}
-    return {base:id,f,same:base===id&&![11,12,13].includes(w.cells[k])}
+    if([11,25,26].includes(id)){
+      delete f.gaps;delete f.groves
+      f.forest=true
+    }
+    return {base:id,f,same:base===id&&JSON.stringify(f)===JSON.stringify(old)}
   }
   if(!groups.Land.includes(base)&&!(id===22&&groups.Coast.includes(base)))return {reason:'Paint land first'}
   if(index!==undefined)return changeSegment(base,f,id,remove,index)
@@ -119,5 +145,5 @@ export function landform(w,k,x,z){
 export function wooded(w,k,x,z){
   const f=w.features?.[k]
   if(x!==undefined&&(f?.groves||f?.gaps))return !!(woods(f)&(1<<localSegment(k,x,z)))
-  return !!f?.forest||[1,8,10,11].includes(w.cells?.[k])
+  return !!f?.forest||[1,8,10].includes(w.cells?.[k])||w.cells?.[k]===11&&!f
 }

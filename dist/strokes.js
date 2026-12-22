@@ -1,3 +1,4 @@
+import {roadWeight} from './scale.js'
 import * as T from './lib/three.module.min.js'
 import {clamp} from './world.js'
 
@@ -142,6 +143,7 @@ function extend(paths,piece){
   for(let i=0;i<paths.length;i++){
     const path=paths[i]
     if(path.type!==piece.type||path.width!==piece.width||
+      path.type==='Road'&&roadWeight(path.width,!!path.fine)!==roadWeight(piece.width,!!piece.fine)||
       (path.kind??'dirt')!==(piece.kind??'dirt'))continue
     const p=path.points
     for(const prepend of [false,true])for(const reverse of [false,true]){
