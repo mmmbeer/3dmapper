@@ -1,5 +1,5 @@
 import {styles} from './roads.js'
-import {defaultRiver,brushNames} from './biomes.js'
+import {isStronghold,defaultRiver,brushNames} from './biomes.js'
 
 export const tools=['Terrain','Road','River','Places','Erase','Move']
 
@@ -15,7 +15,7 @@ export function toolState(session){
   function farming(){return mode.tool==='Places'&&mode.placeMode==='farms'}
   function towns(){return mode.tool==='Places'&&mode.placeMode==='build'}
   function regionMode(){
-    return towns()?mode.townPaint||!!session.drag?.autoRegion:farming()&&mode.regionPaint&&['Field','Orchard'].includes(mode.ruralKind)
+    return towns()?!isStronghold(mode.settlement)&&(mode.townPaint||!!session.drag?.autoRegion):farming()&&mode.regionPaint&&['Field','Orchard'].includes(mode.ruralKind)
   }
   const terrainName=id=>mode.category==='Features'?({2:'Hill',3:'Mountain'})[id]??brushNames[id]:brushNames[id]
   const segmentMode=()=>mode.tool==='Terrain'&&mode.category==='Features'&&mode.segmentBrush&&mode.biome!==22

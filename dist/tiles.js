@@ -81,6 +81,7 @@ export function tile(i,feature=false){
   return '<svg class="tile" viewBox="0 0 100 76" aria-hidden="true">'+body+'</svg>'
 }
 export function placeTile(type){
+  if(type==='Castle'||type==='Fort')return strongholdTile(type==='Castle')
   const home=(x,y,s,c)=>`<g transform="translate(${x} ${y}) scale(${s})">`+
     path('M-11 -17H11V0H-11Z','#ffe6b4')+path('M3 -17H11V0H3Z','#d69e64')+
     path('M-15 -14L-5 -26H6L16 -14Z',c)+path('M-3 0V-9H2V0Z','#6e4135')+'</g>'
@@ -115,4 +116,22 @@ export function ruralTile(kind){
     body+='<circle cx="48" cy="30" r="3.5" fill="#6d3828"/>'
   }
   return '<svg class="tile" viewBox="0 0 100 76" aria-hidden="true">'+body+'</svg>'
+}
+function strongholdTile(castle){
+  const light=castle?'#e6deca':'#c49868',shade=castle?'#9d968e':'#78513d'
+  function tower(x,y,h){
+    return `<g transform="translate(${x} ${y})">`+
+      path(`M-8 0V-${h}H8V0Z`,light)+path(`M2 0V-${h}H8V0Z`,shade)+
+      path(`M-3 -9V-${h-4}H0V-9Z`,'#483a3b')+
+      (castle?path(`M-11 -${h}L0 -${h+16}L11 -${h}Z`,'#425575')+
+        path(`M-11 -${h}L0 -${h+16}L3 -${h}Z`,'#708bb1'):
+        path(`M-10 -${h-3}v-8h5v4h4v-4h4v4h3v-4h4v8z`,'#e7bd85'))+'</g>'
+  }
+  return '<svg class="tile" viewBox="0 0 100 76" aria-hidden="true">'+
+    path('M4 49L50 26L96 49V54L50 75L4 54Z','#81573c')+path('M4 49L50 26L96 49L50 70Z','#99af55')+
+    path('M18 46L34 30H66L82 46V54H18Z',shade)+tower(34,42,18)+tower(66,42,18)+
+    (castle?tower(50,43,26):path('M37 43V26H64V43Z','#e4c08e')+path('M33 28L41 17H59L68 28Z','#a24231'))+
+    path('M20 39H80V55H20Z',light)+path('M20 39H80V42H20Z',shade)+tower(23,55,19)+tower(77,55,19)+
+    path('M39 58V36H61V58Z',shade)+path('M43 58V50A7 7 0 0 1 57 50V58Z','#443836')+
+    path('M43 58H57L62 64L50 70L38 64Z','#dcac72')+'</svg>'
 }

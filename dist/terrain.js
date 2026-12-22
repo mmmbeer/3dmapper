@@ -1,3 +1,4 @@
+import {groundDetail,soilMap,landColor,landNormal} from './ground-material.js'
 import {coverSamplers} from './climate.js'
 import {waterSurface} from './water-surface.js'
 import {routeMask} from './route-mask.js'
@@ -54,17 +55,21 @@ export function terrain(scene,events){
   tex.colorSpace=T.SRGBColorSpace
   tex.anisotropy=4
   const mat=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specular:0x000000})
+  const soils=soilMap(fields,N)
   const grid={value:1}, routes={value:tex}
   mat.onBeforeCompile=s=>{
+    s.uniforms.soils={value:soils.map}
+    s.uniforms.soilSize={value:N}
+    s.uniforms.surfaceDetail={value:groundDetail()}
     s.uniforms.grid=grid;s.uniforms.routes=routes
     s.vertexShader='varying vec3 land;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nland=position;')
-    s.fragmentShader='varying vec3 land; uniform sampler2D routes;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader='varying vec3 land; uniform sampler2D routes,soils,surfaceDetail;uniform float soilSize;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     vec2 p=land.xz;
     vec4 trail=texture2D(routes,vec2(p.x,-p.y)/64.+.5);
     if(trail.b>trail.r)trail.a*=smoothstep(.0,.067,land.y);
+    ${landColor}
     diffuseColor.rgb=mix(diffuseColor.rgb,trail.rgb,trail.a);
-    float heat=smoothstep(.69,.95,trail.r)*(1.-smoothstep(.11,.22,trail.b))*trail.a;
     totalEmissiveRadiance+=trail.rgb*heat*.64;
     vec2 period=vec2(1.73205081,3.);
     vec2 a=mod(p+period*.5,period)-period*.5;
@@ -74,7 +79,7 @@ export function terrain(scene,events){
     float line=1.-smoothstep(.0,.8*max(length(fwidth(p)),.002),edge);
     float fade=1.-smoothstep(29.,31.,max(abs(p.x),abs(p.y)));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.85,1.,.93),line*grid*fade*(land.y>.02?.19:.105));
-    `)
+    `).replace('#include <normal_fragment_maps>',landNormal)
   }
   const mesh=new T.Mesh(geometry,mat)
   mesh.receiveShadow=mesh.castShadow=true
@@ -112,6 +117,7 @@ export function terrain(scene,events){
     planner=null
     const land=update(w,awaitingGround?undefined:changes)
     awaitingGround=false
+    soils.refresh()
     vents=land.vents
     coast=land.coast
   }
@@ -214,6 +220,7 @@ export function terrain(scene,events){
     if(list===world.paths&&client.routes(state,data=>{
       if(data.ground){
         adopt(world,data.ground)
+        soils.refresh()
         vents=data.ground.vents
         coast=data.ground.coast
         awaitingGround=false

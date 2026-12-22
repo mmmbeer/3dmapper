@@ -1,6 +1,8 @@
+import {groundDetail} from './ground-material.js'
+import {roadWear} from './road-wear.js'
 import {kit} from './optional-kit.js'
 import * as T from './lib/three.module.min.js'
-import {hex,key,rand,mix,clamp} from './world.js'
+import {hex,key,rand,mix,clamp,noise} from './world.js'
 import {catalog} from './path-models.js'
 import {onBridge} from './bridges.js'
 
@@ -34,7 +36,11 @@ export function tilesAlong(road,world,height,wet,bridges,limit=18000,scale=defau
   }
   function section(s){
     const [x,z]=at(s),[a,b]=at(s-width*.42),[c,d]=at(s+width*.42)
-    const scale=width*.52/Math.max(1e-6,Math.hypot(d-b,c-a))
+    // Vary both shoulders together without moving the saved route. The
+    // footprint stays inside the graded bed and remains shared at seams.
+    const weather=noise(x*4.2,z*4.2,(world.seed??17)+122)-.5
+    const verge=kind==='trail'?.27:source==='dirt'?.20:kind==='gravel'?.13:.045
+    const scale=width*.52*(1+verge*weather)/Math.max(1e-6,Math.hypot(d-b,c-a))
     const u=(d-b)*scale,v=(a-c)*scale
     const h=height(x,z),left=height(x-u,z-v),right=height(x+u,z+v)
     if(!Number.isFinite(h+left+right)||Math.min(h,left,right)<.06||wet(x,z)||wet(x-u,z-v)||wet(x+u,z+v))return
@@ -111,7 +117,7 @@ export function cropSurface(tile,scale){
   return {...tile,xyz:new Uint16Array(vertices),tri:new Uint16Array(faces)}
 }
 
-const tones={stone:[0x81796e,0xcac0ac],snow:[0x9096a0,0xf5f9ff],gravel:[0x907e68,0xd0bfa1],
+const tones={stone:[0x81796e,0xcac0ac],snow:[0x9096a0,0xf5f9ff],gravel:[0xa09481,0xbfb298],
   dirt:[0xc38850,0xc38850],cart:[0xe1b97a,0xe1b97a],trail:[0xc18a53,0xc18a53]}
 // Each instance carries left, center and right ground heights at the start,
 // middle and end. Bend the source mesh with the road and keep its own relief.
@@ -121,8 +127,8 @@ function batch(tile,entries){
   const colors=new Float32Array(xyz.length),[lo,hi]=tones[kind].map(v=>new T.Color(v))
   const tone=new T.Color()
   for(let i=0;i<xyz.length;i+=3){
-    const t=xyz[i+1]/65535
-    tone.copy(lo).lerp(hi,.14+.86*t).multiplyScalar(soil?1:.94+.12*rand(xyz[i]>>13,xyz[i+2]>>13,85)).toArray(colors,i)
+    const t=kind==='gravel'?.66:xyz[i+1]/65535
+    tone.copy(lo).lerp(hi,.14+.86*t).multiplyScalar(soil||kind==='gravel'?1:.94+.12*rand(xyz[i]>>13,xyz[i+2]>>13,85)).toArray(colors,i)
   }
   geo.setIndex(new T.BufferAttribute(tri,1))
   geo.setAttribute('position',new T.BufferAttribute(xyz,3,true))
@@ -163,39 +169,14 @@ function batch(tile,entries){
       vec3 c=sectionPoint(endPose,endGrade,lateral);
 
       vec3 transformed=mix(b,along<0.?a:c,abs(along));
-      float lift=position.y*${soil?'.009':(catalog[tile.kind].relief*1.6).toFixed(3)};
+      float lift=position.y*${soil?'.009':kind==='gravel'?'.006':(catalog[tile.kind].relief*1.6).toFixed(3)};
       transformed.y+=.0015+length(midPose.zw)*lift;
+      ${kind==='gravel'?'transformed.y+=.0005;':''}
       pavement=vec3(transformed.xz,lateral);
     `)
-    // Continuous color across tiles. Avoid highlighting each dirt peak.
-    s.fragmentShader=`
-      varying vec3 pavement;
-      float grain(vec2 p){
-        vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
-        a+=dot(a,a.yzx+33.33);
-        return fract((a.x+a.y)*a.z);
-      }
-      float fleck(vec2 p){
-        vec2 i=floor(p),f=fract(p);
-        f=f*f*(3.-2.*f);
-        return mix(mix(grain(i),grain(i+vec2(1.,0.)),f.x),
-                   mix(grain(i+vec2(0.,1.)),grain(i+vec2(1.)),f.x),f.y);
-      }
-    `+s.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
-      vec2 groundUV=pavement.xy;
-      float mottling=fleck(groundUV*5.7)-.5;
-      float grit=(fleck(groundUV*79.)-.5)*(1.-smoothstep(.004,.018,length(fwidth(groundUV))));
-      float wear=abs(pavement.z)+mottling*.12;
-      diffuseColor.rgb*=1.+.18*mottling+.12*grit;
-      ${soil?`
-        float wheel=1.-smoothstep(.035,.31,abs(wear-.49));
-        float centerWear=1.-smoothstep(.12,.39,wear);
-        diffuseColor.rgb*=1.-.2*smoothstep(.66,1.,wear)+.14*(fleck(groundUV*21.)-.5);
-        ${kind==='cart'?'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.28,.076),centerWear*.8);diffuseColor.rgb*=.94+.25*wheel;':
-          kind==='trail'?'diffuseColor.rgb*=.91+.25*centerWear;':'diffuseColor.rgb*=1.+wheel*(.14+.13*mottling);'}
-      `:''}
-    `)
+    s.uniforms.surfaceDetail={value:groundDetail()}
+    s.fragmentShader='varying vec3 pavement; uniform sampler2D surfaceDetail;\n'+
+      s.fragmentShader.replace('#include <color_fragment>',roadWear(kind))
   }
   const mesh=new T.Mesh(geo,material)
   mesh.receiveShadow=true
@@ -208,9 +189,25 @@ function batch(tile,entries){
 }
 
 // Reuse each cropped mesh until the user changes the paving size.
+// With no local pack, bend a small generated grid over the same three
+// cross sections. All six materials still use the world-space wear shader.
+const ribbons=new Map()
+function ribbon(kind){
+  if(ribbons.has(kind))return ribbons.get(kind)
+  const xyz=[],tri=[]
+  for(let row=0;row<=4;row++)for(let col=0;col<=4;col++){
+    const k=row*5+col
+    xyz.push(Math.round(65535*col/4),32768,Math.round(65535*row/4))
+    if(row&&col)tri.push(k-6,k-1,k-5,k-1,k,k-5)
+  }
+  const tile={kind,xyz:Uint16Array.from(xyz),tri:Uint16Array.from(tri)}
+  ribbons.set(kind,tile)
+  return tile
+}
 const crops=new WeakMap()
 function preparedModel(kind,scale){
   const raw=kit[surfaceFor(kind)]
+  if(!raw)return ribbon(surfaceFor(kind))
   const cached=crops.get(raw)
   if(cached?.scale===scale)return cached.tile
   const tile=cropSurface(raw,scale)
@@ -219,7 +216,6 @@ function preparedModel(kind,scale){
 }
 
 export function paving(scene,net,world,height,wet,bridges,scale=defaultScale){
-  if(!kit.stone)return
   const bins=new Map(),group=new T.Group()
   group.name='Road surfaces'
   let available=18000

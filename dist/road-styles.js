@@ -1,10 +1,10 @@
 // Multipliers on grade, steering, rough ground and local variations in cost.
 // Wide roads favor long sightlines. Walkers can take short, steep bends.
 export const styles={
-  dirt:{name:'Dirt road',width:.18,slope:8,turn:.38,rough:.8,wander:.64,colors:['#805132','#ca854b','#ffda91']},
+  dirt:{name:'Dirt road',width:.18,slope:8,turn:.38,rough:.8,wander:.64,colors:['#805132','#bc8657','#dba569']},
   stone:{name:'Cobblestone',width:.25,slope:12,turn:1.15,rough:1.25,wander:.28,colors:['#514747','#95877b','#e0d7bc']},
   cart:{name:'Cart track',width:.20,slope:10,turn:.6,rough:1,wander:.53,colors:['#79502f','#dab16d','#ad8047']},
-  trail:{name:'Footpath',width:.10,slope:3,turn:.14,rough:.23,wander:1.15,colors:['#724428','#b37943','#efb26a']},
+  trail:{name:'Footpath',width:.10,slope:3,turn:.14,rough:.23,wander:1.15,colors:['#765033','#a77d4b','#d7a467']},
   gravel:{name:'Gravel',width:.22,slope:9,turn:.83,rough:.95,wander:.45,colors:['#69594a','#a89a84','#d6c6a7']},
   snow:{name:'Snow cobble',width:.25,slope:13,turn:1.2,rough:1.32,wander:.23,colors:['#615958','#a39d9d','#fffefa']}
 }
@@ -25,13 +25,15 @@ export function drawRoads(ctx,net){
     ctx.strokeStyle=c
     ctx.stroke(s.line)
   }
-  for(const [index,mult] of [1.34,1.12,.8].entries()){
+  for(const [index,mult] of [1.34,.96,.70].entries()){
+    ctx.globalAlpha=[.22,.42,.77][index]
     for(const s of lines)paint(s,mult,styles[s.kind].colors[index])
     for(const {p,width,kind} of net.junctions){
       ctx.fillStyle=styles[kind].colors[index]
       ctx.beginPath();ctx.arc(...p,width*mult*.66,0,2*Math.PI);ctx.fill()
     }
   }
+  ctx.globalAlpha=.72
   for(const s of lines){
     if(s.kind==='cart'){
       paint(s,.74,'#ffe0a1')
@@ -44,7 +46,7 @@ export function drawRoads(ctx,net){
     if(s.kind==='stone'||s.kind==='snow'){
       paint(s,.76,s.kind==='snow'?'#f5f3ed':'#c1b6a5')
     }
-    if(s.kind==='trail')paint(s,.46,'#e4b071')
+    if(s.kind==='trail')paint(s,.46,'#d59d62')
   }
   ctx.restore()
 }

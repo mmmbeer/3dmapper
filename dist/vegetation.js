@@ -266,6 +266,15 @@ export function vegetation({w,height,trail,models,place,reserved,allowed,wetAt,c
       for(let i=0;i<14;i++){
         let x=cx+rng()*2-1,z=cz+rng()*2-1,y=height(x,z)
         if(trail(x,z)||reserved(x,z))continue
+        if(y>.063&&y<.46&&(id===6||id===13)&&allowed(x,z)){
+          const site=sample(x,y,z)
+          if(site?.marsh&&site.frost<.35&&rng()<.55){
+            const s=.085+rng()*.119
+            if(models)place('reeds',choose([0xe1cf78,0xc9da75,0x8cbe74]),x,y-.012,z,s,s*.78,s*.79,rng()*6)
+            else for(let j=-1;j<=1;j++)place('trunk',0x77863a,x+j*s*.17,y+s*.31,z,s*.035,s*.68,s*.035,0,-j*.26)
+            continue
+          }
+        }
         if(y<.185){
           if(rng()<(id===16||id===15?.84:.38)){
             const s=.035+rng()**3*.16

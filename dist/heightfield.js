@@ -293,7 +293,7 @@ export function heightfield(pos,color){
       const stoneCoast=Math.max(bedrock,clamp((cliffs+shore)*3/sum),summitRock?1:0)
       shoreRock[k]=Math.round(255*stoneCoast)
       col.lerp(slate,face*.68)
-      col.lerp(sand,clamp((.267-h)*9)*(1-stoneCoast)*(1-pool))
+      col.lerp(sand,clamp((.267-h)*9)*(1-stoneCoast)*(1-pool)*(1-.96*swampWeight))
       col.lerp(slate,stoneCoast*clamp((.44-h)*4)).lerp(foam,clamp(1-h*23))
       if(feature&&feature.b!==3)vent*=1.55
       if(vent<1.1){
