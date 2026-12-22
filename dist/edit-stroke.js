@@ -2,7 +2,7 @@ import {landscapes} from './landscape-brushes.js'
 import {drawnRoad,resurface,styles} from './roads.js'
 import {distance} from './landmarks.js'
 import {hex,brush,key,center,reroll} from './world.js'
-import {editCell,paintCell} from './layers.js'
+import {editCell,paintCell,rerollFeature} from './layers.js'
 import {toast} from './editor-dom.js'
 import {spacing as farmSpacing} from './rural.js'
 import {placement} from './placement.js'
@@ -169,7 +169,11 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
         const depthOnly=[7,18,19].includes(old)&&[7,18,19].includes(id)&&
           !session.map.features?.[k]&&!session.map.variants?.[k]&&!edit.reset
         if(!paintCell(session.map,k,edit,submerge)){
-          if(!small&&mode.tool==='Terrain'&&mode.radius===0&&!session.drag.firstCell)session.drag.repeat=[a,b]
+          if(mode.tool==='Terrain'&&!mode.removing()&&edit.same){
+            if(mode.brushLayer()==='Features'){
+              ;(session.drag.repeats??=[]).push({cell:[a,b],id,index})
+            }else if(!mode.radius&&!session.drag.firstCell)session.drag.repeats=[{cell:[a,b]}]
+          }
           session.drag.firstCell=true
           continue
         }
@@ -236,11 +240,19 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
       toast('Planted '+overlay.regionLabel(sample)+'.')
     }
   }
-  function rerollCell(drag){
-    reroll(session.map,key(...drag.repeat))
-    const f=session.map.features?.[key(...drag.repeat)]
-    if(f?.volcano)f.erupted=Date.now()
-    if(!view.land.brushGround?.(session.map))view.land.ground(session.map,[drag.repeat])
+  function rerollCells(drag){
+    const cells=[]
+    for(const {cell,id,index} of drag.repeats){
+      const k=key(...cell)
+      if(id)rerollFeature(session.map,k,id,index)
+      else{
+        reroll(session.map,k)
+        const f=session.map.features?.[k]
+        if(f?.volcano)f.erupted=Date.now()
+      }
+      cells.push(cell)
+    }
+    if(!view.land.brushGround?.(session.map))view.land.ground(session.map,cells)
   }
   function moveMarker(drag){
     const p=drag.destination,id=drag.marker.id
@@ -279,7 +291,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     if(drag.removed?.size)applyErasure(drag.removed)
     if(drag.plots?.length)(session.map.rural??=[]).push(...drag.plots.map(plot=>plot.item))
     if(mode.regionMode()&&drag.samples)commitRegion(drag)
-    if(drag.repeat&&!drag.moved&&store.snapshot()===drag.before)rerollCell(drag)
+    if(drag.repeats&&!drag.moved&&store.snapshot()===drag.before)rerollCells(drag)
     if(drag.marker&&drag.moved)moveMarker(drag)
     if('targetRoad' in drag)applySurface(drag)
     if(drag.path)commitRoute(drag)

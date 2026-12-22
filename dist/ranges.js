@@ -1,6 +1,18 @@
+import {variation,variedSeed} from './feature-variants.js'
 import {center,key,clamp,rand,noise,mix,localSeed} from './world.js'
 import {crestHeight,featureScale} from './peak-levels.js'
 import {featureBins} from './coast.js'
+
+// A higher surface gives way sooner, including on its own side of
+// the boundary. Matching neighbors retain their full shared grade.
+// Keep the original lowland blend below .48 so minor changes in soil
+// height do not alter drainage on otherwise level plains.
+export function terrainGrade({level,relief},id){
+  const h=id===3?.69:level
+  const rise=id===15?.94:id===28?.37:.85*relief
+  const grade=1/(1+1.9*Math.max(0,level+rise-.48))
+  return {grade,h,relief,excess:Math.max(0,h-.48)}
+}
 
 export function peakHeight(x,z,q,r,seed,local,level){
   return crestHeight(1.52+noise(x*.28,z*.28,seed+97)*.67+rand(q,r,local)*.56,level)
@@ -15,7 +27,7 @@ export function rangeBins(w){
   const nodes=new Map(),edges=[],ridges=[]
   for(const k of Object.keys(w.cells)){
     if(w.cells[k]!==3&&w.features?.[k]?.relief!==3)continue
-    const [q,r]=k.split(',').map(Number),[x,z]=center(q,r),s=localSeed(w,k)
+    const [q,r]=k.split(',').map(Number),[x,z]=center(q,r),s=variedSeed(localSeed(w,k),w.cells[k]===3?0:variation(w.features?.[k],'mountain'))
     const levels=w.features?.[k]?.heights,small=w.cells[k]!==3
     const h=peakHeight(x,z,q,r,w.seed,s,levels?.land),scale=small?featureScale(levels?.peak):1
     nodes.set(k,{k,q,r,x:x+.42*(rand(q,r,s+3)-.5),z:z+.42*(rand(q,r,s+2)-.5),h,small,scale})
@@ -67,7 +79,7 @@ export function rangeBins(w){
 
 // Warp the sampling coordinates once for the whole range so branches
 // meet exactly. The same cross section continues through every join.
-export function rangeHeight(parts,x,z,seed,rough){
+export function rangeHeight(parts,x,z,seed,rough,support=1){
   const u=x+.44*(noise(x*.83,z*.83,seed+169)-.5)+.1*rough
   const v=z+.44*(noise(x*.83,z*.83,seed+170)-.5)+.09*rough
   let spurHeight=0,high=0,near=reach,nx=0,nz=0,total=0
@@ -103,7 +115,8 @@ export function rangeHeight(parts,x,z,seed,rough){
   const trough=clamp((.77-Math.sqrt(nx*nx+nz*nz)/(total||1))*1.65)
   const valley=trough*clamp((near-.34)*2.1)
   const relief=high*(1+shoulder*(spur-.45)*.87)+shoulder*spur*.23
-  return Math.max(spurHeight,relief*(1-.66*valley))
+  // Leave a low, irregular skirt outside the main shoulder.
+  return Math.max(spurHeight,relief*(1-.66*valley)*(.055+.945*support**.65))
 }
 
 // Keep the original spine as the primary divide. Smaller peaks flank it

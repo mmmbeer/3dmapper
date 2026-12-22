@@ -115,7 +115,7 @@ export function bindFiles(session,view,store,canvas,select){
       ['plus','Add','Choose a feature and paint over the terrain.'],
       ['tree-pine','Erase forest','Choose Forest under Erase to clear trees from a segment, one hex or seven hexes. The ground stays in place.'],
       ['minus','Remove','Select the feature you want to clear.'],
-      ['layers','Landscape features','Filter Features by landforms, wetlands, vegetation or rock and ice. Paint over any land. Select minus and the same feature to remove just that layer.'],
+      ['layers','Landscape features','Combine features on land. Click again with the same brush and setting to rearrange that feature. Choose Remove to clear only that layer.'],
       ['segment','Local detail','Paint a segment for a small landform or a whole hex for a larger one. Hover or hold a tile to choose its size, density, height or depth.'],
       ['mountain','Peak height','Hover over Mountains or press and hold to compare heights. Choose a height and paint a new or existing mountain. Natural restores the generated height. Snow depends on altitude and climate.'],
       ['mountain','Lava flows','Hover over Volcano or press and hold to set the maximum number of downhill flows.'],

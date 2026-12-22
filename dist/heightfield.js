@@ -1,14 +1,15 @@
+import {patchRelief,localRelief,ventShape} from './feature-relief.js'
 import {reliefBrushes,landscapeSample,applyLandscape} from './landscape-terrain.js'
 import {featureScale} from './peak-levels.js'
 import {featureJoins,joinSurface} from './feature-joins.js'
 import {forestField} from './forest.js'
-import {anchors,segmentAt,patchStrength} from './segments.js'
+import {segmentAt,patchStrength} from './segments.js'
 import {snowCover,climateAt,jungleAt,dryGround,frozenGround,treeline,highland} from './climate.js'
 import {landform} from './layers.js'
 import * as T from './lib/three.module.min.js'
 import {brush,center,key,span,root,noise,rand,localSeed,mix,clamp} from './world.js'
 import {landscapeScale} from './scale.js'
-import {satelliteRise,satellitePeaks,rangeBins,rangeHeight,peakHeight} from './ranges.js'
+import {terrainGrade,satelliteRise,satellitePeaks,rangeBins,rangeHeight,peakHeight} from './ranges.js'
 import {coastPlan,coastBins,binAt} from './coast.js'
 import {surfaces,isWater,lotFloor,wetland as isWetland} from './biomes.js'
 export const resolution=320
@@ -68,28 +69,16 @@ export function heightfield(pos,color){
     const soil=palette[mountain?0:baseId],c=soil.clone(),shade=woodlandTint(baseId)
     if(dry&&f?.forest)c.lerp(shade,.66)
     const dx=(rand(q,r,seed+3)-.5)*.69,dz=(rand(q,r,seed+2)-.5)*.72
-    // Center the bowl on a vertex so the summit cannot fall between
-    // triangles. The molten surface stays just below the rock lip.
-    const vent=rim?{x:Math.round((x+dx*.15)/step)*step,z:Math.round((z+dz*.15)/step)*step,
-      seed,flowLimit:f.flowLimit,since:f.erupted,radius:mountain?.48:.39,floor:mountain?.29:.21,level:rim-.038}:null
-    // Store the small landforms once per edited cell, outside the mesh loop.
-    const patches=[]
-    const mask=f?.hills|f?.peaks|f?.pools
-    if(mask)anchors.forEach(([u,v],i)=>{
-      const bit=1<<i
-      if(!(mask&bit))return
-      // Anchor small pools to a vertex so even the smallest has visible water.
-      const pool=!!(f.pools&bit)
-      patches.push({x:pool?Math.round((x+u)/step)*step:x+u,
-        z:pool?Math.round((z+v)/step)*step:z+v,pool,peak:f.peaks&bit?featureScale(f.heights?.[i]):0})
-    })
+    const vent=ventShape(f,x,z,seed,step,dx,dz,mountain,rim)
+    const amplitude=1.1+rand(q,r,seed)*1.65
+    const shapeLocal=localRelief(f,x,z,seed,step,dx,dz,amplitude)
     const relief=mountain?peak:f?.relief===3?.91*scale:baseId===2||f?.relief===2?.52:0
     const summits=detailScale.extra&&relief&&!vent?satellitePeaks(x,z,seed,detailScale.extra,relief,step):null
-    return cells[idx(q,r)]={x,z,b,vent,summits,paints:reliefBrushes(f?.landscape,x,z,seed),patches,groves:f?.groves,gaps:f?.gaps,baseId,cleared:f?.forest===false,variant:world.variants?.[k]?seed:null,h:mountain?.69:shape.level,relief:shape.relief,
+    return cells[idx(q,r)]={x,z,b,vent,summits,paints:reliefBrushes(f,x,z,seed),shapeLocal,groves:f?.groves,gaps:f?.gaps,baseId,cleared:f?.forest===false,variant:world.variants?.[k]?seed:null,...terrainGrade(shape,baseId),
       temperate:baseId>=23&&![26,27,29,30,33].includes(baseId),
       lowland:!water&&shape.relief<.25&&b!==15&&b!==16&&!f?.volcano,
       water,depthScale,c,dry,rim,island,scale,local:f?.relief,soil,shade,cold:frozenGround(baseId),
-      dx,dz,peak:1.1+rand(q,r,seed)*1.65}
+      dx,dz,peak:amplitude}
   }
   const col=C(0)
   function compute(i,j,bedOnly=false){
@@ -101,6 +90,7 @@ export function heightfield(pos,color){
     let depthChange=0,h=0,rr=0,g=0,b=0,sum=0,satellite=0,peaks=0,stone=0,relief=0,land=0
     let lavaWeight=0,dunes=0,mesa=0,gullies=0,glacier=0,temperate=0
     let lowland=0,waterDist2=bankReach**2
+    let local=0,narrow=0,wide=0,crest=0,rugged=0,wall=0
     const forest=woods.density(x,z)
     let vent=Infinity,cap=0,rain=0,feature,facet=0
     let painted,tint,tintWeight=0,woodChange=0,wetland=0,grass=0,cliffs=0,shore=0,desert=0,coral=0,pool=0,cold=0,support=0,weightSum=0
@@ -109,19 +99,27 @@ export function heightfield(pos,color){
       for(let a=q-1;a<=q+1;a++){
         const cell=cells[idx(a,y)]??setCell(a,y,world.cells[key(a,y)]??7)
         const dx=u-cell.x,dz=v-cell.z
-        // Use unwarped distance for broad coastal grades. Fine noise
-        // should move the waterline without pulling a whole ridge with it.
+        // Use unwarped distance for broad coastal grades.
         const dist2=(x-cell.x)**2+(z-cell.z)**2
         const radial=Math.max(0,1-dist2/5.76)**2
         if(cell.water&&cell.baseId!==17)waterDist2=Math.min(waterDist2,dist2)
         weightSum+=radial
         if(!cell.water)support+=radial
+        // Keep the broad color blend, but let lower land take over the
+        // grade before the shared edge. Water retains its coastal profile.
+        if(!cell.water&&dist2<2.4){
+          const w=(1-dist2/2.4)**3*cell.grade
+          local+=w;narrow+=w*cell.excess
+          if(cell.baseId===3)crest+=w
+          if(cell.relief)rugged+=w
+          if(cell.baseId===15||cell.baseId===28)wall+=w
+        }
         let f=1-(dx*dx+dz*dz)/4.25
         if(f<=0)continue
         f=f*f*f
         sum+=f;h+=cell.h*f;depthChange+=cell.depthScale*f
         if(!cell.water){
-          land+=f
+          land+=f;wide+=cell.excess*f
           if(cell.lowland)lowland+=f
           const cover=cell.dry||cell.baseId===32?0:forest*(cell.cold?.54:.82)
           rr+=mix(cell.c.r,cell.shade.r,cover)*f
@@ -161,19 +159,15 @@ export function heightfield(pos,color){
         }
         if(cell.paints&&dist2<1&&!painted)painted=landscapeSample(cell,x,z,rough,detail,step)
         if(cell.summits&&dist2<1.8)satellite=Math.max(satellite,satelliteRise(cell.summits,x,z))
-        for(const patch of cell.patches){
-          const d=Math.hypot(x-patch.x,z-patch.z)
+        for(const patch of cell.shapeLocal.patches){
+          const d=Math.hypot((x-patch.x)*patch.stretch,(z-patch.z)/patch.stretch)
           if(d>.52)continue
           if(patch.pool)pool=Math.max(pool,clamp((.34-d)*6))
-          else if(!cell.vent){
-            const t=clamp(1-d/(.455+.078*rough+.042*detail))
-            const height=patch.peak?.59*patch.peak*t**1.12:.205*t*t*(3-2*t)
-            facet=Math.max(facet,height*(.89+.073*cell.peak))
-          }
+          else if(!cell.vent)facet=Math.max(facet,patchRelief(patch,d,rough,detail,cell.peak))
         }
         if(cell.b===14){
           // Keep tiny features anchored even when the surrounding sea or sand changes.
-          const t=Math.hypot((x-cell.x+.13*m)*.87,z-cell.z+.08*rough)
+          const t=Math.hypot((x-cell.x-cell.shapeLocal.u+.13*m)*.87,z-cell.z-cell.shapeLocal.v+.08*rough)
           pool=Math.max(pool,clamp((.84-t)*2.52))
         }
         if(cell.vent){
@@ -184,11 +178,11 @@ export function heightfield(pos,color){
           }
           cap=Math.max(cap,cell.rim-2.05*Math.max(0,d-.38)+.23*rough+.12*detail)
         }else if(cell.local){
-          const d=Math.hypot(x-cell.x-cell.dx*.31,z-cell.z-cell.dz*.31)
+          const d=Math.hypot(x-cell.x-cell.shapeLocal.dx,z-cell.z-cell.shapeLocal.dz)
           if(d<.76){
             const peak=cell.local===3
             const t=clamp(1-d/(.66+.13*rough+.07*detail))
-            const height=(peak?.74*cell.scale:.33)*(cell.island?.64:1)*(.82+.11*cell.peak)
+            const height=(peak?.74*cell.scale:.33)*(cell.island?.64:1)*(.82+.11*cell.shapeLocal.peak)
             facet=Math.max(facet,height*(peak?t**1.16:t*t*(3-2*t)))
           }
         }
@@ -208,13 +202,20 @@ export function heightfield(pos,color){
       pool=Math.max(pool,shared.pool)
       facet=Math.max(facet,shared.rise)
     }
+    if(local){
+      h-=Math.max(0,wide-land*narrow/local)
+      peaks*=.09+.91*rugged/local
+      const ledge=Math.min(1,1.42*wall/local)
+      cliffs*=ledge
+      mesa*=ledge
+    }
     const ridge=ranges.get(bin)
     if(ridge&&land){
       // Taper exposed slopes from the crest down to the sea. A broad
       // land shoulder carries more relief than an isolated headland.
       const shoulder=clamp((support/weightSum-.16)/.84)
       const weight=shoulder*clamp((land/sum-.21)*2)
-      const rise=rangeHeight(ridge.items,x,z,seed,rough)*weight
+      const rise=rangeHeight(ridge.items,x,z,seed,rough,local?crest/local:1)*weight
       peaks=Math.max(peaks,rise)+.25*Math.min(peaks,rise)
       stone=Math.max(stone,rise*.24)
     }
@@ -262,8 +263,8 @@ export function heightfield(pos,color){
     // Reshape only the shared face. Preserve the summit, vegetation and
     // neighboring valley. Use the strongest face where two edges meet.
     let face=0,rise=0,contribution=0,bedrock=0,summit=0,summitRock=false
-    const local=bins.get(bin)
-    if(local)for(const part of local.items){
+    const coastBin=bins.get(bin)
+    if(coastBin)for(const part of coastBin.items){
       const dx=x-part.x,dz=z-part.z
       if(part.radius){
         const ca=Math.cos(part.angle),sa=Math.sin(part.angle)

@@ -1,3 +1,4 @@
+import {divertCoast,saddleDepth} from './coastal-routing.js'
 import {outlet} from './river-mouth.js'
 import {deltaGuard,fan} from './delta.js'
 // River geometry is derived, never serialized. Keep hand-drawn strokes as
@@ -154,22 +155,29 @@ function directReaches(nodes,edges){
   for(let i=0;i<count;i++)for(const {b} of nodes[i].down)if(--b.pending===0)nodes[count++]=b
 }
 
-function network(lines,height,ocean,water){
+function network(lines,height,ocean,water,villages){
   connect(lines,height,water)
   const crossings=new Set()
-  for(const line of lines){
-    reachSea(line,height,ocean)
+  let diverted=false
+  for(let i=0;i<lines.length;i++){
+    reachSea(lines[i],height,ocean)
+    const line=divertCoast(lines[i],height,ocean,villages,water)
+    diverted||=line!==lines[i]
+    lines[i]=line
     // A route explicitly drawn between water bodies owns its course,
     // including shallow dry depressions between the two banks.
     const a=line[0],b=line.at(-1)
     if(height(a.x,a.z)<=.001&&height(b.x,b.z)<=.001)crossings.add(a.path)
   }
+  // A new outlet can cross a neighboring channel. Join it before
+  // computing flow, widths, deltas and lake spillways.
+  if(diverted&&lines.length>1)connect(lines,height,water)
   const nodes=[],edges=[],seen=new Set()
   function node(p){
     p=root(p)
     if(!p.node){
       const {x,z}=p,h=height(x,z)
-      p.node={x,z,h,sea:ocean(x,z),adj:[],up:[],down:[],cost:Infinity,id:nodes.length,
+      p.node={x,z,h,diverted:p.diverted,sea:ocean(x,z),adj:[],up:[],down:[],cost:Infinity,id:nodes.length,
         flow:0,run:0,bed:h,ends:0}
       nodes.push(p.node)
     }
@@ -275,11 +283,11 @@ function network(lines,height,ocean,water){
 
 function point(p,width,seed,flow=p.flow){
   const variation=1+.10*(noise(p.x*2,p.z*2,seed+113)-.5)
-  return {x:p.x,z:p.z,h:p.h,bed:p.bed,estuary:p.estuary??0,bend:p.bend??0,width:Math.min(1.75,width*variation),flow}
+  return {x:p.x,z:p.z,h:p.h,bed:p.bed,diverted:p.diverted,estuary:p.estuary??0,bend:p.bend??0,width:Math.min(1.75,width*variation),flow}
 }
 export function rivers(paths,height,ocean,seed=931,villages=[],water,world){
   const lines=paths.filter(p=>p.type==='River'&&p.points.length>=2).map(samples)
-  const {edges}=network(lines,height,ocean,water)
+  const {edges}=network(lines,height,ocean,water,villages)
   const branches=[]
   let guard
   for(const e of edges){
@@ -325,13 +333,17 @@ export function carve(channels,base,positions,n=320){
     const half=p.width*.5,reach=half+shoulder+.10*ease(p.h-.6)
     const x=(32+p.x)/step,z=(32+p.z)/step,r=reach/step
     const floor=Math.max(.092*(1-(p.estuary??0)),Math.min(p.h,p.bed)-depth)
-    const maxCut=depth+.025+.05*p.width
+    // On a diverted reach only, grade shallow saddles within the
+    // search tolerance. Never cut the high bank to the river level.
+    const grade=p.diverted&&p.h>p.bed
+    const maxCut=depth+(grade?saddleDepth:.025+.05*p.width)
+    const core=grade?Math.max(.13,half*.67):half*.67
     for(let j=Math.max(0,Math.ceil(z-r));j<=Math.min(n,z+r);j++)
     for(let i=Math.max(0,Math.ceil(x-r));i<=Math.min(n,x+r);i++){
       const k=i+j*stride
       const d=Math.hypot(x-i,z-j)*step
       if(d>reach||base[k]<=floor)continue
-      const falloff=ease((d-half*.67)/(reach-half*.67))
+      const falloff=ease((d-core)/(reach-core))
       const cut=mix(Math.max(floor,base[k]-maxCut),base[k],falloff)
       if(cut<positions.getY(k))positions.setY(k,cut)
     }

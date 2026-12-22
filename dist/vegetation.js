@@ -1,3 +1,4 @@
+import {variation,variedSeed} from './feature-variants.js'
 import {landscapeScenery} from './landscape-scenery.js'
 import {landscapeScale} from './scale.js'
 import {forestField} from './forest.js'
@@ -157,7 +158,8 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
     }
     const y=height(x,z)
     if(y<.12||(y>2.2&&!alpine&&id!==32))return
-    seed=rand(i,j,localSeed(w,k)+528)*2**31|0
+    const shift=f?.variations?.forest?variation(f,'forest',localSegment(k,x,z)):0
+    seed=rand(i,j,variedSeed(localSeed(w,k),shift)+528)*2**31|0
     serial=0
     if(rng()>=cover)return
     const site=sample(x,y,z,'stand')
@@ -240,7 +242,7 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
           const bit=1<<i,pool=feature.pools&bit
           if(!pool&&(!arid||!(feature.groves&bit)))continue
           // Independent seeds keep every other patch fixed during a stroke.
-          seed=original;serial=1100+i*200
+          seed=variedSeed(original,variation(feature,pool?'oasis':'forest',i));serial=1100+i*200
           const phase=rng()*6
           let planted=0
           for(let j=0;j<12&&planted<3;j++){
@@ -263,11 +265,14 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
         seed=original;serial=0
       }
       if(id===14){
+        const original=seed
+        seed=variedSeed(seed,variation(feature,'oasis'))
         for(let i=0;i<5;i++){
           const a=i*1.257+.23*rng(),d=.59
           const x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d,y=height(x,z)
           if(sample(x,y,z,'oasis')?.palms&&allowed(x,z))palm(x,y,z,.49+.17*rng())
         }
+        seed=original
         if(!forest)return
       }
       const distribution=seed
