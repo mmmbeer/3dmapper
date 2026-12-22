@@ -1,3 +1,4 @@
+import {driftName} from './feature-sites.js'
 import {brushTint} from './landscape-brushes.js'
 import {peakLevels} from './peak-levels.js'
 import {$} from './editor-dom.js'
@@ -213,7 +214,7 @@ export function createOverlay(session,mode,view,canvas,pen){
     const edit=brush(q,r,0,session.map).length?editCell(session.map,key(q,r),mode.brushId(),mode.removing(),mode.brushLayer(),index,mode.peakLevel,mode.flowLimit,mode.landscapeLevels):{reason:'Outside the map'}
     const color=edit.reason||mode.removing()?'#ff947c':edit.same?'#ffce8e':'#afffc7'
     if(mouse){
-      const verb=session.drag?.mode==='edit'&&!mode.removing()?'Painted':(edit.same?'Regenerate ':mode.removing()?'Remove ':'Add ')+mode.terrainName(mode.brushId()).toLowerCase()
+      const verb=session.drag?.mode==='edit'&&!mode.removing()?'Painted':(edit.same?'Regenerate ':mode.removing()?'Remove ':'Add ')+(mode.brushId()===39?driftName(edit.base):mode.terrainName(mode.brushId())).toLowerCase()
       badge(mouse,verb+' · 1/7 hex',edit.reason,'',session.drag?.positioning?78:34)
     }
     pen.save()
@@ -313,7 +314,7 @@ export function createOverlay(session,mode,view,canvas,pen){
     const isHex=mode.groundBrush()
     const tiles=isHex?brush(...hex(...p),mode.radius,session.map):[p]
     for(let t of tiles){
-      if(mode.tool==='Terrain'&&(mode.category==='Features'||mode.biome===51)&&editCell(session.map,key(...t),mode.biome,mode.removing()).reason)continue
+      if(mode.tool==='Terrain'&&(mode.category==='Features'||mode.biome===51)&&editCell(session.map,key(...t),mode.biome,mode.removing(),mode.brushLayer(),undefined,mode.peakLevel,mode.flowLimit,mode.landscapeLevels).reason)continue
       pen.beginPath()
       const [x,z]=isHex?center(...t):t
       for(let j=0;j<36;j++){
@@ -360,7 +361,7 @@ export function createOverlay(session,mode,view,canvas,pen){
       else if(!valid.length)reason=edits[0].reason
       else if(same&&(mode.tool==='Erase'||mode.radius>0&&mode.category!=='Features'&&id!==51))reason=mode.tool==='Erase'?'No terrain here':'Already '+brushNames[id].toLowerCase()
       const verb=same?'Regenerate ':mode.category==='Features'||id===51?(mode.removing()?'Remove ':'Add '):'Paint '
-      label=mode.tool==='Erase'?'Erase '+mode.erasing.toLowerCase():verb+mode.terrainName(id).toLowerCase()
+      label=mode.tool==='Erase'?'Erase '+mode.erasing.toLowerCase():verb+(id===39&&valid.length===1?driftName(valid[0].base):mode.terrainName(id)).toLowerCase()
       if(id===3&&(mode.category==='Land'||!mode.removing()))label+=' · '+peakLevels[mode.peakLevel]
       if(!reason&&mode.tool==='Terrain')art=tile(id,mode.category==='Features',mode.landscapeLevels[id])
       pad+=Math.min(115,scale*.72)

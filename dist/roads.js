@@ -1,3 +1,4 @@
+import {onCrater} from './feature-clearance.js'
 import {reliefAt} from './relief.js'
 import {landform,wooded} from './layers.js'
 import {inside} from './outlines.js'
@@ -25,6 +26,10 @@ for(let x=-3;x<=3;x++)for(let z=-3;z<=3;z++){
 const at=(x,z)=>x+half+(z+half)*size
 const coord=i=>[(i%size-half)*step,(Math.floor(i/size)-half)*step]
 export function roadPlanner(world,height,channels=[],network=roadNetwork(world.paths)){
+  if(Object.values(world.features??{}).some(f=>f.volcano)){
+    const ground=height
+    height=(x,z)=>onCrater(world,x,z)?0:ground(x,z)
+  }
   const saddle=new Float32Array(total),exposure=new Float32Array(total)
   const river=new Float32Array(total),grades=new Float64Array(total).fill(NaN)
   const cost=new Float32Array(total),rough=new Float32Array(total),variation=new Float32Array(total)
@@ -61,7 +66,7 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
     if(h>.022){
       const cell=key(...hex(x,z))
       const b=landform(world,cell,x,z)??7
-      rough[i]=surfaces[b].cost+(b===3&&wooded(world,cell,x,z)?.4:0)
+      rough[i]=Math.max(surfaces[b].cost,surfaces[world.cells?.[cell]]?.cost??0)+(b===3&&wooded(world,cell,x,z)?.4:0)
       variation[i]=noise(x*.52,z*.52,world.seed+318)**2
       // Sample beyond individual mesh facets. Favor notches with high
       // shoulders and two descending approaches over exposed ridge tops.

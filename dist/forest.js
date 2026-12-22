@@ -1,3 +1,4 @@
+import {unsuitable} from './feature-sites.js'
 import {variedSeed,variation} from './feature-variants.js'
 import {landscapeScale} from './scale.js'
 import {anchors,full,segmentAt,localSegment} from './segments.js'
@@ -25,7 +26,7 @@ export function forestField(w){
   }
   for(const k of Object.keys(w.cells).sort()){
     const f=w.features?.[k]
-    if(!f?.groves&&!wooded(w,k))continue
+    if(f?.groves?unsuitable(w.cells[k],'forest'):!wooded(w,k))continue
     if(dryGround(w.cells[k])&&f?.relief!==3&&!f?.peaks)continue
     const [x,z]=center(...k.split(',').map(Number)),seed=localSeed(w,k)
     if(f?.variations?.forest)shifts.set(k,f)

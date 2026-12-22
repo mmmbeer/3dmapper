@@ -38,7 +38,8 @@ export function contours(n,values,level,project,height=0,cells){
     if(!edges.has(id)){
       const t=(level-values[a])/(values[b]-values[a])
       const x=a%stride+t*(b%stride-a%stride),z=(a+t*(b-a)-x)/stride
-      edges.set(id,{p:project(x*step-span/2,z*step-span/2,height),links:[]})
+      const y=typeof height==='number'?height:height[values[a]>0?a:b]
+      edges.set(id,{p:project(x*step-span/2,z*step-span/2,y),links:[]})
     }
     return edges.get(id)
   }
@@ -80,7 +81,7 @@ export function regionalMap(world,view){
   const {project,width,height,north}=framing(view)
   const {fields,vents,n,roads:strokes}=land.cartography(),step=span/n
   const ground=(x,z)=>project(x,z,land.elevation(x,z))
-  const sea=contours(n,fields.depthBelow,0,project)
+  const sea=contours(n,fields.depthBelow,0,project,fields.base)
   const lakes=land.lakes.flatMap(l=>contours(n,fields.base,l.surface,project,l.surface,l.cells))
   const water=[],marks=[],places=[],labels=[],wash=[],fieldsOnMap=[],ridges=[]
   const within=(p,pad=0)=>p.visible&&p.x>=-pad&&p.y>=-pad&&p.x<=width+pad&&p.y<=height+pad
@@ -94,7 +95,7 @@ export function regionalMap(world,view){
   // Displace candidates inside their grid square so rows never form.
   for(let j=1;j<n;j++)for(let i=1;i<n;i++){
     const k=i+j*(n+1),h=fields.base[k]
-    if(h<.025)continue
+    if(h<.025||fields.pond?.[k])continue
     const x=(i-n/2)*step,z=(j-n/2)*step
     const a=project(x,z,h)
     if(!within(a,Math.min(a.scale*1.2,450)))continue
@@ -194,14 +195,14 @@ export function regionalMap(world,view){
       if(p.peak)summit(p.x,p.z,.52*p.peak,salt)
       else mark(p.pool?'palms':'hill',ground(p.x,p.z),clamp(ground(p.x,p.z).scale*.44,8,92),salt,{snow})
     }
-    for(const {name,levels,main,parts} of reliefBrushes(f,x,z,s)??[]){
+    for(const {name,levels,main,parts} of reliefBrushes(f,x,z,s,id)??[]){
       // Ponds are already outlined by their actual water contour.
       if(name==='pond')continue
       for(let i=0;i<7;i++){
         if(!levels[i+1])continue
         const whole=levels[0]&&levels.slice(1).every(Boolean),{ox,oz}=parts?.[i]??main
         const p=ground(x+anchors[i][0]+ox,z+anchors[i][1]+oz)
-        mark(name,p,clamp(p.scale*(whole?.85:.37)*(.6+.2*levels[i+1]),9,140),salt+i)
+        mark(name==='drifts'&&snow?'snowdrift':name,p,clamp(p.scale*(whole?.85:.37)*(.6+.2*levels[i+1]),9,140),salt+i)
         if(whole)break
       }
     }

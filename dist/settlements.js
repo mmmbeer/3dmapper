@@ -1,3 +1,4 @@
+import {onCrater} from './feature-clearance.js'
 import {landform} from './layers.js'
 import {stronghold} from './strongholds.js'
 import {fortify} from './fortifications.js'
@@ -26,7 +27,7 @@ export function chooseSites(world,net,height,river,canBuild,walled){
   const candidates=[]
   for(const k of Object.keys(world.cells)){
     const id=landform(world,k)
-    if(isWater(id)||barren(id)||[3,5,6,14,15,16,17,26].includes(id))continue
+    if(barren(world.cells[k])||world.cells[k]===5||isWater(id)||barren(id)||[3,5,6,14,15,16,17,26].includes(id))continue
     const [q,r]=k.split(',').map(Number),p=center(q,r),h=height(...p)
     if(h<siteFloor||h>1.28||river(...p)||Math.max(...p.map(Math.abs))>29.6)continue
     const grade=ring(p,.62,8).reduce((m,v)=>Math.max(m,Math.abs(height(...v)-h)),0)
@@ -60,6 +61,10 @@ export function planPlaces(w,net,height,occupied,river,water={}){
 // Fields and landmark positions depend on the streets. Streets do not
 // depend on those layers, so retain the clean district plan between edits.
 export function planDistricts(w,net,height,occupied,river,water){
+  if(w.features&&(w.villages.length||water.focus)){
+    const ground=height
+    height=(x,z)=>onCrater(w,x,z)?0:ground(x,z)
+  }
   const districts=[]
   // Keep the derived geometry for each site together. A hover can then
   // check adjacent parcels without replanning every town on every frame.

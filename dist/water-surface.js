@@ -1,12 +1,13 @@
 import * as T from './lib/three.module.min.js'
 import {shoreline} from './shoreline.js'
 import {waveExposure} from './wave-exposure.js'
+import {iceLayer} from './ice-layer.js'
 import {waterMaterial} from './water-shader.js'
 
 // Share terrain positions so the water tracks coast edits, lake levels
 // and new basalt. Keep wave displacement on the GPU, out of the height
 // samples used for picking, navigation, settlement and river generation.
-export function waterSurface(scene,terrain,depth,atlas,n,shoreRock,shoreDepth=depth){
+export function waterSurface(scene,terrain,depth,atlas,n,shoreRock,shoreDepth=depth,pond){
   const geometry=new T.BufferGeometry()
   const position=terrain.attributes.position
   const bed=new T.BufferAttribute(depth,1)
@@ -20,6 +21,8 @@ export function waterSurface(scene,terrain,depth,atlas,n,shoreRock,shoreDepth=de
   geometry.setAttribute('depthBelow',bed)
   geometry.setAttribute('connected',sea)
   geometry.setAttribute('pool',pool)
+  const raised=new T.BufferAttribute(pond??new Uint8Array(position.count),1)
+  geometry.setAttribute('raised',raised)
   geometry.setIndex(terrain.index.clone())
   geometry.boundingSphere=terrain.boundingSphere
   const mesh=new T.Mesh(geometry,waterMaterial(atlas))
@@ -28,6 +31,7 @@ export function waterSurface(scene,terrain,depth,atlas,n,shoreRock,shoreDepth=de
   mesh.renderOrder=-1
   mesh.visible=false
   scene.add(mesh)
+  const ice=iceLayer(mesh,n)
 
   // Cull inland views without projecting every sample or scheduling
   // animation frames when no part of the water layer can be visible.
@@ -58,7 +62,7 @@ export function waterSurface(scene,terrain,depth,atlas,n,shoreRock,shoreDepth=de
       shore.needsUpdate=exposure.needsUpdate=sea.needsUpdate=true
     }
     sea.array=connected
-    bed.needsUpdate=true
+    bed.needsUpdate=raised.needsUpdate=true
     bounds.length=0
     for(let z=0;z<=n;z+=block)for(let x=0;x<=n;x+=block){
       let wet=false
@@ -71,7 +75,7 @@ export function waterSurface(scene,terrain,depth,atlas,n,shoreRock,shoreDepth=de
       if(!wet)continue
       bounds.push(new T.Box3(
         new T.Vector3((x-1)*step-32,-.02,(z-1)*step-32),
-        new T.Vector3((x+block)*step-32,.16,(z+block)*step-32)))
+        new T.Vector3((x+block)*step-32,1.7,(z+block)*step-32)))
     }
   }
   function visible(camera){
@@ -80,8 +84,8 @@ export function waterSurface(scene,terrain,depth,atlas,n,shoreRock,shoreDepth=de
     return bounds.some(box=>frustum.intersectsBox(box))||lakeBounds.some(box=>frustum.intersectsBox(box))
   }
   return {
-    refresh,visible,
-    refreshDepth(){bed.needsUpdate=true},
+    refresh,visible,ice,
+    refreshDepth(){bed.needsUpdate=true;ice.refresh()},
     hide(){mesh.visible=false},
     update(seconds){mesh.material.uniforms.seconds.value=seconds}
   }

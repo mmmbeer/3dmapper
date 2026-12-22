@@ -35,7 +35,7 @@ export function townGrade(site,world,natural,protectedBank,n,carve,level){
 
 // All height and color inputs are read-only. This pass can run identically
 // on a worker or during an immediate synchronous export.
-export function shapeMesh(world,{base,dryColors,arid},{channels,network,water},N,footprint){
+export function shapeMesh(world,{base,dryColors,arid,pond},{channels,network,water},N,footprint){
   const stride=N+1,step=64/N
   const heights=base.slice(),pos=lattice(heights,N)
   const color=new T.BufferAttribute(dryColors.slice(),3),col=C(0)
@@ -66,6 +66,11 @@ export function shapeMesh(world,{base,dryColors,arid},{channels,network,water},N
       else if(!wet[k])col.copy(shallows)
       else continue
       color.setXYZ(k,col.r,col.g,col.b)
+    }
+    if(pond)for(let k=0;k<pond.length;k++)if(pond[k]){
+      heights[k]=base[k]
+      protectedBank[k]=1
+      if(footprint)footprint[k]=1
     }
     natural.set(heights)
     for(const {samples} of channels)for(const p of samples){

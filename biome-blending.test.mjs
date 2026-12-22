@@ -30,6 +30,15 @@ test('Land, cover and relief can be applied in either order and removed independ
   for(const id of Object.values(groups).flat())assert(!tile(id).includes('undefined'))
   for(const base of groups.Land)for(const relief of [2,3]){
     const a=plain(base),b=plain(base)
+    if([15,16,27,29,30,31,33].includes(base)){
+      assert.match(editCell(a,'0,0',1).reason,/trees/)
+      assert(apply(a,relief))
+      assert.match(editCell(a,'0,0',1).reason,/trees/)
+      assert(!wooded(a,'0,0'))
+      assert(apply(a,relief,true))
+      assert.equal(landform(a,'0,0'),base)
+      continue
+    }
     apply(a,1);apply(a,relief)
     apply(b,relief);apply(b,1)
     assert.deepEqual(a,b)

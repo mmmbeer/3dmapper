@@ -13,9 +13,11 @@ export function meshCache(){
         !previous.channels.length&&!routes.channels.length)
     if(same&&outside(changed,protectedArea)){
       const {heights,natural,colors}=previous.mesh
-      const mesh={...previous.mesh,heights:heights.slice(),natural:natural.slice(),colors:colors.slice()}
+      const mesh={...previous.mesh,heights:heights.slice(),natural:natural.slice(),colors:colors.slice(),
+        protectedBank:previous.mesh.protectedBank.slice()}
       for(const k of changed){
         mesh.heights[k]=mesh.natural[k]=ground.base[k]
+        mesh.protectedBank[k]=ground.pond?.[k]??0
         for(let i=k*3;i<k*3+3;i++)mesh.colors[i]=ground.dryColors[i]
       }
       previous.mesh=mesh

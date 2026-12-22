@@ -1,3 +1,4 @@
+import {onCrater} from './feature-clearance.js'
 import {landform} from './layers.js'
 import {radiusOf,siteFloor,lotFloor} from './biomes.js'
 import {clamp,mix,noise,hex,key} from './world.js'
@@ -30,7 +31,7 @@ export function valleyPatch(site,world,ground,water,step=.2,carve=true,level=fal
     const x=i*step,z=j*step
     if(Math.max(Math.abs(x),Math.abs(z))>=31.95)continue
     const h=ground(x,z)
-    if(h<minimum||holes.some(p=>inside([x,z],p))||water(x,z))continue
+    if(h<minimum||holes.some(p=>inside([x,z],p))||water(x,z)||onCrater(world,x,z))continue
     const d=poly?(inside([x,z],poly)?0:gap(x,z,poly)):Math.max(0,Math.hypot(x-cx,z-cz)-r)
     if(d>reach)continue
     if(d<=pad){

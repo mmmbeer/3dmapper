@@ -1,7 +1,7 @@
 import {layoutInputs} from './layout-inputs.js'
 import {coverSamplers} from './climate.js'
 import * as T from './lib/three.module.min.js'
-import {sampleGrid} from './generation-core.js'
+import {sampleGrid,pondSampler} from './generation-core.js'
 import {lattice} from './mesh-generation.js'
 import {gradeRoads,roadSampler} from './roadbed.js'
 import {maskSampler} from './route-mask.js'
@@ -21,14 +21,16 @@ export function districtLayout(world,ground,n,basin,routes,mesh,{pixels,now},gra
   const pos=lattice(heights,n)
   const reads=layoutInputs(n)
   const raw=(x,z)=>{reads.sample(x,z);return sampleGrid(x,z,pos,n)}
-  const river=(x,z)=>water?.wet(x,z)||mask.river(x,z)
+  const inPond=pondSampler(ground,n)
+  const lake=(x,z)=>water?.wet(x,z)||inPond(x,z)
+  const river=(x,z)=>lake(x,z)||mask.river(x,z)
   const patch=gradeRoads(colors,{strokes},raw,river,world.villages,n,grades)
   const fine=patch&&roadSampler(patch)
   const height=(x,z)=>fine?.(x,z)??raw(x,z)
   const lava=new Set()
-  const occupied=(x,z)=>water?.wet(x,z)||mask.near(x,z)||lava.has(lavaKey(x,z))||onBridge(bridges,x,z,.08)
+  const occupied=(x,z)=>lake(x,z)||mask.near(x,z)||lava.has(lavaKey(x,z))||onBridge(bridges,x,z,.08)
   const ocean=source=>(x,z)=>{reads.sample(x,z);return source.ocean(x,z)}
-  const flows=routeLava(ground.vents,height,occupied,river,ocean(basin))
+  const flows=routeLava(ground.vents,height,occupied,river,ocean(basin),world.villages)
   let delta
   if(flows.length){
     const tracked={...pos,getY(k){reads.vertex(k);return pos.getY(k)}}
@@ -36,7 +38,7 @@ export function districtLayout(world,ground,n,basin,routes,mesh,{pixels,now},gra
     delta.update(now)
     markLava(lava,flows)
   }
-  const coast={farms:farmCache(),channels,lake:water?.wet,ocean:ocean(basin),blocked:(x,z)=>onBridge(bridges,x,z,.12)}
+  const coast={farms:farmCache(),channels,lake,inPond,ocean:ocean(basin),blocked:(x,z)=>onBridge(bridges,x,z,.12)}
   const inputs=[network,height,occupied,river,coast]
   const districts=prior?.districts??planDistricts(reads.track(world),...inputs)
   const districtInputs=reads.checkpoint(prior?.districtInputs)

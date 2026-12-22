@@ -1,50 +1,33 @@
 import * as T from './lib/three.module.min.js'
 import {ripples} from './water-texture.js'
 
-export function waterMaterial(atlas){
-  return new T.ShaderMaterial({
-    transparent:true,depthWrite:false,
-    uniforms:{seconds:{value:0},routes:{value:atlas},ripples:{value:ripples()}},
-    vertexShader:`
-      uniform float seconds;
-      uniform sampler2D ripples;
-      attribute vec3 exposure;
-      attribute vec4 shore;
-      attribute float depthBelow;
-      attribute float connected;
-      attribute float pool;
-      varying vec3 wet;
-      varying vec3 point;
-      varying vec3 wave;
-      varying float wind;
-      varying vec4 coast;
-
+// The ocean and rigid floating ice share phase, exposure, shoaling and time.
+export const swellShader=`
       // The gradient of the added phase points toward the nearest shore.
       // Use it for lighting and drift, keeping phase continuous around capes.
-      vec2 bend;
+      vec2 bend,origin;
+      vec3 signalWave;
       float delay;
       // Accumulate height and the two partial derivatives for lighting.
       void swell(vec2 d,float k,float amplitude,float phase,inout vec2 drift){
-        float a=k*(dot(d,position.xz)+delay)-sqrt(1.35*k)*seconds+phase;
+        float a=k*(dot(d,origin)+delay)-sqrt(1.35*k)*seconds+phase;
         vec2 travel=d+bend;
         float h=amplitude*sin(a),s=amplitude*cos(a);
-        wave+=vec3(travel*k*s,h);
+        signalWave+=vec3(travel*k*s,h);
         drift+=travel*(.64*s/max(1.,length(travel)));
       }
-      void main(){
-        // Volcanic deposits can grow over a formerly submerged vertex.
-        float bed=position.y>.001?min(depthBelow,-position.y):depthBelow;
-        wet=vec3(bed,connected,pool);
-        point=position;
-        wave=vec3(0.);
+      vec3 swellAt(vec2 xz,float bed,float connected,vec3 exposure,vec4 shore,
+                   out vec3 wave,out float wind,out vec4 coast){
+        origin=xz;
+        signalWave=vec3(0.);
         vec2 drift=vec2(0.);
-        float extent=max(abs(point.x),abs(point.z));
+        float extent=max(abs(xz.x),abs(xz.y));
         float distanceToShore=shore.z*2.4;
         float nearCoast=clamp(1.-distanceToShore/2.,0.,1.15);
         delay=1.85*nearCoast*nearCoast;
         bend=1.85*nearCoast*shore.xy;
         vec2 mainDir=vec2(.38,.925);
-        float front=2.53*(dot(mainDir,position.xz)+delay)-sqrt(1.35*2.53)*seconds;
+        float front=2.53*(dot(mainDir,xz)+delay)-sqrt(1.35*2.53)*seconds;
         coast=vec4(distanceToShore,shore.w,front,dot(mainDir,shore.xy));
         float energy=connected*smoothstep(.005,.18,bed)*(1.-smoothstep(29.,32.,extent));
         wind=dot(exposure,vec3(.5,.32,.18));
@@ -53,7 +36,7 @@ export function waterMaterial(atlas){
           // Low-frequency patches travel more slowly than individual crests.
           // Distort phase in world space so adjacent waves bend and separate
           // without stretching apart as the animation clock advances.
-          vec2 p=position.xz;
+          vec2 p=xz;
           float a=textureLod(ripples,p*vec2(.019,.026)-vec2(.003,.009)*seconds,3.).b-.5;
           float b=textureLod(ripples,p*vec2(.042,.033)+vec2(.004,-.008)*seconds,2.5).b-.5;
           float group=smoothstep(-.24,.24,a+.42*b);
@@ -79,10 +62,37 @@ export function waterMaterial(atlas){
           swell(vec2(-.22,.976),9.34,chop,2.1+4.6*b,drift);
           lift=longWave+middle+shortWave+chop;
         }
-        wave*=energy;
-        point.xz+=drift*energy;
-        // Bound the deepest trough by the sum of its local amplitudes.
-        point.y+=.003+lift*energy+wave.z;
+        wave=signalWave*energy;
+        return vec3(drift*energy,.003+lift*energy+wave.z);
+      }`
+
+export function waterMaterial(atlas){
+  return new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    uniforms:{seconds:{value:0},routes:{value:atlas},ripples:{value:ripples()}},
+    vertexShader:`
+      uniform float seconds;
+      uniform sampler2D ripples;
+      attribute vec3 exposure;
+      attribute vec4 shore;
+      attribute float depthBelow;
+      attribute float connected;
+      attribute float pool;
+      attribute float raised;
+      varying vec3 wet;
+      varying vec3 point;
+      varying vec3 wave;
+      varying float wind;
+      varying vec4 coast;
+
+      ${swellShader}
+      void main(){
+        // Volcanic deposits can grow over a formerly submerged vertex.
+        float bed=position.y>.001&&raised<.5?min(depthBelow,-position.y):depthBelow;
+        wet=vec3(bed,connected,pool);
+        point=position;
+        vec3 swellOffset=swellAt(position.xz,bed,connected,exposure,shore,wave,wind,coast);
+        point+=swellOffset.xzy;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
       }`,
     fragmentShader:`

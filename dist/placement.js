@@ -1,3 +1,4 @@
+import {overlapsCrater} from './feature-clearance.js'
 import {inSite} from './outlines.js'
 import {isStronghold,settlementSizes,siteFloor} from './biomes.js'
 
@@ -13,6 +14,7 @@ export function placement(map,land,p,type,walls,carve=false,level=false){
   }
   if(!old&&map.villages.length>=800)return reject('Settlement limit reached')
   if(Math.max(...center.map(Math.abs))>Math.min(30,31.65-r))return reject('Too close to the map edge')
+  if(!old?.[5]&&overlapsCrater(map,center,r))return reject('Choose ground outside the crater')
   if(!old?.[5]&&(land.elevation(...center)<siteFloor||land.onRiver(...center)))return reject('Choose higher, dry ground')
   if(!old?.[5]&&map.villages.some(v=>v!==old&&inSite(v,center,r+.08)))return reject('Too close to another settlement')
   const site=[...center,type,walls]

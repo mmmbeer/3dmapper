@@ -104,3 +104,43 @@ test('Worker and both export styles distinguish flat snow, snowy relief, glacier
   illustrate(canvas,m,pigments,{frame:false})
   illustrate(canvas,m,inkColors,{style:'ink',frame:false})
 })
+
+test('Ice uses the ocean clock, depth and exposure without rewriting instance transforms',async t=>{
+  const {land,run}=setup(t),world=generate(35,'blank')
+  for(let i=0;i<4;i++)paint(world,(i-2)+',0',51,'Coast',{kind:i+1,count:3})
+  await run(()=>land.rebuild(world))
+  const scene=land.mesh.parent
+  const water=scene.getObjectByName('Ocean and lake surfaces')
+  const meshes=()=>{
+    const list=[]
+    scene.traverse(m=>{if(m.name==='Floating ice'||m.name==='Submerged ice')list.push(m)})
+    return list
+  }
+  const list=meshes()
+  assert.equal(list.length,8)
+  const before=list.map(m=>m.instanceMatrix.array.slice())
+  land.motion.update(7.35)
+  for(const [i,m] of list.entries()){
+    assert.equal(m.count,3)
+    assert(m.layers.isEnabled(1)&&!m.layers.isEnabled(0))
+    assert(m.material.transparent&&!m.material.depthWrite&&m.material.depthTest)
+    assert.equal(m.material.uniforms.seconds,water.material.uniforms.seconds)
+    assert.equal(m.material.uniforms.ripples,water.material.uniforms.ripples)
+    assert.equal(m.material.uniforms.seconds.value,7.35)
+    assert.deepEqual(m.instanceMatrix.array,before[i])
+    const {localSea,localShore,position}=m.geometry.attributes
+    assert(localSea.getW(0)>.2&&localSea.getX(0)>.95)
+    assert.equal(localShore.getW(0),1)
+    const {start,count}=m.geometry.drawRange,under=m.name==='Submerged ice'
+    assert(under?m.renderOrder<water.renderOrder:m.renderOrder>water.renderOrder)
+    const ys=Array.from({length:count},(_,j)=>position.getY(start+j))
+    assert(under?Math.max(...ys)===0&&Math.min(...ys)<-.5:Math.min(...ys)===0&&Math.max(...ys)>.8)
+  }
+  const first=list[0].geometry.attributes.localSea
+  paint(world,'-2,0',19,'Coast')
+  assert(land.paintDepth(world,[[-2,0]]))
+  assert(first.getW(0)<.24)
+  for(let i=0;i<4;i++)paint(world,(i-2)+',0',51,'Coast',undefined,true)
+  await run(()=>land.rebuild(world))
+  assert.equal(meshes().length,0)
+})
