@@ -24,16 +24,16 @@ export function ink(hex){
   return .2126*r+.7152*g+.0722*b>.179?'#080f18':'#ffffff'
 }
 
-// Row order in banner-art.png. Keep the folded ends at their original
-// proportions and resize only the writing surface between them.
-// [source cap in pixels, display cap, space above baseline center, space below]
+// The sheet is drawn at 3x. Scale the flat center only, keeping each fold
+// at its designed aspect ratio. Values are the cap width and the heights
+// above and below the center of the text, in CSS pixels.
 const styles={
-  Crown:[177,32,17,36],
-  Atlas:[124,24,26,21],
-  Imperial:[185,40,26,21],
-  Grove:[238,48,25,40],
-  Baroque:[240,41,18,32],
-  Harvest:[102,21,27,35]
+  Crown:[35,17,26],
+  Atlas:[22,21,21],
+  Imperial:[35,18,18],
+  Grove:[35,20,21],
+  Baroque:[35,17,26],
+  Harvest:[21,17,17]
 }
 export const banners=Object.keys(styles)
 const legacy={Ribbon:'Crown',Plaque:'Harvest',Pennant:'Baroque',Scroll:'Atlas',
@@ -44,7 +44,7 @@ const sheet=typeof document!=='undefined'&&typeof Image!=='undefined'?new Image(
 let ready=false
 async function loadArt(){
   if(!sheet)return
-  sheet.src=new URL('./banner-art.png?v=66',import.meta.url).href
+  sheet.src=new URL('./banner-art.png?v=67',import.meta.url).href
   try{
     await sheet.decode()
     ready=true
@@ -57,7 +57,7 @@ function sprite(style,color,width){
   if(!ready)return
   const key=style+color+width
   if(cache.has(key))return cache.get(key)
-  const [slice,cap]=styles[style],edge=cap*2
+  const [cap]=styles[style],slice=cap*3,edge=cap*2
   const canvas=document.createElement('canvas')
   canvas.width=width*2;canvas.height=148
   const ctx=canvas.getContext('2d')
@@ -83,13 +83,14 @@ function sprite(style,color,width){
 
 export function drawBanner(ctx,label,x,y,maxWidth=310,selected=false,editing=false){
   const {text,color,font}=label,style=styleOf(label.banner)
-  const [,cap,above,below]=styles[style]
+  const [cap,above,below]=styles[style]
   ctx.save()
   ctx.translate(x,y)
   ctx.font=fonts[font]
   const width=Math.min(Math.max(editing?96:50,Math.ceil(ctx.measureText(text).width)+8),maxWidth-cap*2)
   const span=width+2*cap
   const image=sprite(style,color,span)
+  ctx.imageSmoothingQuality='high'
   ctx.shadowColor='#031018a8';ctx.shadowBlur=4;ctx.shadowOffsetY=2
   if(image)ctx.drawImage(image,-span/2,-30,span,74)
   ctx.shadowColor='transparent'
