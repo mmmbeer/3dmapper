@@ -2,9 +2,14 @@ import {artReady} from './banners.js'
 import {defaultMiles} from './scale.js'
 function scaleField(map){
   return `<label>Miles per hex<input id="hexMiles" type="number" step="any" required min="1" max="500" value="${map.hexMiles??defaultMiles}"></label>
-    <small class="scaleHelp">Distance between neighboring centers, from 1 to 500 miles. Smaller values enlarge roads, rivers and settlements.</small>`
+    <small class="scaleHelp">Larger hexes fit more peaks and smaller, denser scenery. Roads, rivers and settlements also adjust.</small>
+    <label>Scenery size (%)<input id="sceneryPercent" type="number" required min="50" max="125" value="${map.sceneryPercent??100}"></label>
+    <small class="scaleHelp">Adjust trees, rocks and other natural models from 50% to 125% of their size at this scale.</small>`
 }
 function readScale(map){
+  const size=$('sceneryPercent').valueAsNumber
+  if(size===100)delete map.sceneryPercent
+  else map.sceneryPercent=size
   const n=$('hexMiles').valueAsNumber
   if(n===defaultMiles)delete map.hexMiles
   else map.hexMiles=n
@@ -108,8 +113,10 @@ export function bindFiles(session,view,store,canvas,select){
       ['seven','7 hex','Paint the center and its six neighbors.'],
       ['segment','Segment','Paint part of a hex in Features. Volcanoes need whole hexes.'],
       ['plus','Add','Choose a feature and paint over the terrain.'],
+      ['tree-pine','Erase forest','Choose Forest under Erase to clear trees from a segment, one hex or seven hexes. The ground stays in place.'],
       ['minus','Remove','Select the feature you want to clear.'],
-      ['mountain','Peak height','Choose a height and paint a new or existing mountain. Natural restores the generated height. Snow depends on altitude and climate.'],
+      ['mountain','Peak height','Hover over Mountains or press and hold to compare heights. Choose a height and paint a new or existing mountain. Natural restores the generated height. Snow depends on altitude and climate.'],
+      ['mountain','Lava flows','Hover over Volcano or press and hold to set the maximum number of downhill flows.'],
       ['layers','Climate','Set the equator and polar zones in rows from the map center.']
     ])}
     ${section('Roads and rivers',[
@@ -124,7 +131,7 @@ export function bindFiles(session,view,store,canvas,select){
     ])}
     ${section('Places',[
       ['pin','Single','Place a settlement, castle or fort. Click again for a new layout. Castles and forts always have walls and face nearby roads.'],
-      ['region','Region','Trace a settlement, field or orchard. Touch another settlement to expand it.'],
+      ['region','Region','Trace a castle, fort, settlement, field or orchard. Keep castles and forts separate from other places. Towns can grow into adjacent settlements.'],
       ['layers','Level terrain','Level the town center and blend its edges into the surrounding land. To update an existing town, select its type and wall setting, then click it in Single mode.'],
       ['mountain','Carve valley','Cut into steep hills and mountains to make room for buildings.'],
       ['dices','Generate places','Add settlements on suitable open land.'],

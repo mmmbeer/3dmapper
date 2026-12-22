@@ -2,7 +2,7 @@
 // A fixed radius around town centers misses lasso polygons and long approaches.
 export function layoutInputs(n){
   const stride=n+1,step=64/n,used=new Uint8Array(stride*stride)
-  const keys=new Set()
+  const keys={cells:new Set(),features:new Set(),variants:new Set()}
   let active=true
   function sample(x,z){
     if(!active)return
@@ -11,10 +11,10 @@ export function layoutInputs(n){
   }
   function track(w){
     active=true
-    const layer=obj=>new Proxy(obj??{},{
-      get(target,key){keys.add(key);return target[key]}
+    const layer=name=>new Proxy(w[name]??{},{
+      get(target,key){keys[name].add(key);return target[key]}
     })
-    return {...w,cells:layer(w.cells),features:layer(w.features),variants:layer(w.variants)}
+    return {...w,cells:layer('cells'),features:layer('features'),variants:layer('variants')}
   }
   function finish(patch){
     active=false
@@ -25,28 +25,53 @@ export function layoutInputs(n){
       used[k]=used[k+1]=used[k+stride]=used[k+stride+1]=2
     }
   }
-  function matches(a,b,oldSea,sea,oldMesh,mesh){
-    for(const key of keys){
-      if(a.cells[key]!==b.cells[key]||a.variants?.[key]!==b.variants?.[key]||
-        JSON.stringify(a.features?.[key])!==JSON.stringify(b.features?.[key]))return false
+  // Keep the street planner's inputs separate from subsequent farm
+  // and landmark probes. Reused districts must carry their reads forward.
+  function checkpoint(previous){
+    if(previous){
+      for(const name in keys)for(const key of previous.keys[name])keys[name].add(key)
+      for(let i=0;i<used.length;i++)if(previous.used[i])used[i]=1
     }
-    for(let k=0;k<used.length;k++){
-      if(!used[k])continue
+    return {used:used.slice(),keys:{
+      cells:new Set(keys.cells),features:new Set(keys.features),variants:new Set(keys.variants)
+    }}
+  }
+  function matches(a,b,oldSea,sea,oldMesh,mesh,inputs={keys,used}){
+    const {keys:layers,used:vertices}=inputs
+    for(const name in layers)for(const key of layers[name]){
+      if(!same(a[name]?.[key],b[name]?.[key]))return false
+    }
+    for(let k=0;k<vertices.length;k++){
+      if(!vertices[k])continue
       if(oldMesh.heights[k]!==mesh.heights[k]||oldSea[k]!==sea[k])return false
-      if(used[k]===2)for(let i=3*k;i<3*k+3;i++)if(oldMesh.colors[i]!==mesh.colors[i])return false
+      if(vertices[k]===2)for(let i=3*k;i<3*k+3;i++)if(oldMesh.colors[i]!==mesh.colors[i])return false
     }
     return true
   }
-  return {sample,track,finish,matches}
+  return {sample,track,finish,matches,checkpoint,vertex(k){if(active)used[k]=1}}
+}
+
+const same=(x,y)=>x===y||JSON.stringify(x)===JSON.stringify(y)
+
+// The lake atlas interpolates the six incident triangles around each
+// submerged vertex. Unchanged pool metadata alone cannot prove a match.
+function sameLakes(old,next,changed){
+  const a=old.water?.lakes,b=next.water?.lakes
+  if(!a?.size&&!b?.size)return true
+  if(!changed||!a?.size||a.size!==b?.size||!same([...a],[...b]))return false
+  const s=next.field.stride
+  for(const lake of b)for(const k of lake.cells){
+    for(const d of [0,-s,1-s,-1,1,s-1,s])if(changed.has(k+d))return false
+  }
+  return true
 }
 
 // Recheck global inputs before retaining the roadbed and the street atlas.
-// Flooding and active lava can change occupancy far from the painted cell.
-export function reusableLayout(old,next){
-  if(!old.layout||old.ground.vents.length||next.ground.vents.length||
-    old.routes.water?.lakes.size||next.routes.water?.lakes.size)return false
+// A still-growing lava outlet can change the surface without a brush edit.
+export function reusableLayout(old,next,changed){
+  if(!old.layout||old.layout.growing||!same(old.ground.vents,next.ground.vents)||
+    !sameLakes(old.routes,next.routes,changed))return false
   const a=old.world,b=next.world
-  const same=(x,y)=>JSON.stringify(x)===JSON.stringify(y)
   if(a.hexMiles!==b.hexMiles||a.seed!==b.seed||!same(a.climate,b.climate)||!same(a.paths,b.paths)||
     !same(a.villages,b.villages)||!same(a.moves,b.moves)||!same(a.rural,b.rural))return false
   if(!old.layout.reads.matches(a,b,old.basin.sea,next.basin.sea,old.mesh,next.mesh))return false

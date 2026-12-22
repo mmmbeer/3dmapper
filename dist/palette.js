@@ -1,3 +1,4 @@
+import {bindBrushOptions} from './brush-options.js'
 import {kit} from './optional-kit.js'
 import {groups,terrainFamilies,landBrushes} from './biomes.js'
 import {defaultScale} from './paving.js'
@@ -22,8 +23,10 @@ export function bindPalette(session,mode,view,overlay,store,canvas,openClimate){
     `<button title="${t} (${i+1})" aria-keyshortcuts="${i+1}" aria-label="${t}" data-tool="${t}">${icon(icons[i])}<span>${t}</span></button>`).join('')
   const pressed=(b,yes)=>b.setAttribute('aria-pressed',yes)
   const panel=$('options')
+  const options=bindBrushOptions(panel,mode,select)
   function select(t){
     if(session.drag)return
+    options.close()
     const changed=mode.tool!==t
     const previous=panel.contains(document.activeElement)?document.activeElement:null
     const focusKey=previous?.id||previous?.getAttribute('aria-label')||previous?.textContent
@@ -49,8 +52,6 @@ export function bindPalette(session,mode,view,overlay,store,canvas,openClimate){
       select('Terrain')
       $('tiles').scrollTo(0,0)
     }
-    const height=$('peakLevel')
-    if(height)height.onchange=()=>{mode.peakLevel=Number(height.value);overlay.clear()}
     if(t==='Road')bindRoadOptions()
     if($('size'))bindSize(t)
     decorate()
@@ -111,7 +112,7 @@ export function bindPalette(session,mode,view,overlay,store,canvas,openClimate){
     if(!b||b.disabled||session.drag)return
     if(b.dataset.radius!==undefined){
       mode.radius=Number(b.dataset.radius)
-      if(mode.tool==='Terrain'&&mode.category==='Features')mode.segmentBrush=false
+      if(mode.brushLayer()==='Features')mode.segmentBrush=false
       select(mode.tool);return
     }
     if(b.id==='resetSize'){
@@ -174,8 +175,9 @@ export function bindPalette(session,mode,view,overlay,store,canvas,openClimate){
     if(b.dataset.biome){
       const old=mode.biome
       mode.biome=Number(b.dataset.biome)
-      if(old===3||mode.biome===3||mode.category==='Features'&&(old===22||mode.biome===22))select(mode.tool)
+      if(mode.category==='Features'&&(old===22)!==(mode.biome===22))select(mode.tool)
       else for(const item of panel.querySelectorAll('[data-biome]'))pressed(item,item===b)
+      if(b.dataset.options)options.open(panel.querySelector('[data-options="'+mode.biome+'"]'))
     }
     if(b.dataset.erase){mode.erasing=b.dataset.erase;select('Erase')}
   }

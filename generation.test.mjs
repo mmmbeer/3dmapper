@@ -268,11 +268,14 @@ test('Water depth strokes skip worker layout and survive the next route edit', {
 })
 
 test('Remote land reuses the accepted roadbed and districts. Local edits invalidate them',async t=>{
-  const {land,run,sent}=setup(t),w=generate()
+  const {land,run,sent,updates}=setup(t),w=generate()
   w.rural=[[1,1,'Field',[[1,1],[2,1],[2,2],[1,2]]]]
   await run(()=>land.rebuild(w))
   const plan=land.plan,roadbed=land.snapshot().surface
   assert(roadbed)
+  const scene=land.mesh.parent
+  const retained=['Road surfaces','River currents'].map(name=>scene.getObjectByName(name))
+  assert(retained.every(Boolean))
   function stamp(k,id){
     paintCell(w,k,editCell(w,k,id,false,'Land'))
     land.brushGround(w)
@@ -281,6 +284,8 @@ test('Remote land reuses the accepted roadbed and districts. Local edits invalid
   await run(()=>stamp('12,-4',0))
   assert.equal(land.plan,plan)
   assert.equal(land.snapshot().surface,roadbed)
+  for(const object of retained)assert.equal(scene.getObjectByName(object.name),object)
+  assert(updates.at(-1).vertices>0&&updates.at(-1).vertices<16384)
   assert.deepEqual(sent.map(a=>a[0]),['routes','places','routes'])
   compare(land,w)
   await run(()=>stamp('2,0',3))
@@ -290,7 +295,7 @@ test('Remote land reuses the accepted roadbed and districts. Local edits invalid
 })
 
 test('Cached stands match a clean generation across rapid clicks, segment edits and undo',async t=>{
-  const {land,run}=setup(t),w=generate(931,'blank')
+  const {land,run,updates}=setup(t),w=generate(931,'blank')
   for(const p of brush(0,0,5)){
     const k=key(...p)
     w.cells[k]=0
@@ -311,7 +316,10 @@ test('Cached stands match a clean generation across rapid clicks, segment edits 
   })
   assert.equal(land.plan,plan)
   compare(land,w)
+  assert.equal(updates.at(-1).vertices,undefined,'missed commits require a complete surface')
   await run(()=>change('4,0',1,false,2))
+  assert(updates.at(-1).keepWaves)
+  assert(updates.at(-1).vertices>0)
   compare(land,w)
   await run(()=>land.replay(original,historyChange(w,original)))
   compare(land,original)
@@ -347,5 +355,77 @@ test('Fast clicks show a ground patch before layout without completing a cancell
     }
   })
   assert.deepEqual(previews,[[true,land.elevation(0,0)]])
+  compare(land,w)
+})
+
+
+test('Distant shoreline edits retain stable lava and lake layouts and match clean generation',async t=>{
+  const {land,run,sent}=setup(t)
+  for(const volcano of [true,false]){
+    const w=generate(931,'blank')
+    for(const p of brush(0,0,5))w.cells[key(...p)]=0
+    if(volcano){
+      paintCell(w,'0,0',editCell(w,'0,0',22,false,'Features'))
+    }else{
+      for(const k of ['-1,-2','0,-2','1,-2','2,-2'])w.cells[k]=3
+      for(const k of ['0,0','1,0','0,1'])w.cells[k]=6
+      land.ground(w)
+      w.paths.push({type:'River',width:.32,linear:true,points:land.trace([-.3,-3])})
+    }
+    await run(()=>land.rebuild(w))
+    assert(volcano?land.flows.length:land.lakes.length)
+    const before=sent.length
+    await run(()=>{
+      paintCell(w,'12,-4',editCell(w,'12,-4',0,false,'Land'))
+      land.brushGround(w)
+      land.paths(w.paths)
+    })
+    assert.equal(sent.length,before+1)
+    compare(land,w)
+  }
+})
+
+test('Land and canopy changes beside a city match clean generation with available scenery',async t=>{
+  const {unpackModels}=await import('./dist/models.js')
+  const {readFileSync,existsSync}=await import('node:fs')
+  const file=new URL('./dist/landscape.bin',import.meta.url)
+  const models=existsSync(file)?unpackModels(new Uint8Array(readFileSync(file)).buffer):null
+  const {land,run}=setup(t),w=generate()
+  if(models)land.setModels(models)
+  await run(()=>land.rebuild(w))
+  for(const [id,layer] of [[23,'Land'],[1,'Features']]){
+    const before=land.plan
+    assert(paintCell(w,'2,0',editCell(w,'2,0',id,false,layer)))
+    await run(()=>{land.brushGround(w);land.paths(w.paths)})
+    assert.notEqual(land.plan,before)
+    const clean=terrain(new Scene())
+    if(models)clean.setModels(models)
+    clean.rebuild(w)
+    assert.deepEqual(land.plan,clean.plan)
+    assert.deepEqual(land.snapshot().surface.patch.xyz,clean.snapshot().surface.patch.xyz)
+    assert.deepEqual(instances(land),instances(clean))
+  }
+})
+
+test('Rescaling terrain and model sizes produces the same mesh and instances in a warm worker and on reload',async t=>{
+  const {land,run}=setup(t),w=generate(548,'blank')
+  for(const c of brush(0,0,4))w.cells[key(...c)]=0
+  for(const c of brush(0,0,1))w.cells[key(...c)]=3
+  w.features={'3,0':{forest:true},'0,3':{volcano:true,flowLimit:2}}
+  await run(()=>land.rebuild(w))
+  const original=land.snapshot().array.slice()
+  w.hexMiles=120
+  await run(()=>land.rebuild(w))
+  assert.notDeepEqual(land.snapshot().array,original)
+  compare(land,w)
+  const normal=instances(land)
+  w.sceneryPercent=65
+  await run(()=>land.rebuild(w))
+  assert.notDeepEqual(instances(land),normal)
+  compare(land,w)
+  delete w.hexMiles
+  delete w.sceneryPercent
+  await run(()=>land.rebuild(w))
+  assert.deepEqual(land.snapshot().array,original)
   compare(land,w)
 })

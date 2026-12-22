@@ -1,5 +1,5 @@
 import {labelOptions} from './label-tool.js'
-import {peakLevels} from './peak-levels.js'
+import {optionTrigger} from './brush-options.js'
 import {styles} from './roads.js'
 import {isStronghold,groups,landBrushes,terrainFamilies,settlementSizes} from './biomes.js'
 import {tile,ruralTile,placeTile} from './tiles.js'
@@ -36,7 +36,7 @@ function footprint(mode,features=false){
   const small=mode.segmentMode()
   const buttons=[option('radius',0,'1 hex',!small&&mode.radius===0,'hexagon','1 hex'),
     option('radius',1,'7 hexes',!small&&mode.radius===1,'seven','7 hex')]
-  if(features)buttons.push(option('scope','segment','Segment',small,'segment','',mode.biome===22))
+  if(features)buttons.push(option('scope','segment','Segment',small,'segment','',mode.brushId()===22))
   return group('Brush coverage',buttons,'coverage')
 }
 const climateTile='<button id="climateOpen"><svg class="tile" viewBox="0 0 100 76" aria-hidden="true"><defs><clipPath id="globe"><circle cx="50" cy="38" r="32"/></clipPath></defs><g clip-path="url(#globe)"><path fill="#4288bc" d="M15 4h70v70H15z"/><path fill="#93c46d" d="M22 19l20-8 13 17-12 7-13-3-6 10-8-5zm35 9 27-8 2 28-18 4-5 13-13-8-4-17z"/><path fill="#c2edff" d="M16 8h68v9Q51 24 16 17zM16 70h68V58Q51 51 16 58z"/><path fill="#15bc84" opacity=".7" d="M16 32Q51 39 84 32v10Q51 49 16 42z"/><path fill="none" stroke="#fff6cf" stroke-width="2.8" d="M15 36Q50 44 85 36"/></g></svg><span>Climate</span></button>'
@@ -51,11 +51,8 @@ function terrain(mode){
     `<option ${mode.family===name?'selected':''}>${name}</option>`).join('')}</select>`:''
   const ids=land?(terrainFamilies[mode.family]??landBrushes):groups[mode.category]
   const tiles=ids.map(i=>
-    `<button data-biome="${i}" aria-pressed="${i===mode.biome}">${tile(i,features)}<span>${mode.terrainName(i)}</span>${icon('check')}</button>`)
-  const height=mode.biome===3&&(!features||!mode.removeFeature)?
-    `<label class="peak-level">Peak height<select id="peakLevel" aria-label="Peak height">${peakLevels.map((name,i)=>
-      `<option value="${i}" ${i===mode.peakLevel?'selected':''}>${name}</option>`).join('')}</select></label>`:''
-  return tabs+operations+footprint(mode,features)+filter+height+`<div class="samples" id="tiles">${tiles.join('')}${climateTile}</div>`
+    `<button data-biome="${i}" aria-pressed="${i===mode.biome}" ${optionTrigger(i,mode)}>${tile(i,features)}<span>${mode.terrainName(i)}</span>${icon('check')}</button>`)
+  return tabs+operations+footprint(mode,features)+filter+`<div class="samples" id="tiles">${tiles.join('')}${climateTile}</div>`
 }
 function places(mode,map){
   const tabs=group('Places',Object.entries({build:'Towns',farms:'Farms',move:'Landmarks'}).map(
@@ -70,8 +67,8 @@ function places(mode,map){
   }
   const fixed=isStronghold(mode.settlement)
   const fill=group('Settlement placement',[
-    option('town-fill','single','Single',fixed||!mode.townPaint,'pin'),
-    option('town-fill','region','Region',!fixed&&mode.townPaint,'region','',fixed),
+    option('town-fill','single','Single',!mode.townPaint,'pin'),
+    option('town-fill','region','Region',mode.townPaint,'region'),
     action('id="populate"','Generate places','dices')])
   const towns=Object.keys(settlementSizes).map(type=>
     `<button data-place="${type}" aria-pressed="${type===mode.settlement}">${placeTile(type)}${type}</button>`)
@@ -111,8 +108,9 @@ function rivers(mode){
     size(mode)+'<div class="actions">'+action('id="resetSize"','Reset flow','rotate-ccw')+clear('River')+'</div>'
 }
 function erase(mode){
-  const items=Object.entries({Paths:'route',Places:'house',Farmland:'wheat',Terrain:'mountain'})
+  const items=Object.entries({Paths:'route',Places:'house',Farmland:'wheat',Forest:'tree-pine',Terrain:'mountain'})
   const choices=group('Erase',items.map(([key,image])=>option('erase',key,key,mode.erasing===key,image,key)),'erase')
+  if(mode.clearingForest())return choices+footprint(mode,true)
   if(mode.erasing==='Terrain')return choices+footprint(mode)
   if(mode.erasing!=='Paths')return choices
   return choices+'<div class="bulk">'+['Road','River','Both'].map(k=>

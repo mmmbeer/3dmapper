@@ -21,7 +21,7 @@ export function pondMask(field,network,world,vents){
 // Both the worker and the synchronous editor use the same solver.
 export function solveRoutes(world,vents,base,n,basin,field,list=world.paths,network=roadNetwork(list),reads){
   const hasWater=list.some(p=>p.type==='River')
-  if(hasWater)field??=watershed(base,n,basin.ocean)
+  if(hasWater)field??=watershed(base,n,basin.ocean,basin.sea)
   const water=hasWater?pondMask(field,network,world,vents):null
   const source=reads?.source??{getY:i=>base[i]}
   const height=(x,z)=>sampleGrid(x,z,source,n)

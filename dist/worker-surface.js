@@ -12,31 +12,35 @@ import {buildScenery} from './scenery.js'
 import {farmCache} from './farm-cache.js'
 import {planDistricts} from './settlements.js'
 
-export function districtLayout(world,ground,n,basin,routes,mesh,{pixels,now}){
+export function districtLayout(world,ground,n,basin,routes,mesh,{pixels,now},grades,prior){
   const {network,channels,water}=routes
-  const {heights,colors,bridges,strokes}=mesh
+  const {colors,bridges,strokes}=mesh
+  // Keep the unscorched mesh for comparisons and later route passes.
+  const heights=ground.vents.length?mesh.heights.slice():mesh.heights
   const mask=maskSampler(pixels)
   const pos=lattice(heights,n)
   const reads=layoutInputs(n)
   const raw=(x,z)=>{reads.sample(x,z);return sampleGrid(x,z,pos,n)}
   const river=(x,z)=>water?.wet(x,z)||mask.river(x,z)
-  const patch=gradeRoads(colors,{strokes},raw,river,world.villages,n)
+  const patch=gradeRoads(colors,{strokes},raw,river,world.villages,n,grades)
   const fine=patch&&roadSampler(patch)
   const height=(x,z)=>fine?.(x,z)??raw(x,z)
   const lava=new Set()
   const occupied=(x,z)=>water?.wet(x,z)||mask.near(x,z)||lava.has(lavaKey(x,z))||onBridge(bridges,x,z,.08)
-  const flows=routeLava(ground.vents,height,occupied,river,basin.ocean)
+  const ocean=source=>(x,z)=>{reads.sample(x,z);return source.ocean(x,z)}
+  const flows=routeLava(ground.vents,height,occupied,river,ocean(basin))
   let delta
   if(flows.length){
-    delta=deposits(flows,pos,new T.BufferAttribute(colors,3),n,basin.ocean,occupied)
+    const tracked={...pos,getY(k){reads.vertex(k);return pos.getY(k)}}
+    delta=deposits(flows,tracked,new T.BufferAttribute(colors.slice(),3),n,ocean(basin),occupied)
     delta.update(now)
     markLava(lava,flows)
   }
-  const ocean=source=>(x,z)=>{reads.sample(x,z);return source.ocean(x,z)}
   const coast={farms:farmCache(),channels,lake:water?.wet,ocean:ocean(basin),blocked:(x,z)=>onBridge(bridges,x,z,.12)}
   const inputs=[network,height,occupied,river,coast]
-  const districts=planDistricts(reads.track(world),...inputs)
-  return {reads,heights,ocean,inputs,districts,patch,flows,now,delta,pos}
+  const districts=prior?.districts??planDistricts(reads.track(world),...inputs)
+  const districtInputs=reads.checkpoint(prior?.districtInputs)
+  return {pixels,reads,districtInputs,heights,ocean,inputs,districts,patch,flows,now,delta,pos,growing:delta?.growing}
 }
 
 export function scatter(world,ground,n,mesh,layout,plan,models,cache){

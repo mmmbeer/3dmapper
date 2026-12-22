@@ -111,3 +111,42 @@ test('A single small step cannot trigger a waterfall, and separated drops have d
     assert.equal(bases.length,size<.3?0:2)
   }
 })
+
+test('A narrow side channel descends the same cliff as the main river even without a sea outlet',()=>{
+  const h=(x,z)=>Math.max(0,.46+Math.min(1.4,Math.max(0,(3-z)*3))-Math.max(0,z-4))
+  const main=river([0,0],[0,5])
+  for(const end of [[.85,3.8],[0,3.8]]){
+    const side={...river([0,1],[1.2,1.4],[.85,3.5],end),width:.16}
+    for(const paths of [[main,side],[{...side,points:side.points.toReversed()},main]]){
+      const before=structuredClone(paths)
+      const reaches=rivers(paths,h,(x,z)=>z>=4.46)
+      const branch=reaches.filter(c=>c.path!==main)
+      assert(branch.length>10)
+      for(const {samples:[a,b]} of branch){
+        assert(a.h>=b.h&&a.flow>0&&b.flow>0)
+      }
+      const lines=currentLines(reaches,h)
+      const bypass=lines.filter(line=>line.some(p=>p.x>.6))
+      assert.equal(bypass.length,1)
+      assert(bypass[0][0].z<1.15&&bypass[0].at(-1).z>3.65)
+      const falls=lines.flat().filter(p=>p.foam===1&&Math.abs(p.z-3)<.15)
+      assert(falls.some(p=>p.x>.7)&&falls.some(p=>p.x===0))
+      assert.deepEqual(paths,before)
+    }
+  }
+})
+
+test('A ridge in the final mesh drains both slopes without reversing on small facets',()=>{
+  const flat=()=>.5
+  const reaches=rivers([river([0,0],[0,6])],flat,()=>false)
+  const bed=(x,z)=>.5+Math.max(0,1.5-2.5*Math.abs(z-3))+.008*Math.sin(8*z)
+  const lines=currentLines(reaches,bed)
+  assert.equal(lines.length,2)
+  for(const line of lines){
+    assert(Math.abs(line[0].z-3)<.1)
+    assert.equal(line[0].run,0)
+    assert(line.every((p,i)=>!i||p.h<line[i-1].h+.02&&p.time>line[i-1].time))
+    assert.equal(line.filter(p=>p.foam===1).length,1)
+  }
+  assert.deepEqual(lines.map(line=>line.at(-1).z).sort(),[0,6])
+})

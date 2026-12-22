@@ -13,20 +13,37 @@ const dirs=[[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]].map(([q,r])=>{
 const high=id=>surfaces[id]?.relief>=.25
 const relief=id=>surfaces[id].level+surfaces[id].relief*.72
 
-function openSea(cells){
-  // One hex of open water outside the canvas connects all four edges.
+// The surrounding ring and six neighbors never move. Index them once so
+// each coast edit can flood the grid without rebuilding string keys for
+// every edge, including the open sea beyond the painted part of the map.
+function oceanGrid(){
   const row=Math.floor(bound/1.5)+1,col=Math.ceil(bound/root)+1
-  const sea=new Set(),queue=[[0,-row]]
-  for(let i=0;i<queue.length;i++){
-    const [q,r]=queue[i]
-    for(const d of dirs){
-      const a=q+d.q,b=r+d.r,k=key(a,b)
-      if(sea.has(k)||!isWater(cells[k]??7))continue
-      if(Math.abs(b)>row||Math.abs(a+b/2)>col)continue
-      sea.add(k);queue.push([a,b])
+  const keys=[],coords=[],ids=new Map()
+  for(let r=-row;r<=row;r++)for(let q=Math.ceil(-col-r/2);q<=col-r/2;q++){
+    const k=key(q,r)
+    ids.set(k,keys.length)
+    keys.push(k)
+    coords.push([q,r])
+  }
+  const neighbors=coords.map(([q,r])=>dirs.map(d=>ids.get(key(q+d.q,r+d.r))).filter(i=>i!==undefined))
+  return {keys,ids,neighbors,start:ids.get(key(0,-row))}
+}
+const grid=oceanGrid()
+function openSea(cells){
+  const {keys,ids,neighbors,start}=grid
+  const state=new Uint8Array(keys.length),queue=new Uint16Array(keys.length)
+  for(const k of Object.keys(cells))if(!isWater(cells[k]??7))state[ids.get(k)]=2
+  let count=1
+  state[start]=1
+  queue[0]=start
+  for(let i=0;i<count;i++){
+    for(const j of neighbors[queue[i]]){
+      if(state[j])continue
+      state[j]=1
+      queue[count++]=j
     }
   }
-  return sea
+  return {has:k=>state[ids.get(k)]===1}
 }
 
 // Sample neighboring water cells independently. A companion sits around

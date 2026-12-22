@@ -62,7 +62,12 @@ export function countryside(plan,w,net,height,occupied,river,districts,cache){
     const {nodes,join}=roadAccess(net,localLines,site,reach+.48)
     const ports=plan.ports.filter(d=>near(d.base))
     const entrances=[]
-    const outside=p=>!walls.some(poly=>inside(p,poly,.063))
+    const limits=walls.map(poly=>{
+      const x=poly.map(p=>p[0]),z=poly.map(p=>p[1])
+      return {poly,left:Math.min(...x)-.063,right:Math.max(...x)+.063,
+        top:Math.min(...z)-.063,bottom:Math.max(...z)+.063}
+    })
+    const outside=p=>!limits.some(b=>p[0]>=b.left&&p[0]<=b.right&&p[1]>=b.top&&p[1]<=b.bottom&&inside(p,b.poly,.063))
     const usable=(p,field=false)=>{
       if(Math.max(Math.abs(p[0]),Math.abs(p[1]))>31.7||!inReach(p))return false
       const y=height(...p)
@@ -146,7 +151,7 @@ export function countryside(plan,w,net,height,occupied,river,districts,cache){
       if(painted?inside(q,site[5],.022):distance(q,site)<radius*.89)return false
       return true
     }
-    function parcel(start,end,side,road,track){
+    function parcel(start,end,side,road,track,clear){
       const axis=bearing(start,end),out=axis+side*half
       const length=distance(start,end)
       const inset=road?road.width*.73+.04:.018
@@ -162,7 +167,6 @@ export function countryside(plan,w,net,height,occupied,river,districts,cache){
       // the adjoining main road. Each strip stops at its own far bank.
       const point=(u,d)=>offset(offset(lane(u),out,.044+d),axis,(1-u)*drift*d/depth)
       const limits=u=>[0,depth*(1+splay*(2*u-1)+bow*Math.sin(Math.PI*u))]
-      const clear=verge([...localLines,track],net.strokes,start,1.22)
       const fits=q=>openField(q)&&clear(q)
       if(frontage<.14)return
       const poly=growField(frontage,point,limits,fits,height)
@@ -261,8 +265,11 @@ export function countryside(plan,w,net,height,occupied,river,districts,cache){
         const end=line.at(-1)
         angle=best.turn
         const side=roll()<.5?1:-1
+        // Both sides share the same centerline and road setbacks.
+        const track=[from,...best.samples]
+        const clear=verge([...localLines,track],net.strokes,from,1.22)
         for(const s of [side,-side]){
-          if(count<target&&parcel(from,end,s,segment===0?road:null,[from,...best.samples]))used=line.length
+          if(count<target&&parcel(from,end,s,segment===0?road:null,track,clear))used=line.length
         }
         from=end
         if(count===before||count-before>=4&&sorted.length)break

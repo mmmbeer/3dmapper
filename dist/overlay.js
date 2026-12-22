@@ -209,10 +209,10 @@ export function createOverlay(session,mode,view,canvas,pen){
   function segmentCursor(p,mouse){
     const [q,r]=hex(...p),[x,z]=center(q,r)
     const index=segmentIndex(p,q,r)
-    const edit=brush(q,r,0).length?editCell(session.map,key(q,r),mode.biome,mode.removeFeature,mode.category,index,mode.peakLevel):{reason:'Outside the map'}
-    const color=edit.reason||mode.removeFeature?'#ff947c':edit.same?'#ffce8e':'#afffc7'
+    const edit=brush(q,r,0).length?editCell(session.map,key(q,r),mode.brushId(),mode.removing(),mode.brushLayer(),index,mode.peakLevel,mode.flowLimit):{reason:'Outside the map'}
+    const color=edit.reason||mode.removing()?'#ff947c':edit.same?'#ffce8e':'#afffc7'
     if(mouse){
-      const verb=session.drag?.mode==='edit'&&!mode.removeFeature?'Painted':edit.same?'Already painted':(mode.removeFeature?'Remove ':'Add ')+mode.terrainName(mode.biome).toLowerCase()
+      const verb=session.drag?.mode==='edit'&&!mode.removing()?'Painted':edit.same?'Already painted':(mode.removing()?'Remove ':'Add ')+mode.terrainName(mode.brushId()).toLowerCase()
       badge(mouse,verb+' · 1/7 hex',edit.reason,'',session.drag?.positioning?78:34)
     }
     pen.save()
@@ -307,12 +307,12 @@ export function createOverlay(session,mode,view,canvas,pen){
     }
     if(!p||mode.tool==='Move')return
     pen.strokeStyle=mode.tool==='Erase'?'#ff8463':mouse?'#afffc7':'#fff5ce'
-    pen.fillStyle=mode.tool==='Erase'?'#fe674950':mode.tool==='Terrain'?(mode.category==='Features'&&mode.removeFeature?'#ff8463':surfaces[mode.biome]?.tint??'#ff662a')+'99':'#fff4b941'
+    pen.fillStyle=mode.tool==='Erase'?'#fe674950':mode.tool==='Terrain'?(mode.category==='Features'&&mode.removing()?'#ff8463':surfaces[mode.biome]?.tint??'#ff662a')+'99':'#fff4b941'
     pen.lineWidth=2;pen.shadowColor='#123a5599';pen.shadowBlur=3
-    const isHex=mode.tool==='Terrain'||mode.tool==='Erase'&&mode.erasing==='Terrain'
+    const isHex=mode.groundBrush()
     const tiles=isHex?brush(...hex(...p),mode.radius):[p]
     for(let t of tiles){
-      if(mode.tool==='Terrain'&&mode.category==='Features'&&editCell(session.map,key(...t),mode.biome,mode.removeFeature).reason)continue
+      if(mode.tool==='Terrain'&&mode.category==='Features'&&editCell(session.map,key(...t),mode.biome,mode.removing()).reason)continue
       pen.beginPath()
       const [x,z]=isHex?center(...t):t
       for(let j=0;j<36;j++){
@@ -349,18 +349,18 @@ export function createOverlay(session,mode,view,canvas,pen){
         if(scale*settlementSizes[mode.settlement]<36)art=placeTile(mode.settlement)
         pad+=Math.min(142,scale*settlementSizes[mode.settlement]*.82)
       }
-    }else if(mode.tool==='Terrain'||mode.tool==='Erase'&&mode.erasing==='Terrain'){
+    }else if(mode.groundBrush()){
       const cells=brush(...hex(...p),mode.radius)
-      const id=mode.tool==='Erase'?7:mode.biome
-      const edits=cells.map(c=>editCell(session.map,key(...c),id,mode.removeFeature,mode.tool==='Terrain'?mode.category:'Erase',undefined,mode.peakLevel))
+      const id=mode.brushId()
+      const edits=cells.map(c=>editCell(session.map,key(...c),id,mode.removing(),mode.brushLayer(),undefined,mode.peakLevel,mode.flowLimit))
       const valid=edits.filter(e=>!e.reason)
       const same=edits.every((e,i)=>e.reason||e.same&&!(id===7&&view.land.hasIslet(...cells[i])))
       if(!cells.length)reason='Outside the map'
       else if(!valid.length)reason=edits[0].reason
       else if(same&&(mode.tool==='Erase'||mode.radius>0))reason=mode.tool==='Erase'?'No terrain here':'Already '+brushNames[id].toLowerCase()
-      const verb=same?'Regenerate ':mode.category==='Features'?(mode.removeFeature?'Remove ':'Add '):'Paint '
-      label=mode.tool==='Erase'?'Erase terrain':verb+mode.terrainName(id).toLowerCase()
-      if(id===3&&(mode.category==='Land'||!mode.removeFeature))label+=' · '+peakLevels[mode.peakLevel]
+      const verb=same?'Regenerate ':mode.category==='Features'?(mode.removing()?'Remove ':'Add '):'Paint '
+      label=mode.tool==='Erase'?'Erase '+mode.erasing.toLowerCase():verb+mode.terrainName(id).toLowerCase()
+      if(id===3&&(mode.category==='Land'||!mode.removing()))label+=' · '+peakLevels[mode.peakLevel]
       if(!reason&&mode.tool==='Terrain')art=tile(id,mode.category==='Features')
       pad+=Math.min(115,scale*.72)
     }else if(mode.tool==='River'&&mode.spring){

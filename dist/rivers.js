@@ -102,6 +102,58 @@ function connect(lines,height,water){
   }
 }
 
+// Distance to the nearest outlet can turn around halfway along a long
+// bypass, or point a low side branch back up to the main river. Rank the
+// junctions first, then orient the whole reach between each pair.
+function directReaches(nodes,edges){
+  const byCost=(a,b)=>b.cost-a.cost||b.id-a.id
+  const junction=p=>p.adj.length!==2||p.cost===0
+  const ends=nodes.filter(junction).sort((a,b)=>a.component-b.component||b.h-a.h)
+  // Keep outlet distance as the tie-breaker over near-level ground.
+  // Use one total order, since pairwise slope tolerances can form cycles.
+  let rank=0
+  for(let i=0;i<ends.length;){
+    let j=i+1
+    while(j<ends.length&&ends[i].component===ends[j].component&&ends[i].h-ends[j].h<.05)j++
+    for(const p of ends.slice(i,j).sort(byCost))p.rank=rank++
+    i=j
+  }
+  const seen=new Set()
+  for(const start of ends)for(const [next,first] of start.adj){
+    if(seen.has(first))continue
+    const chain=[]
+    let a=start,b=next,e=first
+    for(;;){
+      seen.add(e)
+      chain.push({a,b,e})
+      if(junction(b))break
+      const step=b.adj[b.adj[0][1]===e?1:0]
+      a=b
+      b=step[0]
+      e=step[1]
+    }
+    // Retain both exits on a closed loop, or on a water-to-water
+    // crossing. The distance gradient divides these at the watershed.
+    const divide=start===b||(start.cost===0&&b.cost===0)
+    for(const step of chain){
+      const reverse=divide?byCost(step.a,step.b)>0:start.rank>b.rank
+      step.e.a=reverse?step.b:step.a
+      step.e.b=reverse?step.a:step.b
+    }
+  }
+  for(const e of edges){
+    e.a.down.push(e)
+    e.b.up.push(e)
+  }
+  // Accumulate flow only after every incoming branch has discharged.
+  let count=0
+  for(const p of nodes){
+    p.pending=p.up.length
+    if(!p.pending)nodes[count++]=p
+  }
+  for(let i=0;i<count;i++)for(const {b} of nodes[i].down)if(--b.pending===0)nodes[count++]=b
+}
+
 function network(lines,height,ocean,water){
   connect(lines,height,water)
   const crossings=new Set()
@@ -156,6 +208,7 @@ function network(lines,height,ocean,water){
     const component=[start],outlets=[]
     start.seen=true
     for(const p of component){
+      p.component=start.id
       if(p.sea&&p.adj.length===1)outlets.push(p)
       for(const [q] of p.adj)if(!q.seen){component.push(q);q.seen=true}
     }
@@ -180,13 +233,7 @@ function network(lines,height,ocean,water){
       if(c<q.cost){q.cost=c;queue.push(q,c)}
     }
   }
-  // Strict ordering makes even a loop in a sketch a finite flow graph.
-  const compare=(a,b)=>b.cost-a.cost||b.id-a.id
-  for(const e of edges){
-    if(compare(e.a,e.b)>0)[e.a,e.b]=[e.b,e.a]
-    e.a.down.push(e);e.b.up.push(e)
-  }
-  nodes.sort(compare)
+  directReaches(nodes,edges)
   water?.route(nodes,edges,crossings)
   for(const p of nodes){
     if(!p.down.length)continue

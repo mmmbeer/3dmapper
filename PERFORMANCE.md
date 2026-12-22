@@ -1,5 +1,38 @@
 # Hexgrove performance review
 
+## Terrain edits beside a city
+
+The worker records which cells, features, variants and terrain samples the street planner uses before it plans farms. A canopy edit can now trigger a new farm layout while retaining the streets. Reuse also depends on matching road and river geometry, bridge positions, settlement inputs and route pixels. A new surface still checks the fine road elevations against the previous surface. Changed streets, parcels, stops, piers and route coverage invalidate nearby vegetation. The worker discards the pending cache on a superseding route request.
+
+The road grader compares the complete ordered list of segments affecting each tile. It reuses projection weights and target grades while applying the latest terrain heights, water and soil colors. It keeps one pass, with a limit of 400,000 refined vertices. Town lots reject collisions before probing the route back to the plaza. Opposite fields share one road clearance calculation.
+
+Run `node benchmark-city.mjs` on Node 24. On Emerald Reach, the benchmark alternates steppe and grassland at hex (2, 0), then adds and removes forest on that hex. Each process discards three warmup edits per brush. The comparison uses the previous release (`7732db7`), the update twice, then the previous release again. The table reports the median for 14 measured edits per brush per version. Timings include the worker and the editor ready callback with bundled models. The synthetic canvas excludes real browser readback, GPU rendering and storage. Shared host load varies.
+
+| Brush | Previous | Updated | Time reduction |
+| --- | ---: | ---: | ---: |
+| Steppe and grassland | 1223.5 ms | 881 ms | 28.0% |
+| Forest | 976 ms | 588 ms | 39.8% |
+
+Edits that change street inputs still replan the towns. Active river-fed lakes and volcanoes use the conservative rebuild when a layout changes. The river solver now orients bypasses between junctions before accumulating flow. Currents check for reversals on the final terrain before placing rapids, waterfalls and spray. Saved strokes remain unchanged.
+
+## Land and feature edits after version 67
+
+The renderer retains river currents and paving when the layout, sampled heights and stone-road climate inputs still match. The generation worker marks the area used by the river mesh and bridge landings. When a small edit falls outside it and the renderer has the previous result, the worker can send only the changed terrain samples. Skipping a result during rapid painting forces a complete surface transfer on the next accepted commit.
+
+The vegetation cache checks actual changes to soil, tree cover, elevation and moisture, plus the influence of the painted cells. It no longer regenerates every stand near every vertex considered by the terrain brush. The coast planner indexes neighboring ocean hexes once.
+
+A stable volcano or lake can retain its district layout. The worker checks the lava routing samples, deposits, ocean connectivity, lake geometry and surrounding triangles before reusing the result. Changes to those inputs and growing lava outlets still require a fresh layout. River-fed lakes still trigger a watershed solve. Graded settlements and active lakes use the full mesh pass.
+
+Run `node --test generation.test.mjs incremental-routes.test.mjs coast.test.mjs shelf.test.mjs performance.test.mjs` for the focused regression checks. The tests compare incremental edits with clean generation, including undo and skipped edits. They also verify retained rendering objects, changed terrain samples, wave reuse and river footprint invalidation.
+
+Run `node benchmark-edits.mjs` under Node 24. The comparison uses the same seeds, bundled scenery and synthetic canvas in both versions. Run the original (`2c03154`), the update twice, then the original again in separate processes. Each pass discards three warmups per map. The table shows medians over 22 edits per version. Ready time runs from brush submission to the editor callback. First patch measures when the preview arrives. Both exclude GPU rendering, real canvas readback and local storage. Host load varies.
+
+| Scenario | Before ready | After ready | Before first patch | After first patch |
+| --- | ---: | ---: | ---: | ---: |
+| Add grassland away from Emerald Reach settlements | 335.5 ms | 146 ms | 55 ms | 33.5 ms |
+| Remove one forest segment within 331 wooded hexes | 216.5 ms | 141.5 ms | 35 ms | 34 ms |
+| Add grassland starting from a blank sea | 98 ms | 71.5 ms | 31 ms | 16.5 ms |
+
 ## Route texture updates in version 58
 
 The renderer keeps the 3,072 × 3,072 texture and its existing map coordinates. It compares the cropped road, river and lake pixels that placement already reads. It includes the previous and current bounds of lava, river outlets, streets, plazas and farms so removing a feature clears its old location. Farm and landmark edits restore the saved base pixels under these overlays and skip drawing all the roads and channels again.

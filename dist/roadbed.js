@@ -52,7 +52,20 @@ export function roadSurface(scene,geometry,material,network,height,wet,villages,
   return attachRoads(scene,geometry,material,patch)
 }
 
-export function gradeRoads(color,network,height,wet,villages,n){
+// A road profile can propagate a brush edit along a slope. Compare the
+// actual segments contributing to each tile, including junction order.
+function sameProfile(a,b){
+  if(a.length!==b.length)return false
+  for(let i=0;i<a.length;i++){
+    const s=a[i],t=b[i]
+    if(s.a.x!==t.a.x||s.a.z!==t.a.z||s.dx!==t.dx||s.dz!==t.dz||
+      s.a.bed!==t.a.bed||s.b.bed!==t.b.bed||s.strength!==t.strength||
+      s.half!==t.half||s.reach!==t.reach)return false
+  }
+  return true
+}
+
+export function gradeRoads(color,network,height,wet,villages,n,memo){
   const step=64/n,stride=n+1,tiles=new Map(),clearance=[]
   const inTown=(x,z)=>villages.some(v=>inSite(v,[x,z],.14))
   for(const road of network.strokes){
@@ -83,6 +96,8 @@ export function gradeRoads(color,network,height,wet,villages,n){
       clearance.push({x,z,half})
     }
   }
+  const previous=memo?.tiles
+  if(memo)memo.tiles=undefined
   if(!tiles.size)return
   // Limit extra triangles on dense imported road networks.
   const div=clamp(Math.floor(Math.sqrt(390000/tiles.size)),2,7)
@@ -90,15 +105,30 @@ export function gradeRoads(color,network,height,wet,villages,n){
   const xyz=new Float32Array(count*3),rgb=new Float32Array(count*3)
   const index=new Uint32Array(tiles.size*div*div*6)
   const cache=new Map()
+  // Bound retained weights on large imports. Keep only the last pass.
+  const retained=memo&&count<=400000?(memo.tiles=new Map()):null
+  const reusable=retained&&memo.n===n&&memo.div===div?previous:null
+  if(memo){memo.n=n;memo.div=div;memo.hits=0}
   let offset=0,face=0
   for(const [id,segments] of tiles){
     const row=Math.floor(id/n),col=id%n,k=row*stride+col
     cache.set(id,offset)
+    const old=reusable?.get(id)
+    const hit=old&&sameProfile(old.segments,segments)
+    const values=hit?old.values:retained&&new Float64Array(3*side*side)
+    if(hit)memo.hits++
+    if(retained)retained.set(id,{values,segments})
     for(let j=0;j<=div;j++)for(let i=0;i<=div;i++){
       const u=i/div,v=j/div,x=(col+u)*step-32,z=(row+v)*step-32
       const base=height(x,z)
       let sum=0,target=0,weight=0,bed=-Infinity
-      if(base>.115&&!wet(x,z))for(const s of segments){
+      const at=(j*side+i)*3
+      const dry=base>.115&&!wet(x,z)
+      if(hit){
+        weight=values[at]
+        target=values[at+1]
+        bed=values[at+2]
+      }else if(retained||dry)for(const s of segments){
         const {a,b,dx,dz,sq,half,reach,strength}=s
         const ax=x-a.x,az=z-a.z,t=clamp((ax*dx+az*dz)/sq)
         const d=Math.sqrt((ax-t*dx)**2+(az-t*dz)**2)
@@ -113,6 +143,14 @@ export function gradeRoads(color,network,height,wet,villages,n){
         target+=w*(mix(a.bed,b.bed,t)+.004*clamp((half-d)/half))
       }
       if(sum)target/=sum
+      // Only the horizontal projection and target grade are reusable.
+      // Reapply the current river mask, terrain height and soil color.
+      if(values&&!hit){
+        values[at]=weight
+        values[at+1]=target
+        values[at+2]=bed
+      }
+      if(!dry){weight=target=0;bed=-Infinity}
       weight*=ease(clamp((base-.115)/.11))
       const y=mix(base,target,weight),p=3*offset
       xyz[p]=x;xyz[p+1]=y;xyz[p+2]=z

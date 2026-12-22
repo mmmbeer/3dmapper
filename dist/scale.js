@@ -21,3 +21,12 @@ const weight=(w,min,max)=>Math.max(min,Math.min(max,w*Math.sqrt(3)/defaultMiles*
 // Older maps used a wider minimum, including for narrow footpaths.
 export const roadWeight=(w,fine=true)=>weight(10*w,fine?.013:.033,.20)
 export const riverWeight=w=>weight(13*w,.029,.48)
+
+// Limit density at continental scales. A terrain triangle is .2 units
+// across, and an arbitrarily dense forest would hide the ground entirely.
+export function landscapeScale(w){
+  const ratio=(w.hexMiles??defaultMiles)/defaultMiles
+  const spacing=Math.max(.62,Math.min(1.35,ratio**-.53))
+  return {spacing,peakScale:spacing**.72,featureSize:spacing**.5,size:spacing*(w.sceneryPercent??100)/100,
+    density:1/(spacing*spacing),extra:Math.min(6,Math.max(0,(ratio-1)*3))}
+}

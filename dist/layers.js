@@ -17,6 +17,11 @@ export function layers(w,k){
 }
 export function validFeatures(base,f){
   if(!f||typeof f!=='object'||Array.isArray(f))return false
+  if('flowLimit' in f){
+    if(!f.volcano||!Number.isInteger(f.flowLimit)||f.flowLimit<1||f.flowLimit>4)return false
+    f={...f}
+    delete f.flowLimit
+  }
   if('erupted' in f){
     if(!f.volcano||!Number.isSafeInteger(f.erupted)||f.erupted<0)return false
     f={...f}
@@ -43,8 +48,13 @@ export function splitGenerated(w){
 }
 // A single elevation layer, independent tree cover, and a removable crater.
 // A volcano raises its own cone but remembers the relief under it.
-export function editCell(w,k,id,remove=false,category,index,level=0){
+export function editCell(w,k,id,remove=false,category,index,level=0,flowLimit=0){
   const edit=changeLayer(w,k,id,remove,category,index)
+  if(id===22&&edit.f){
+    if((edit.f.flowLimit??0)!==flowLimit)edit.same=false
+    if(remove||!flowLimit)delete edit.f.flowLimit
+    else edit.f.flowLimit=flowLimit
+  }
   // A bare legacy rainforest ID implies mature canopy. Remember explicit
   // clearing, including the last segment, without changing the climate.
   if(edit.base===11&&id===1&&remove&&!edit.f.forest)edit.f.forest=false

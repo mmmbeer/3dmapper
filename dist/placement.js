@@ -8,7 +8,7 @@ export function placement(map,land,p,type,walls,carve=false,level=false){
   const center=old?old.slice(0,2):p,r=settlementSizes[type]
   const reject=reason=>({center,reason})
   if(isStronghold(type)){
-    if(old?.[5])return reject('Choose open ground outside the painted town')
+    if(old?.[5]&&!isStronghold(old[2]))return reject('Choose open ground outside the painted town')
     walls=true
   }
   if(!old&&map.villages.length>=800)return reject('Settlement limit reached')

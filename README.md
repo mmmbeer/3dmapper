@@ -14,6 +14,13 @@ Open [localhost:8000](http://localhost:8000) in a WebGL 2 browser. The editor sa
 
 The application uses vendored JavaScript and fonts. It runs without a build step. To host it, serve the contents of `dist/`.
 
+## Terrain and places
+
+- Choose **Erase → Forest** to clear a segment, one hex, or seven hexes while keeping the land.
+- In **Map settings**, increase **Miles per hex** to fit more peaks and denser vegetation. **Scenery size** adjusts natural models from 50% to 125% of their scaled size.
+- Hover over a tile marked with three dots or press and hold it. Compare mountain heights or set a volcano’s maximum number of lava flows. The Down Arrow opens the choices from the keyboard.
+- Under **Places → Towns**, select **Castle** or **Fort**. Click for a single stronghold or drag to draw its boundary. In Single mode, click the same stronghold again to regenerate it. Leave space between strongholds and towns.
+
 ## Mountains and routes
 
 Paint adjacent mountains in **Terrain → Features** to create branching ridges. Foothills and valleys adjust as you paint.

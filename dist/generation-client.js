@@ -4,7 +4,7 @@ import {startGeneration} from './generation-queue.js'
 // resources or model files cross the boundary.
 export function generationClient(events,fallback){
   let pending=false,groundReady=false,placesReady=false,stage,models
-  let queue,revision
+  let queue,revision,serial
   queue=events&&startGeneration(error=>{
     queue=undefined
     console.warn('Using synchronous generation',error)
@@ -16,7 +16,7 @@ export function generationClient(events,fallback){
     events?.busy(value)
   }
   function invalidate(keepLayout=false){
-    if(!keepLayout)revision=undefined
+    if(!keepLayout)serial=revision=undefined
     queue?.cancel()
     groundReady=placesReady=false
     status(false)
@@ -32,7 +32,7 @@ export function generationClient(events,fallback){
     if(!queue)return false
     status(true)
     stage='routes'
-    const data={type:'routes',n,world,full,revision,models,partial:!!progress,needSea:!basin,needFlood:!field}
+    const data={type:'routes',n,world,full,revision,serial,models,partial:!!progress,needSea:!basin,needFlood:!field}
     if(!groundReady){
       data.base=full?true:ground
       data.sea=basin?.sea
@@ -42,6 +42,7 @@ export function generationClient(events,fallback){
       groundReady=true
       if(result.reused)return complete(result,data.models,accept)
       revision=undefined
+      serial=result.serial
       accept(result)
     },[],progress)
     return true
@@ -57,6 +58,7 @@ export function generationClient(events,fallback){
       return
     }
     if(result.revision)revision=result.revision
+    if(result.serial)serial=result.serial
     placesReady=true
     status(false)
     accept(result)
@@ -96,6 +98,6 @@ export function generationClient(events,fallback){
   }
   // The next route edit needs the new bed colors. The current layout,
   // previews and placement queries depend only on dry ground.
-  function changedDepth(){groundReady=false}
+  function changedDepth(){groundReady=false;serial=undefined}
   return {brush,preview,routes,places,setModels,finish,invalidate,changedDepth,get available(){return !!queue},get pending(){return pending}}
 }

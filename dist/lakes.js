@@ -5,7 +5,7 @@ import {Queue} from './priority-queue.js'
 // Priority flood from the sea. The first visit to a vertex gives the
 // lowest water level at which it has a connected escape to the ocean.
 // Follow the six actual triangle edges so a diagonal can't cut a ridge.
-export function watershed(base,n,ocean){
+export function watershed(base,n,ocean,sea){
   const stride=n+1,count=base.length
   const {point,step}=grid(n)
   const level=new Float64Array(count),next=new Int32Array(count).fill(-1)
@@ -18,7 +18,7 @@ export function watershed(base,n,ocean){
     if(k<count-stride){visit(k+stride);if(x)visit(k+stride-1)}
   }
   // Skip the open sea. Only seed the wet side of the coast.
-  for(let k=0;k<count;k++)if(base[k]<=.0001&&ocean(...point(k)))seen[k]=1
+  for(let k=0;k<count;k++)if(base[k]<=.0001&&(sea?sea[k]:ocean(...point(k))))seen[k]=1
   for(let k=0;k<count;k++)if(!seen[k])adjacent(k,j=>{
     if(seen[j]===1){seen[j]=2;queue.push(j,0)}
   })

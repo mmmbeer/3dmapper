@@ -67,7 +67,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     const spacing=mode.segmentMode()?0:mode.tool==='Road' ? (mode.routing ? .065 : .012) : .09
     if(session.drag.last&&distance(p,prev)<spacing)return
     session.drag.last=p
-    if(mode.tool==='Terrain'||mode.tool==='Erase'&&mode.erasing==='Terrain'){
+    if(mode.groundBrush()){
       paint(p,prev)
     }else if(mode.tool==='Road'){
       if(mode.resurfacing){
@@ -150,7 +150,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
 
   function paint(p,prev){
     const small=mode.segmentMode(),seen=session.drag.stamps??=new Set()
-    const changes=[],id=mode.tool==='Erase'?7:mode.biome,n=Math.max(1,Math.ceil(distance(prev,p)*(small?28:2.5)))
+    const changes=[],id=mode.brushId(),n=Math.max(1,Math.ceil(distance(prev,p)*(small?28:2.5)))
     for(let i=1;i<=n;i++){
       const point=[prev[0]+(p[0]-prev[0])*i/n,prev[1]+(p[1]-prev[1])*i/n]
       const [q,r]=hex(...point)
@@ -161,9 +161,9 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
         seen.add(stamp)
         // Explicit water over a derived island keeps it submerged on reload.
         const submerge=id===7&&view.land.hasIslet(a,b)
-        const edit=editCell(session.map,k,id,mode.removeFeature,mode.tool==='Terrain'?mode.category:'Erase',index,mode.peakLevel)
+        const edit=editCell(session.map,k,id,mode.removing(),mode.brushLayer(),index,mode.peakLevel,mode.flowLimit)
         if(edit.reason)continue
-        if(id===22&&!mode.removeFeature&&!edit.same)edit.f.erupted=Date.now()
+        if(id===22&&!mode.removing()&&!edit.same)edit.f.erupted=Date.now()
         const old=session.map.cells[k]??7
         const depthOnly=[7,18,19].includes(old)&&[7,18,19].includes(id)&&
           !session.map.features?.[k]&&!session.map.variants?.[k]&&!edit.reset
@@ -212,7 +212,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     // A nearby unpainted settlement may have to be removed before saving
     // the stroke. Only that edit requires an immediate elevation sample.
     const affected=v=>!v[5]&&changes.some(c=>distance(center(...c),v)<2.7)
-    const check=!mode.segmentMode()&&session.map.villages.some(affected)
+    const check=!mode.clearingForest()&&!mode.segmentMode()&&session.map.villages.some(affected)
     const redraw=()=>view.redraw()
     if(view.land.background&&check){
       const elevation=view.land.settlementGround(session.map)
