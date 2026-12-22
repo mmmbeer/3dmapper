@@ -1,3 +1,4 @@
+import {loading} from './map-loading.js'
 import {$} from './editor-dom.js'
 import * as T from './lib/three.module.min.js'
 import {terrain} from './terrain.js'
@@ -6,6 +7,7 @@ import {clamp} from './world.js'
 
 export function viewport(session,canvas,overlay,pen,clear){
   if(!canvas.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true})){
+    loading.finish()
     $('notice').hidden=false
     $('notice').textContent='This editor requires WebGL 2. Enable hardware acceleration or use another browser.'
     throw new Error('WebGL 2 unavailable')
@@ -24,16 +26,19 @@ export function viewport(session,canvas,overlay,pen,clear){
   sun.shadow.mapSize.set(2048,2048)
   sun.shadow.bias=-.00018;sun.shadow.normalBias=.037
   scene.add(sun,new T.HemisphereLight(0xe3f2ff,0xa9b7d4,1.52))
+  loading.advance(1)
   let progress
   const land=terrain(scene,{
     preview:()=>redraw(),
+    terrainReady:()=>loading.advance(2),
     busy(value){
       clearTimeout(progress)
       canvas.setAttribute('aria-busy',String(value))
-      if(value)progress=setTimeout(()=>{$('generating').hidden=false},180)
+      if(value&&!loading.active)progress=setTimeout(()=>{$('generating').hidden=false},180)
       else $('generating').hidden=true
     },
     ready(){
+      loading.advance(3)
       if(!session.drag)clear()
       redraw(true)
       if(session.drag?.resume)queueMicrotask(session.drag.resume)
@@ -62,6 +67,8 @@ export function viewport(session,canvas,overlay,pen,clear){
     queued=null
     stopAnimation()
     clearTimeout(shoreTimer)
+    // Resize can queue an empty frame before the worker returns.
+    if(loading.active&&land.pending)return
     if(land.growing&&!document.hidden)shoreTimer=setTimeout(growShore,1200)
     land.detail(cam,H)
     renderer.render(scene,cam)
@@ -87,6 +94,7 @@ export function viewport(session,canvas,overlay,pen,clear){
       }
       if(animate)schedule()
     }
+    if(loading.active&&!land.pending)loading.finish()
   }
   document.addEventListener('visibilitychange',()=>document.hidden?stopAnimation():redraw())
   reducedMotion.addEventListener('change',()=>redraw())
@@ -173,5 +181,5 @@ export function viewport(session,canvas,overlay,pen,clear){
       camera()
     }else {clear();redraw()}
   }
-  return {land,cam,redraw,render,reset,resize,changeZoom,pan,rotate,hit,mobile,north,pinchView,wheel,get W(){return W},get H(){return H}}
+  return {loading,land,cam,redraw,render,reset,resize,changeZoom,pan,rotate,hit,mobile,north,pinchView,wheel,get W(){return W},get H(){return H}}
 }

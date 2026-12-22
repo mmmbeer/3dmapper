@@ -74,7 +74,18 @@ export function mapStore(session,mode,view,overlay,select){
     fillShelf(w)
     restore(w,false,historyChange(session.map,w));save();toast(redo?'Change redone.':'Change undone.')
   }
-  function replace(w,island=false){const before=snapshot();restore(island?w:repaired(w),island);commit(before);view.reset()}
+  function replace(w,island=false){
+    const before=snapshot()
+    view.loading?.start()
+    try{
+      restore(island?w:repaired(w),island)
+      commit(before)
+      view.reset()
+    }catch(error){
+      view.loading?.finish()
+      throw error
+    }
+  }
   function appendPaths(paths){
     const next=mergePaths(session.map.paths,paths)
     if(!fits(next)){toast('Map path limit reached.');return false}

@@ -228,6 +228,7 @@ export function terrain(scene,events){
     showPatch=false
     const state={progress,world,ground:{...fields,coast,vents},full:awaitingGround,n:N,basin,field:fieldWater}
     if(list===world.paths&&client.routes(state,data=>{
+      events?.terrainReady?.()
       if(data.ground){
         adopt(world,data.ground)
         soils.refresh()

@@ -268,3 +268,76 @@ dialog.panel{max-height:92dvh;overflow:auto}
 #options .scope button{gap:6px;white-space:nowrap}
 #options .scope [aria-pressed=true]{color:#ffc17c;background:#41392f;box-shadow:inset 0 0 0 1px #ffa45990}
 #options .scope button:disabled{opacity:.45;cursor:default}
+
+/* First map frame. The postcard stays separate from the editable canvas. */
+main:has(#mapLoad[data-first]){
+  background:radial-gradient(ellipse at 56% 45%,#247e97 0%,#195678 48%,#103751 100%)
+}
+main:has(#mapLoad[data-first])::before{
+  content:"";position:absolute;inset:0;opacity:.12;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='78' height='135' viewBox='0 0 78 135'%3E%3Cpath d='M39 0L78 22.5V67.5L39 90 0 67.5V22.5ZM39 90V135' fill='none' stroke='%23b2e7ef'/%3E%3C/svg%3E")
+}
+main:has(#mapLoad[data-first]) :is(#view,#overlay){visibility:hidden}
+body:has(#tools:empty) :is(header> :not(#brand),#palette,#compass,#scale,#controls){display:none}
+body:has(#tools:empty) header{display:flex;justify-content:center}
+body:has(#tools:empty) #brand{display:flex}
+body:has(#tools:empty) #brand span{display:inline}
+#mapLoad{
+  z-index:2;left:calc(50% + 94px);top:48%;transform:translate(-50%,-50%);
+  width:min(356px,calc(100% - 36px));overflow:hidden;border-radius:16px;
+  border-color:#b2e0ff47;box-shadow:0 18px 55px #061b364f,0 4px 12px #061b3645
+}
+#rerollLore{
+  display:block;width:100%;height:auto;padding:0;background:none;color:var(--ink);opacity:1;
+  border-radius:14px 14px 0 0;touch-action:manipulation
+}
+#rerollLore:focus-visible{outline-offset:-4px}
+#rerollLore svg.horizon{display:block;width:100%;height:auto;background:#35657a}
+.loreRow{display:flex;align-items:center;gap:8px;padding:6px 18px 7px;min-height:55px;text-align:left}
+#mapLore{flex:1;font:600 1.065rem/1.2 Fraunces,serif;letter-spacing:-.24px;text-wrap:balance}
+#rerollLore svg.roll{
+  width:32px;height:32px;padding:5px;stroke-width:1.6;background:#ffffff0d;border:1px solid #ffffff1f;
+  color:var(--hot);border-radius:9px;transition:background .15s,transform .2s
+}
+#rerollLore:is(:hover,:focus-visible) .roll{transform:rotate(12deg);background:#ffb45e23}
+#rerollLore:active .roll{transform:rotate(-14deg) scale(.9)}
+#mapMeter{margin:0 19px 18px;border-radius:5px;height:6px;background:#3b4b5e;overflow:hidden;position:relative}
+#mapMeter span{
+  display:block;width:100%;height:100%;border-radius:inherit;transform-origin:left;transform:scaleX(0);
+  transition:transform .38s ease-out;background:linear-gradient(90deg,#f08b44,#ffb45e 65%,#ffe29a)
+}
+#mapMeter::after{
+  content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 33%,#ffecc880 49%,transparent 66%);
+  animation:glint 1.9s ease-in-out infinite
+}
+#mapLoad.done{pointer-events:none;opacity:0;transition:opacity .19s .17s}
+#mapLoad.done #mapMeter span{transition-duration:.15s}
+#mapLoad .fire{opacity:0;transform-origin:21px 0}
+#mapLoad .wyrm{transform:translate(179px,23px);animation:soar 6s ease-in-out infinite alternate}
+#mapLoad .wings{animation:flap 1.1s ease-in-out infinite alternate}
+#mapLoad .wisps{animation:drift 14s linear infinite alternate}
+#mapLoad.rolled .fire{animation:flame .78s ease-out}
+#mapLoad.rolled .roll{animation:tumble .38s ease-out}
+#mapLore span{display:block;animation:unroll .23s ease-out}
+@keyframes soar{0%{transform:translate(143px,23px) rotate(-4deg)}50%{transform:translate(183px,16px) rotate(3deg)}100%{transform:translate(219px,23px) rotate(-3deg)}}
+@keyframes flap{0%{transform:scaleY(.18)}100%{transform:scaleY(1)}}
+@keyframes flame{0%{opacity:0;transform:scale(.1)}25%,55%{opacity:1;transform:scale(1)}100%{opacity:0;transform:translate(12px,2px) scale(.4)}}
+@keyframes drift{from{transform:translateX(-16px)}to{transform:translateX(16px)}}
+@keyframes tumble{from{transform:rotate(-180deg) scale(.8)}}
+@keyframes unroll{from{opacity:.3;transform:translateY(3px)}}
+@keyframes glint{from{transform:translateX(-70%)}to{transform:translateX(70%)}}
+@media(max-width:770px),(max-height:555px){
+  #mapLoad{left:50%;top:clamp(87px,calc(50% - 70px),50%)}
+}
+@media(max-width:400px){
+  #mapLore{font-size:.97rem}
+  .loreRow{padding:7px 13px;min-height:56px}
+}
+@media(max-height:540px){
+  #mapLoad{top:50%}
+  #rerollLore svg.horizon{height:65px;max-height:24vh}
+}
+@media(prefers-reduced-motion:reduce){
+  #mapLoad,#mapLoad *,#mapMeter::after{animation:none!important;transition:none!important}
+  #rerollLore:is(:hover,:focus-visible,:active) .roll{transform:none}
+}
