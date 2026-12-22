@@ -1,3 +1,4 @@
+import {reliefBrushes,landscapeSample,applyLandscape} from './landscape-terrain.js'
 import {featureScale} from './peak-levels.js'
 import {featureJoins,joinSurface} from './feature-joins.js'
 import {forestField} from './forest.js'
@@ -40,8 +41,7 @@ export function heightfield(pos,color){
   const treeCover=new Float32Array(pos.count),rainCover=new Float32Array(pos.count)
   const lava=new Uint8Array(pos.count)
   const frost=new Uint8Array(pos.count),marsh=new Uint8Array(pos.count),savanna=new Uint8Array(pos.count)
-  let detailScale
-  let cells=[],seed,world,coast,bins,ranges,woods,joins
+  let detailScale,cells=[],seed,world,coast,bins,ranges,woods,joins
   const idx=(q,r)=>(r+25)*96+q+48
   function setCell(q,r,baseId){
     const k=key(q,r),f=world.features?.[k]
@@ -85,7 +85,7 @@ export function heightfield(pos,color){
     })
     const relief=mountain?peak:f?.relief===3?.91*scale:baseId===2||f?.relief===2?.52:0
     const summits=detailScale.extra&&relief&&!vent?satellitePeaks(x,z,seed,detailScale.extra,relief,step):null
-    return cells[idx(q,r)]={x,z,b,vent,summits,patches,groves:f?.groves,gaps:f?.gaps,baseId,cleared:f?.forest===false,variant:world.variants?.[k]?seed:null,h:mountain?.69:shape.level,relief:shape.relief,
+    return cells[idx(q,r)]={x,z,b,vent,summits,paints:reliefBrushes(f?.landscape,x,z,seed),patches,groves:f?.groves,gaps:f?.gaps,baseId,cleared:f?.forest===false,variant:world.variants?.[k]?seed:null,h:mountain?.69:shape.level,relief:shape.relief,
       temperate:baseId>=23&&![26,27,29,30,33].includes(baseId),
       lowland:!water&&shape.relief<.25&&b!==15&&b!==16&&!f?.volcano,
       water,depthScale,c,dry,rim,island,scale,local:f?.relief,soil,shade,cold:frozenGround(baseId),
@@ -103,7 +103,7 @@ export function heightfield(pos,color){
     let lowland=0,waterDist2=bankReach**2
     const forest=woods.density(x,z)
     let vent=Infinity,cap=0,rain=0,feature,facet=0
-    let tint,tintWeight=0,woodChange=0,wetland=0,grass=0,cliffs=0,shore=0,desert=0,coral=0,pool=0,cold=0,support=0,weightSum=0
+    let painted,tint,tintWeight=0,woodChange=0,wetland=0,grass=0,cliffs=0,shore=0,desert=0,coral=0,pool=0,cold=0,support=0,weightSum=0
     for(let y=r-1;y<=r+1;y++){
       const q=Math.round(u/root-y/2)
       for(let a=q-1;a<=q+1;a++){
@@ -159,6 +159,7 @@ export function heightfield(pos,color){
             }
           }
         }
+        if(cell.paints&&dist2<1&&!painted)painted=landscapeSample(cell,x,z,rough,detail,step)
         if(cell.summits&&dist2<1.8)satellite=Math.max(satellite,satelliteRise(cell.summits,x,z))
         for(const patch of cell.patches){
           const d=Math.hypot(x-patch.x,z-patch.z)
@@ -305,6 +306,7 @@ export function heightfield(pos,color){
     // Keep detail on top of an existing flank from forming a second
     // vertical step where two scales of relief overlap.
     h+=facet*(1-.55*clamp((h-.62)*.95))
+    if(painted)h=applyLandscape(h,painted)
     if(feature){
       const mountain=feature.b===3
       const {floor}=feature.vent
@@ -351,6 +353,7 @@ export function heightfield(pos,color){
       // Intermediate soils soften the transition to sand and snow.
       // Apply climate after segment paint, before bank, rock and snow masks.
       if(tint)col.lerp(tint,tintWeight)
+      if(painted?.tint)col.lerp(painted.tint,painted.weight)
       if(dry&&dry<1)col.lerp(steppe,1.45*Math.sqrt(dry)*(1-dry)*(1-ice))
       if(jungle)col.lerp(palette[11],jungle*.92*growth)
       if(chill)col.lerp(palette[12],(1-ice)*chill*.86)
@@ -406,8 +409,7 @@ export function heightfield(pos,color){
   // before history is saved. It never touches the visible or worker mesh.
   function probe(w){
     cells=[]
-    world=w
-    seed=w.seed
+    world=w;seed=w.seed
     woods=forestField(w)
     joins=featureJoins(w)
     detailScale=landscapeScale(w)
@@ -424,8 +426,7 @@ export function heightfield(pos,color){
     // Explicit Water can cover a procedurally placed islet, or cause
     // one to move. That changes land and needs the regular rebuild.
     if(bedOnly&&JSON.stringify(coast?.islets)!==JSON.stringify(nextCoast.islets))return false
-    world=w
-    seed=w.seed
+    world=w;seed=w.seed
     const previous=bins,previousRanges=ranges
     if(!bedOnly||!cells.length){
       woods=forestField(w)

@@ -1,3 +1,4 @@
+import {featureFamilies} from './landscape-brushes.js'
 import {bindBrushOptions} from './brush-options.js'
 import {kit} from './optional-kit.js'
 import {groups,terrainFamilies,landBrushes} from './biomes.js'
@@ -44,6 +45,14 @@ export function bindPalette(session,mode,view,overlay,store,canvas,openClimate){
     panel.innerHTML=toolOptions(mode,session.map)
     if(t==='Label'||changed)session.labels?.bind()
     store.state()
+    const features=$('featureFamily')
+    if(features)features.onchange=()=>{
+      mode.featureFamily=features.value
+      const ids=featureFamilies[mode.featureFamily]??groups.Features
+      if(!ids.includes(mode.biome))mode.biome=ids[0]
+      select('Terrain')
+      $('tiles').scrollTo(0,0)
+    }
     const filter=$('landFamily')
     if(filter)filter.onchange=()=>{
       mode.family=filter.value
@@ -126,7 +135,7 @@ export function bindPalette(session,mode,view,overlay,store,canvas,openClimate){
     if(b.dataset.feature){mode.removeFeature=b.dataset.feature==='Remove';select(mode.tool);return}
     if(b.dataset.group){
       mode.category=b.dataset.group
-      const ids=mode.category==='Land'?(terrainFamilies[mode.family]??landBrushes):groups[mode.category]
+      const ids=mode.category==='Land'?(terrainFamilies[mode.family]??landBrushes):mode.category==='Features'?(featureFamilies[mode.featureFamily]??groups.Features):groups[mode.category]
       if(!ids.includes(mode.biome))mode.biome=ids[0]
       select('Terrain');return
     }

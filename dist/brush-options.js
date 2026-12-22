@@ -1,4 +1,5 @@
-import {peak} from './tiles.js'
+import {landscapeIds,landscapes,intensities} from './landscape-brushes.js'
+import {tile,peak} from './tiles.js'
 import {peakLevels,crestHeight,featureScale} from './peak-levels.js'
 
 function mountain(level,feature){
@@ -24,18 +25,25 @@ const choices={
     note:'Maximum outlets. Each flow needs a clear downhill path.'}
 }
 
+for(const id of landscapeIds){
+  const [,name,,setting]=landscapes[id]
+  choices[id]={title:name+' · '+setting.toLowerCase(),names:intensities[setting]}
+}
+const valueOf=(id,mode)=>landscapes[id]?(mode.landscapeLevels[id]??2)-1:mode[choices[id].field]
+
 export function optionTrigger(id,mode){
   const option=choices[id]
   if(!option||mode.category==='Features'&&mode.removeFeature)return ''
-  const value=option.names[mode[option.field]]
+  const value=option.names[valueOf(id,mode)]
   return `data-options="${id}" aria-controls="brushOptions" aria-expanded="false" aria-description="${option.title}, ${value}. Hover, hold or press Down for options."`
 }
 
 export function optionPanel(id,mode){
-  const {title,names,field,draw,note}=choices[id]
+  const {title,names,draw,note}=choices[id]
+  const picture=i=>draw?`<svg aria-hidden="true" class="tile" viewBox="0 -6 88 82">${draw(i,mode.category==='Features')}</svg>`:tile(id,true,i+1)
   return `<div class="brushHeading"><strong>${title}</strong><button aria-label="Close options" data-dismiss>×</button></div>
     <div class="brushChoices" role="group" aria-label="${title}">${names.map((name,i)=>
-      `<button data-value="${i}" aria-pressed="${mode[field]===i}"><svg aria-hidden="true" class="tile" viewBox="0 -6 88 82">${draw(i,mode.category==='Features')}</svg><span>${name}</span></button>`).join('')}</div>
+      `<button data-value="${i}" aria-pressed="${valueOf(id,mode)===i}">${picture(i)}<span>${name}</span></button>`).join('')}</div>
     ${note?`<small>${note}</small>`:''}`
 }
 
@@ -127,7 +135,8 @@ export function bindBrushOptions(panel,mode,select){
     const id=Number(trigger.dataset.options)
     if(b.hasAttribute('data-dismiss')){trigger.focus({preventScroll:true});close();return}
     mode.biome=id
-    mode[choices[id].field]=Number(b.dataset.value)
+    if(landscapes[id])mode.landscapeLevels[id]=Number(b.dataset.value)+1
+    else mode[choices[id].field]=Number(b.dataset.value)
     select('Terrain')
     if(!e.detail)panel.querySelector('[data-options="'+id+'"]')?.focus({preventScroll:true})
   }

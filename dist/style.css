@@ -367,13 +367,13 @@ input#labelText{
   #labelPreview{align-self:center;grid-row:1/3;grid-column:1}
 }
 
-#landFamily{margin:0;min-width:0}
+:is(#landFamily,#featureFamily){margin:0;min-width:0}
 #tiles button{white-space:normal;line-height:1.12}
 #tiles button .tile{min-height:0;flex-shrink:1}
 @media(min-width:771px) and (min-height:556px){
-  #options:has(#landFamily){grid-template-rows:auto auto auto minmax(0,1fr)}
-  #landFamily~#tiles{overflow:auto;scrollbar-width:thin;padding:2px;align-content:start}
-  #landFamily~#tiles button{font-size:.8125rem}
+  #options:has(:is(#landFamily,#featureFamily)){grid-template-rows:auto auto auto minmax(0,1fr)}
+  :is(#landFamily,#featureFamily)~#tiles{overflow:auto;scrollbar-width:thin;padding:2px;align-content:start}
+  :is(#landFamily,#featureFamily)~#tiles button{font-size:.8125rem}
 }
 
 #toggleLabels .slash{display:none}

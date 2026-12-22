@@ -1,3 +1,4 @@
+import {landscapes} from './landscape-brushes.js'
 import {drawnRoad,resurface,styles} from './roads.js'
 import {distance} from './landmarks.js'
 import {hex,brush,key,center,reroll} from './world.js'
@@ -161,7 +162,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
         seen.add(stamp)
         // Explicit water over a derived island keeps it submerged on reload.
         const submerge=id===7&&view.land.hasIslet(a,b)
-        const edit=editCell(session.map,k,id,mode.removing(),mode.brushLayer(),index,mode.peakLevel,mode.flowLimit)
+        const edit=editCell(session.map,k,id,mode.removing(),mode.brushLayer(),index,mode.peakLevel,mode.flowLimit,mode.landscapeLevels)
         if(edit.reason)continue
         if(id===22&&!mode.removing()&&!edit.same)edit.f.erupted=Date.now()
         const old=session.map.cells[k]??7
@@ -212,7 +213,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     // A nearby unpainted settlement may have to be removed before saving
     // the stroke. Only that edit requires an immediate elevation sample.
     const affected=v=>!v[5]&&changes.some(c=>distance(center(...c),v)<2.7)
-    const check=!mode.clearingForest()&&!mode.segmentMode()&&session.map.villages.some(affected)
+    const check=!landscapes[mode.brushId()]&&!mode.clearingForest()&&!mode.segmentMode()&&session.map.villages.some(affected)
     const redraw=()=>view.redraw()
     if(view.land.background&&check){
       const elevation=view.land.settlementGround(session.map)
