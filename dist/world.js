@@ -28,12 +28,54 @@ export function hex(x,z){
 }
 export const center=(q,r)=>[root*(q+r/2),r*1.5]
 export const key=(q,r)=>q+','+r
-export function brush(q,r,radius){
+// Staggered rows alternate between the longest width and one less.
+// All presets stay inside the existing terrain and drainage buffers.
+export const grids={
+  pocket:[9,11,'Pocket'],
+  small:[17,21,'Small'],
+  wide:[29,17,'Wide'],
+  tall:[15,31,'Tall'],
+  medium:[25,31,'Medium'],
+  standard:[35,41,'Standard']
+}
+export function gridExtent(w){
+  const [cols,rows]=grids[w?.gridSize??'standard']
+  return [root*cols/2,1.5*(rows-1)/2+1]
+}
+export function inGrid(w,q,r){
+  const [cols,rows]=grids[w?.gridSize??'standard']
+  return Math.abs(2*q+r)<cols&&Math.abs(2*r)<rows
+}
+export function gridCount(gridSize){
+  const [cols,rows]=grids[gridSize]
+  return cols*rows-2*Math.floor((rows+1)/4)
+}
+export function fitsGrid(w,gridSize){
+  const next={gridSize}
+  if(!Object.hasOwn(grids,gridSize))return false
+  const [a,b]=gridExtent(w),[x,z]=gridExtent(next)
+  if(x>=a&&z>=b)return true
+  const ok=([u,v])=>inGrid(next,...hex(u,v))
+  const site=p=>ok(p)&&(p[5]??(Array.isArray(p[3])?p[3]:[])).every(ok)
+  return Object.keys(w.cells).every(k=>w.autoWater?.[k]!==undefined||inGrid(next,...k.split(',').map(Number)))&&
+    w.paths.every(p=>p.points.every(ok))&&w.villages.every(site)&&(w.rural??[]).every(site)&&
+    (w.labels??[]).every(l=>ok([l.x,l.z]))&&Object.values(w.moves??{}).every(ok)
+}
+export function setGrid(w,gridSize){
+  if(!fitsGrid(w,gridSize))return false
+  if(gridSize==='standard')delete w.gridSize
+  else w.gridSize=gridSize
+  for(const k of Object.keys(w.autoWater??{}))if(!inGrid(w,...k.split(',').map(Number))){
+    delete w.autoWater[k];delete w.cells[k]
+  }
+  fillShelf(w)
+  return true
+}
+export function brush(q,r,radius,w){
   const out=[]
   for(let i=-radius;i<=radius;i++)for(let j=-radius;j<=radius;j++){
     if(Math.abs(i+j)>radius)continue
-    const [x,z]=center(q+i,r+j)
-    if(Math.max(Math.abs(x),Math.abs(z))<=bound)out.push([q+i,r+j])
+    if(inGrid(w,q+i,r+j))out.push([q+i,r+j])
   }
   return out
 }
@@ -58,12 +100,16 @@ export function reroll(w,k){
   const variants=w.variants??={}
   variants[k]=(variants[k]??0)%2147483646+1
 }
-export function generate(seed=931,mode='example'){
+export function generate(seed=931,mode='example',gridSize='standard'){
+  if(!Object.hasOwn(grids,gridSize))throw Error('Invalid grid size')
   const world={version:1,name:mode==='example'?'Emerald Reach':'Untitled map',seed,cells:{},paths:[],villages:mode==='example'?[[3.8,.2,'City',true],[-5.4,1.74,'Town',false],[7.1,-1.46,'Village',false]]:[]}
+  if(gridSize!=='standard'&&mode!=='example')world.gridSize=gridSize
   if(mode==='blank')return world
+  const [gx,gz]=gridExtent(world)
+  const sx=Math.min(1,(gx-1.8)/18),sz=Math.min(1,(gz-1.8)/14)
   for(let r=-20;r<=20;r++)for(let q=-30;q<=30;q++){
     const [x,z]=center(q,r)
-    if(Math.max(Math.abs(x),Math.abs(z))>bound)continue
+    if(!inGrid(world,q,r))continue
     const n=(s,k)=>noise(x/s,z/s,seed+k)
     const inOval=(a,b,w,h)=>Math.hypot((x-a)/w,(z-b)/h)
     let id=7
@@ -83,8 +129,9 @@ export function generate(seed=931,mode='example'){
     }else{
       // Independent weather fields allow warm highlands and cool lowlands.
       const arch=mode==='archipelago'
-      const coast=arch ? inOval(0,0,17,12)+1.53*(n(3.7,4)-.33)+.42*(n(2,5)-.5) :
-        inOval(0,0,12,9)+.85*(n(4,4)-.5)+.4*(n(2,5)-.5)
+      if(world.gridSize&&(Math.abs(x)>gx-1.9||Math.abs(z)>gz-2))continue
+      const coast=arch ? inOval(0,0,17*sx,12*sz)+1.53*(n(3.7,4)-.33)+.42*(n(2,5)-.5) :
+        inOval(0,0,12*sx,9*sz)+.85*(n(4,4)-.5)+.4*(n(2,5)-.5)
       if(coast<1){
         const height=n(4.5,2),wet=n(5.3,7),heat=clamp(.53+z*.032+.62*(n(7,3)-.5)-.34*(height-.5))
         if(height>.79)id=heat<.26?5:3
@@ -105,6 +152,7 @@ export function generate(seed=931,mode='example'){
   // from a snapshot so earlier water decisions never grow new land.
   const land=new Set(Object.keys(world.cells))
   for(let r=-11;r<=11;r++)for(let q=-16;q<=16;q++){
+    if(!inGrid(world,q,r))continue
     const [x,z]=center(q,r),k=key(q,r)
     const n=(s,i)=>noise(x/s,z/s,seed+i)
     const neighbors=brush(q,r,1).filter(p=>land.has(key(...p))).length
@@ -139,11 +187,12 @@ export function generate(seed=931,mode='example'){
 export function validate(w){
   if(!w||w.version!==1||typeof w.name!=='string'||w.name.length>50||!Number.isSafeInteger(w.seed)||!w.cells||!Array.isArray(w.paths)||w.paths.length>2500)throw Error()
   if(w.labels!==undefined&&(!Array.isArray(w.labels)||w.labels.length>labelLimit||!w.labels.every(validLabel)))throw Error()
+  if(w.gridSize!==undefined&&(typeof w.gridSize!=='string'||!Object.hasOwn(grids,w.gridSize)))throw Error()
   if(w.sceneryPercent!==undefined&&(!Number.isInteger(w.sceneryPercent)||w.sceneryPercent<50||w.sceneryPercent>125))throw Error()
   if(w.hexMiles!==undefined&&!validScale(w.hexMiles))throw Error()
   for(const [k,v] of Object.entries(w.cells)){
     const [q,r]=k.split(',').map(Number)
-    if(!Number.isInteger(q)||!Number.isInteger(r)||k!==key(q,r)||!center(q,r).every(a=>Math.abs(a)<=bound)||!Number.isInteger(v)||!biomes[v])throw Error()
+    if(!Number.isInteger(q)||!Number.isInteger(r)||k!==key(q,r)||!inGrid(w,q,r)||!Number.isInteger(v)||!biomes[v])throw Error()
   }
   if(!validShelf(w))throw Error()
   if(w.features!==undefined){

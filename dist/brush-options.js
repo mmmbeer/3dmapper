@@ -1,4 +1,5 @@
 import {landscapeIds,landscapes,intensities} from './landscape-brushes.js'
+import {bergKinds,bergCounts,defaultBerg} from './icebergs.js'
 import {tile,peak} from './tiles.js'
 import {peakLevels,crestHeight,featureScale} from './peak-levels.js'
 
@@ -32,6 +33,11 @@ for(const id of landscapeIds){
 const valueOf=(id,mode)=>landscapes[id]?(mode.landscapeLevels[id]??2)-1:mode[choices[id].field]
 
 export function optionTrigger(id,mode){
+  if(+id===51){
+    if(mode.removeFeature)return ''
+    const {kind,count}=mode.landscapeLevels[51]??defaultBerg
+    return `data-options="51" aria-controls="brushOptions" aria-expanded="false" aria-description="${bergKinds[kind]}, ${count} per hex. Press Down for options."`
+  }
   const option=choices[id]
   if(!option||mode.category==='Features'&&mode.removeFeature)return ''
   const value=option.names[valueOf(id,mode)]
@@ -39,6 +45,15 @@ export function optionTrigger(id,mode){
 }
 
 export function optionPanel(id,mode){
+  if(+id===51){
+    const {kind,count}=mode.landscapeLevels[51]??defaultBerg
+    return `<div class="brushHeading"><strong>Icebergs</strong><button aria-label="Close options" data-dismiss>×</button></div>
+      <div class="brushChoices" role="group" aria-label="Iceberg shape">${bergKinds.map((name,i)=>
+        `<button data-value="${i}" data-shape aria-pressed="${kind===i}">${tile(51,true,{kind:i,count:i?1:3})}<span>${name}</span></button>`).join('')}</div>
+      <div class="brushChoices" role="group" aria-label="Icebergs per hex">${bergCounts.map(n=>
+        `<button data-value="${n}" aria-pressed="${count===n}">${n} per hex</button>`).join('')}</div>
+      <small>Paint open water. Click again to rearrange. Crowded shores may fit fewer.</small>`
+  }
   const {title,names,draw,note}=choices[id]
   const picture=i=>draw?`<svg aria-hidden="true" class="tile" viewBox="0 -6 88 82">${draw(i,mode.category==='Features')}</svg>`:tile(id,true,i+1)
   return `<div class="brushHeading"><strong>${title}</strong><button aria-label="Close options" data-dismiss>×</button></div>
@@ -135,6 +150,15 @@ export function bindBrushOptions(panel,mode,select){
     const id=Number(trigger.dataset.options)
     if(b.hasAttribute('data-dismiss')){trigger.focus({preventScroll:true});close();return}
     mode.biome=id
+    if(id===51){
+      const shape=b.hasAttribute('data-shape')
+      mode.landscapeLevels[51]={...(mode.landscapeLevels[51]??defaultBerg),[shape?'kind':'count']:Number(b.dataset.value)}
+      select('Terrain')
+      const button=panel.querySelector('[data-options="51"]')
+      if(shape)open(button,!e.detail)
+      else if(!e.detail)button.focus({preventScroll:true})
+      return
+    }
     if(landscapes[id])mode.landscapeLevels[id]=Number(b.dataset.value)+1
     else mode[choices[id].field]=Number(b.dataset.value)
     select('Terrain')

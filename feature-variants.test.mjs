@@ -7,6 +7,7 @@ import {brush,key,generate,validate} from './dist/world.js'
 import {createStroke} from './dist/edit-stroke.js'
 import {toolState} from './dist/tool-state.js'
 import {groups} from './dist/biomes.js'
+import {icebergs} from './dist/icebergs.js'
 import {editCell,paintCell,rerollFeature} from './dist/layers.js'
 import {landscapeScenery} from './dist/landscape-scenery.js'
 import {groundField} from './dist/mesh-generation.js'
@@ -46,9 +47,10 @@ function click(map,biome,{segmentBrush=false,radius=0,moved=false,cancel=false}=
 test('Repeat clicks regenerate every feature and save the new version without rerolling the base terrain',()=>{
   const g=groundField()
   for(const id of groups.Features){
-    const w=plain(id===14?4:0)
+    const w=plain(id===51?7:id===14?4:0)
     add(w,id)
     const render=()=>{
+      if(id===51)return icebergs(w,()=>0)
       if(id>=41)return scatter(w)
       if(id===1){
         const out=[]

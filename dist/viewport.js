@@ -3,7 +3,7 @@ import {$} from './editor-dom.js'
 import * as T from './lib/three.module.min.js'
 import {terrain} from './terrain.js'
 import {windLayer} from './windmills.js'
-import {clamp} from './world.js'
+import {clamp,inGrid,hex,gridExtent} from './world.js'
 
 export function viewport(session,canvas,overlay,pen,clear){
   if(!canvas.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true})){
@@ -100,6 +100,31 @@ export function viewport(session,canvas,overlay,pen,clear){
   }
   document.addEventListener('visibilitychange',()=>document.hidden?stopAnimation():redraw())
   reducedMotion.addEventListener('change',()=>redraw())
+  // Reuse the normal WebGL buffer in tiles. A large PNG never requests
+  // a matching multisampled GPU buffer or resizes the editor canvas.
+  function printImage(out,shot,grid){
+    const old=land.grid.value,frame=shot.cam,tile=frame.clone()
+    const ctx=out.getContext('2d'),w=out.width,h=out.height
+    const dx=frame.view?.enabled?frame.view.offsetX*w/shot.W:0
+    const dy=frame.view?.enabled?frame.view.offsetY*h/shot.H:0
+    stopAnimation()
+    try{
+      land.grid.value=grid?1:0
+      land.uploadRoutes(renderer)
+      land.detail(frame,h)
+      tile.layers.enable(1)
+      const tw=canvas.width,th=canvas.height
+      if(!tw||!th||gl.isContextLost())throw Error('Renderer unavailable')
+      for(let y=0;y<h;y+=th)for(let x=0;x<w;x+=tw){
+        tile.setViewOffset(w,h,x+dx,y+dy,tw,th)
+        renderer.render(scene,tile)
+        ctx.drawImage(canvas,x,y)
+      }
+    }finally{
+      land.grid.value=old
+      render()
+    }
+  }
   function redraw(shadows=false){
     // The completed worker result requests one shadow pass. Leave
     // navigation and interactive brush previews responsive in between.
@@ -111,7 +136,9 @@ export function viewport(session,canvas,overlay,pen,clear){
     let narrow=mobile.matches
     const side=narrow?0:W>1140?200:165
     const availableH=Math.max(H-(narrow?155:110),H*.64)
-    const size=Math.max((W<600?30.8:34.3)*H/(W-side),18.7*H/availableH)
+    const [gx,gz]=gridExtent(session.map)
+    const size=session.map?.gridSize?Math.max(2.35*gx*H/(W-side),2.32*gz*H/availableH):
+      Math.max((W<600?30.8:34.3)*H/(W-side),18.7*H/availableH)
     dist=size/(2*Math.tan(cam.fov*Math.PI/360))/zoom
     cam.aspect=W/H
     cam.setViewOffset(W,H,-side/2,narrow?Math.min(55,H*.1):-14,W,H)
@@ -159,7 +186,7 @@ export function viewport(session,canvas,overlay,pen,clear){
     while(lo>0&&sample(lo)<lo){hi=lo;lo=Math.max(0,lo-step)}
     for(let i=0;i<9;i++){const mid=(lo+hi)/2;if(sample(mid)<mid)hi=mid;else lo=mid}
     const p=at(lo)
-    if(p.every(n=>Math.abs(n)<=30.45))return p
+    if(inGrid(session.map,...hex(...p)))return p
   }
 
   function north(){yaw=0;camera()}
@@ -183,5 +210,5 @@ export function viewport(session,canvas,overlay,pen,clear){
       camera()
     }else {clear();redraw()}
   }
-  return {loading,land,cam,redraw,render,reset,resize,changeZoom,pan,rotate,hit,mobile,north,pinchView,wheel,get W(){return W},get H(){return H}}
+  return {loading,land,cam,printImage,redraw,render,reset,resize,changeZoom,pan,rotate,hit,mobile,north,pinchView,wheel,get W(){return W},get H(){return H}}
 }

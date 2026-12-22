@@ -79,7 +79,7 @@ export function plantAt(site,roll,kind){
     (tundra?.13:snow?.84:1-.62*frost)
   if(roll>=density){
     if(!site.stand&&!grove&&frost<.25&&high<.3&&roll<density+.17*stress*growth)return 'scrub'
-    if(!site.stand&&!grove&&growth&&frost>.42&&roll<density+.32*frost*growth)return 'tundra'
+    if(!snow&&!site.stand&&!grove&&growth&&frost>.42&&roll<density+.32*frost*growth)return 'tundra'
     return
   }
   if(id===25&&frost<.66)return 'conifer'

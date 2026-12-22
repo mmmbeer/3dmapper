@@ -14,7 +14,7 @@ const oak=['#88bb36','#bace45','#6ba93c','#669f2d','#e5ad39']
 const stones=['#858682','#a7a399','#73767c','#646970']
 
 export function vegetation({visit,w,height,trail,models,place,reserved,allowed,wetAt,cover,channels,coast,network}){
-  const {density}=landscapeScale(w)
+  const {density,spacing}=landscapeScale(w)
   const attempts=n=>Math.round(n*density)
   const sample=habitat(w,cover,wetAt)
   // Scatter can cross a hex edge. Check where each plant actually lands,
@@ -267,8 +267,9 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
       if(id===14){
         const original=seed
         seed=variedSeed(seed,variation(feature,'oasis'))
-        for(let i=0;i<5;i++){
-          const a=i*1.257+.23*rng(),d=.59
+        const count=Math.round(5/Math.min(1,spacing))
+        for(let i=0;i<count;i++){
+          const a=i*(count===5?1.257:2*Math.PI/count)+.23*rng(),d=.59
           const x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d,y=height(x,z)
           if(sample(x,y,z,'oasis')?.palms&&allowed(x,z))palm(x,y,z,.49+.17*rng())
         }
@@ -324,7 +325,7 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
           for(let m=-1;m<=1;m++)place('trunk',0x61722c,x+m*.06,y+.085*s,z,.015,s*.22,.015,0,m*-.23)
         }
       }
-      serial=density===1?720:2400
+      serial=density===1?720:4096
       for(let i=0;i<attempts(14);i++){
         let x=cx+rng()*2-1,z=cz+rng()*2-1,y=height(x,z)
         if(trail(x,z)||reserved(x,z)||onCone(x,z))continue
@@ -364,7 +365,7 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
     for(const {x,z,dx,dz,cliff,wet,strength,bench} of coast?.edges??[]){
       if(bench||!wet)continue
       seed=rand(Math.round(x*32),Math.round(z*32),w.seed+401)*2**31|0;serial=0
-      const count=2+Math.floor(rng()*3)
+      const count=Math.round((2+Math.floor(rng()*3))/Math.min(1,spacing))
       for(let j=0;j<count;j++){
         const t=(j+.16+.68*rng())/count-.5
         let u=x-t*dz,v=z+t*dx

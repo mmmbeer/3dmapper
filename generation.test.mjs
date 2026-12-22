@@ -416,6 +416,7 @@ test('Rescaling terrain and model sizes produces the same mesh and instances in 
   for(const c of brush(0,0,4))w.cells[key(...c)]=0
   for(const c of brush(0,0,1))w.cells[key(...c)]=3
   w.features={'3,0':{forest:true},'0,3':{volcano:true,flowLimit:2}}
+  w.paths=[{type:'River',linear:true,width:.32,points:[[0,0],[.2,1],[-.2,2],[.5,4],[.8,8]]}]
   await run(()=>land.rebuild(w))
   const original=land.snapshot().array.slice()
   w.hexMiles=120

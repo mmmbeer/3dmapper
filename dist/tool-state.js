@@ -27,7 +27,7 @@ export function toolState(session){
   const groundBrush=()=>mode.tool==='Terrain'||mode.tool==='Erase'&&(mode.erasing==='Terrain'||clearingForest())
   const brushId=()=>mode.tool==='Erase'?(clearingForest()?1:7):mode.biome
   const brushLayer=()=>mode.tool==='Terrain'?mode.category:clearingForest()?'Features':'Erase'
-  const removing=()=>clearingForest()||mode.tool==='Terrain'&&mode.removeFeature
-  const segmentMode=()=>mode.segmentBrush&&brushLayer()==='Features'&&brushId()!==22
+  const removing=()=>clearingForest()||mode.tool==='Terrain'&&(mode.category==='Features'||mode.biome===51)&&mode.removeFeature
+  const segmentMode=()=>mode.segmentBrush&&brushLayer()==='Features'&&![22,51].includes(brushId())
   return Object.assign(mode,{clearingForest,groundBrush,brushId,brushLayer,removing,moving,farming,towns,regionMode,terrainName,segmentMode})
 }

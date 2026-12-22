@@ -54,18 +54,19 @@ export function rangeBins(w){
     }
     return k
   }
-  function link(a,b){
+  function link(a,b,secondary=false){
     const dx=b.x-a.x,dz=b.z-a.z
     const x=(a.x+b.x)/2,z=(a.z+b.z)/2
     if(a.small&&a===b)return
-    ridges.push({x,z,dx,dz,small:a.small||b.small,inv:1/(dx*dx+dz*dz||1),start:a.h,end:b.h,
+    const [ax,az]=center(a.q,a.r),[bx,bz]=center(b.q,b.r)
+    ridges.push({x,z,dx,dz,secondary,cx:(ax+bx)/2,cz:(az+bz)/2,ux:bx-ax,uz:bz-az,small:a.small||b.small,inv:1/(dx*dx+dz*dz||1),start:a.h,end:b.h,
       spurStart:a.scale,spurEnd:b.scale,
       saddle:.04+.31*noise(x*1.31,z*1.31,w.seed+175)})
   }
   edges.sort((u,v)=>v.rank-u.rank||u.a.q-v.a.q||u.a.r-v.a.r||u.b.q-v.b.q||u.b.r-v.b.r)
   for(const {a,b} of edges){
     const p=root(a.k),q=root(b.k)
-    if(p===q)continue
+    if(p===q){link(a,b,true);continue}
     parent.set(p,q)
     // A narrow spur cannot replace the summit of a full mountain.
     if(a.small===b.small)a.joined=b.joined=true
@@ -79,22 +80,34 @@ export function rangeBins(w){
 
 // Warp the sampling coordinates once for the whole range so branches
 // meet exactly. The same cross section continues through every join.
-export function rangeHeight(parts,x,z,seed,rough,support=1){
+export function rangeHeight(parts,x,z,seed,rough,support=1,blend=0){
   const u=x+.44*(noise(x*.83,z*.83,seed+169)-.5)+.1*rough
   const v=z+.44*(noise(x*.83,z*.83,seed+170)-.5)+.09*rough
-  let spurHeight=0,high=0,near=reach,nx=0,nz=0,total=0
+  let backbone=0,spurHeight=0,high=0,near=reach,nx=0,nz=0,total=0
   for(const p of parts){
     const dx=u-p.x,dz=v-p.z
     const t=clamp((dx*p.dx+dz*p.dz)*p.inv,-.5,.5)
     const ex=dx-t*p.dx,ez=dz-t*p.dz,d2=ex*ex+ez*ez
     if(d2>=reach*reach)continue
     const d=Math.sqrt(d2)
-    if(p.small){
-      // A narrow shared saddle joins neighboring feature peaks without
-      // importing the wide skirts of a mountain biome.
-      spurHeight=Math.max(spurHeight,.52*mix(p.spurStart,p.spurEnd,t+.5)*clamp(1-d/.55)**1.6)
-      continue
+    // Every shared face carries a shoulder. Only the chosen through-routes
+    // have sharp crests. Use less warp for the shoulder so displaced peaks
+    // on opposite sides of a hex still connect. Neighbor centers are √3 apart.
+    if(p.dx||p.dz){
+      const rx=mix(x,u,.32)-p.cx,rz=mix(z,v,.32)-p.cz
+      const f=clamp((rx*p.ux+rz*p.uz)/3,-.5,.5)
+      const r2=(rx-f*p.ux)**2+(rz-f*p.uz)**2
+      if(p.small){
+        // Feature cones already contribute at the ends of the pass.
+        const arch=clamp(1.38*(1-4*f*f))
+        const rise=.65*mix(p.spurStart,p.spurEnd,f+.5)*arch*clamp(1-r2/.62)**1.65
+        spurHeight=Math.max(spurHeight,rise)
+      }else if(r2<1){
+        const h=mix(p.start,p.end,f+.5)*(.88-(.15+.33*p.saddle)*(1-4*f*f))
+        backbone=Math.max(backbone,h*(1-r2)**1.45)
+      }
     }
+    if(p.small||p.secondary)continue
     near=Math.min(near,d)
     const crest=mix(p.start,p.end,t+.5)-p.saddle*(1-4*t*t)
     const falloff=1-d/reach
@@ -116,32 +129,58 @@ export function rangeHeight(parts,x,z,seed,rough,support=1){
   const valley=trough*clamp((near-.34)*2.1)
   const relief=high*(1+shoulder*(spur-.45)*.87)+shoulder*spur*.23
   // Leave a low, irregular skirt outside the main shoulder.
-  return Math.max(spurHeight,relief*(1-.66*valley)*(.055+.945*support**.65))
+  const spine=relief*(1-.66*valley)*(1-.74*blend)
+  return Math.max(spurHeight,Math.max(backbone*(1-.31*blend),spine)*(.055+.945*support**.65))
 }
 
-// Keep the original spine as the primary divide. Smaller peaks flank it
-// at mesh vertices, so the additional summits survive triangulation.
-export function satellitePeaks(x,z,seed,extra,height,step){
-  const count=Math.floor(extra+rand(x,z,seed+813))
-  const phase=rand(x,z,seed+814)*Math.PI*2
-  const peaks=[]
+// Distribute whole-hex relief over the extra area. Pick well-separated
+// mesh vertices inside each hex so triangulation cannot erase the crests.
+// The seed belongs to the painted cell, independent of its neighbors.
+export function summitPlan(w,k,q,r,{density,spacing,blend},step){
+  if(!blend)return
+  const id=w.cells[k],f=w.features?.[k]
+  if(f?.volcano)return
+  const mountain=id===3,local=f?.relief
+  const peak=mountain||local===3
+  if(!peak&&!local&&![2,8,9,10].includes(id))return
+  const [x,z]=center(q,r),seed=localSeed(w,k)
+  let height=local?.34:.52
+  if(mountain)height=peakHeight(x,z,q,r,w.seed,seed,f?.heights?.land)
+  else if(peak)height=.91*featureScale(f.heights?.peak)
+  else if(id===10&&!local)height=.84
+  const variant=mountain?0:variation(f,peak?'mountain':'hill')
+  const salt=rand(q,r,variedSeed(seed,variant)+813)*2**31|0
+  const count=Math.floor(density+rand(q,r,salt)),tops=[]
   for(let i=0;i<count;i++){
-    const a=phase+i*2.39996+(rand(i,1,seed)-.5)*.32
-    const d=.52+.20*rand(i,2,seed)
-    peaks.push({x:Math.round((x+Math.cos(a)*d)/step)*step,
-      z:Math.round((z+Math.sin(a)*d)/step)*step,
-      rise:height*(.32+.18*rand(i,3,seed)),radius:.40+.18*rand(i,4,seed)})
+    let best=-1,top
+    for(let j=0;j<24;j++){
+      const a=rand(i,j,salt+1)*Math.PI*2
+      const d=(i?.62:.28)*Math.sqrt(rand(i,j,salt+2))
+      const u=Math.round((x+d*Math.cos(a))/step)*step
+      const v=Math.round((z+d*Math.sin(a))/step)*step
+      if((u-x)**2+(v-z)**2>.69**2)continue
+      let gap=.72**2
+      for(const p of tops)gap=Math.min(gap,(p.x-u)**2+(p.z-v)**2)
+      const score=gap*(.8+.2*rand(i,j,salt+3))
+      if(score>best){best=score;top={x:u,z:v}}
+    }
+    if(!top||!best)continue
+    const scale=spacing*(i?.82+.19*rand(i,4,salt):1.04)
+    const radius=clamp(scale*(mountain?1.55:peak?.96:1.15),2*step,1.04)
+    tops.push({...top,rise:height*scale,radius,peak})
   }
-  return peaks
+  return tops
 }
 
-export function satelliteRise(summits,x,z){
+// Use the envelope of overlapping slopes. Summing them would make a
+// dense range taller and steeper each time the map scale increased.
+export function summitRise(tops,x,z){
   let rise=0
-  for(const top of summits){
+  for(const top of tops){
     const r2=(x-top.x)**2+(z-top.z)**2
     if(r2>=top.radius**2)continue
     const t=1-Math.sqrt(r2)/top.radius
-    rise=Math.max(rise,top.rise*t**1.35)
+    rise=Math.max(rise,top.rise*(top.peak?t:t*t*(3-2*t)))
   }
   return rise
 }

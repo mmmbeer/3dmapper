@@ -53,10 +53,19 @@ export function peak(x,y,h,ice=false){
   (ice?path('M0 -48L-15 -27L-8 -29L-5 -22L1 -29L7 -25L12 -28Z','#fff')+
   path('M0 -48L-2 -26L1 -29L7 -25L12 -28Z','#c3d7ed'):'')+'</g>'
 }
+function bergArt({kind=0,count=3}={}){
+  const silhouettes=['','M-16 0L-15-13L-6-18L13-16L16 0Z','M-17 0L-9-15L-5-12L3-30L9-22L15 0Z','M-16 0L-13-11L-6-18L3-20L12-14L16 0Z','M-17 0L-16-6L-4-9L16-6L17 0Z']
+  return [[48,39,1],[72,36,.62],[34,47,.64],[20,36,.35],[59,48,.43],[57,28,.37],[79,42,.3],[43,52,.32]].slice(0,count).map(([x,y,s],i)=>{
+    const t=kind||[2,1,3,4][i%4]
+    return '<g transform="translate('+x+' '+y+') scale('+s+')">'+path('M-21 0L0-4L22 0L1 6Z','#96e7fb')+
+      path(silhouettes[t],'#f6ffff')+path(['','M-15-13L4-9L13-16L16 0L3 3L-16 0Z','M3-30L9-22L15 0L4 3L-3-5Z','M3-20L12-14L16 0L4 3L7-10Z','M-16-6L1-3L16-6L17 0L1 3L-17 0Z'][t],'#7fcae9')+
+      path('M-16 0L1-2L16 0L1 3Z','#4aabda')+'</g>'
+  }).join('')
+}
 export function tile(i,feature=false,level=2){
   const brush=landscapes[i]
   const ground=({36:9,37:4,38:32,39:4,40:13,41:6,42:6,45:24,47:1,48:16,49:27,50:5})[i]??0
-  const [a,b,c,d]=tiles[brush?ground:feature&&(i===2||i===3)?0:i]
+  const [a,b,c,d]=tiles[i===51?7:brush?ground:feature&&(i===2||i===3)?0:i]
   let body=path('M6 38L94 38V52L50 72L6 52Z',d)+path('M50 72V53L94 38V52Z','#0003')+
     path('M6 37L50 17L94 37V45L50 65L6 45Z',c)+path('M50 65V55L94 37V45Z','#0002')+
     path('M6 37L50 17L94 37L50 57Z',a)+path('M6 37L34 33L66 40L94 37L50 57Z',b)
@@ -64,7 +73,8 @@ export function tile(i,feature=false,level=2){
   const palm=path('M55 43L63 17L66 18L60 44Z','#804627')+path('M63 18Q48 7 42 24L60 20Q47 22 51 34L63 21L76 33Q79 21 67 19L85 21Q82 10 63 16L70 6Q59 6 63 18','#197445')
   const lagoon=path('M21 39L32 31L56 29L77 38L55 49L39 47Z','#a2bc3e')+path('M27 39L40 33L53 33L65 39L50 45L39 44Z','#33c7df')
   const trees=path('M29 42V20H34V42ZM55 46V17H61V46Z','#75482c')+path('M12 24L22 12L42 15L47 27L31 33L17 31Z','#14754a')+path('M37 21L50 6L68 8L79 25L58 32L42 29Z','#2c9746')+path('M37 21L50 6L68 8L58 21Z','#70b644')
-  if(brush)body+=landscapeArt(brush[0],level)
+  if(i===51)body+=bergArt(level)
+  else if(brush)body+=landscapeArt(brush[0],level)
   else if(feature&&i===3)body+=peak(50,46,32)
   else if(feature&&i===2)body+=path('M24 41Q49 6 76 41L51 50Z','#bad55d')+path('M48 24Q65 26 76 41L51 50Z','#719732')
   else body+=[
@@ -73,7 +83,7 @@ export function tile(i,feature=false,level=2){
     path('M12 38L32 24L45 24L60 37L39 46Z','#bad55d')+path('M39 46L56 19L68 22L90 39L60 50Z','#97b940')+path('M56 19L64 39L90 39L68 22Z','#719732')+path('M23 43L40 31L52 30L72 46L50 54Z','#b3d94e')+path('M52 30L50 54L72 46Z','#8aaf39'),
     peak(63,39,32)+peak(42,47,44)+peak(65,49,22),
     path('M7 37L31 30L49 21L80 33L92 37L62 43L45 39L28 45Z','#ffdb82')+path('M49 21L45 39L62 43L92 37L80 33Z','#e99742')+path('M24 43L55 34L79 43L50 56Z','#ffcc70')+path('M55 34L50 56L79 43Z','#f4b04c')+path('M30 38v-8l-5 -1v-7h3v5h2v-11h4v8h3v-6h3v9h-6v11Z','#518747'),
-    peak(36,41,32,true)+peak(58,44,39,true)+pine(72,48,19,true)+pine(38,51,17,true),
+    path('M11 37L50 18L89 37L50 55Z','#effbff')+path('M18 37Q34 27 49 33Q33 30 25 40ZM41 47Q61 35 81 37L73 42Q58 39 41 47Z','#acd6ee')+pine(66,36,14,true)+pine(32,45,11,true),
     path('M9 37L29 27L50 30L55 36L36 43L17 41ZM41 52L54 44L74 40L83 42L53 55Z','#94ad45')+path('M23 38l-3 -17h4l2 11 3 -16h3v15l7 -10 -5 17M57 48l-4 -19h4l5 11 5 -21h4l-3 18 9 -8 -7 18','#53792d')+path('M26 16h5v9h-5M64 17h5v9h-5M74 23h4v8h-4','#c77c3d'),
     path('M15 37L31 35L42 38L53 35L65 38L84 37L65 44L54 41L40 45L31 41Z','#60dafa')+path('M27 30l10 -4 8 1 -10 4ZM45 49L59 45L65 46L51 50ZM52 33L66 29L73 32L59 35Z','#c1f7ff')
     ,path('M13 37L40 18L70 36L43 48Z','#99c447')+pine(37,36,26)+pine(66,42,30)+pine(49,49,23),

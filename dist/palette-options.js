@@ -37,14 +37,14 @@ function footprint(mode,features=false){
   const small=mode.segmentMode()
   const buttons=[option('radius',0,'1 hex',!small&&mode.radius===0,'hexagon','1 hex'),
     option('radius',1,'7 hexes',!small&&mode.radius===1,'seven','7 hex')]
-  if(features)buttons.push(option('scope','segment','Segment',small,'segment','',mode.brushId()===22))
+  if(features)buttons.push(option('scope','segment','Segment',small,'segment','',[22,51].includes(mode.brushId())))
   return group('Brush coverage',buttons,'coverage')
 }
 const climateTile='<button id="climateOpen"><svg class="tile" viewBox="0 0 100 76" aria-hidden="true"><defs><clipPath id="globe"><circle cx="50" cy="38" r="32"/></clipPath></defs><g clip-path="url(#globe)"><path fill="#4288bc" d="M15 4h70v70H15z"/><path fill="#93c46d" d="M22 19l20-8 13 17-12 7-13-3-6 10-8-5zm35 9 27-8 2 28-18 4-5 13-13-8-4-17z"/><path fill="#c2edff" d="M16 8h68v9Q51 24 16 17zM16 70h68V58Q51 51 16 58z"/><path fill="#15bc84" opacity=".7" d="M16 32Q51 39 84 32v10Q51 49 16 42z"/><path fill="none" stroke="#fff6cf" stroke-width="2.8" d="M15 36Q50 44 85 36"/></g></svg><span>Climate</span></button>'
 function terrain(mode){
   const features=mode.category==='Features'
   const tabs=group('Terrain',Object.keys(groups).map(g=>option('group',g,g,g===mode.category,'',g)),'tabs')
-  const operations=features?group('Feature action',[
+  const operations=features||mode.biome===51?group('Feature action',[
     option('feature','Add','Add',!mode.removeFeature,'plus'),
     option('feature','Remove','Remove',mode.removeFeature,'minus')]):''
   const land=mode.category==='Land'

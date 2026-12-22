@@ -10,14 +10,14 @@ const fromTip=w=>coastPlan(w).islets.filter(p=>p.source==='0,0')
 
 test('Relief creates directional cliffs, rocky foreshores and soft lowlands',()=>{
   const edges=(cells)=>coastPlan({seed:931,cells}).edges.filter(e=>e.source==='0,0')
-  for(const id of [2,3,5,8,9,10]){
+  for(const id of [2,3,8,9,10]){
     const coast=edges({'0,0':id,'-1,0':3})
     assert.equal(coast.length,5)
     assert(coast.every(e=>e.wet&&e.dx>-.99))
     if(id===3)assert(coast.every(e=>e.cliff))
     if(id===9)assert(coast.some(e=>!e.cliff))
   }
-  for(const id of [0,1,4,6,11,12,13,14,17,21])assert.deepEqual(edges({'0,0':id}),[])
+  for(const id of [0,1,4,5,6,11,12,13,14,17,21])assert.deepEqual(edges({'0,0':id}),[])
   const bench=edges({'0,0':0,'-1,0':2})
   assert.equal(bench.length,1)
   assert(bench[0].wet&&!bench[0].cliff&&bench[0].dx===1)

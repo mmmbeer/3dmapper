@@ -13,13 +13,13 @@ function refresh(w,q,r){
   if(brush(q,r,1).some(p=>isLand(w,key(...p)))){
     ;(w.autoWater??={})[k]=offshore
     w.cells[k]=19
-  }else if(offshore===7){
+  }else if(offshore===7&&!w.features?.[k]?.icebergs){
     delete w.cells[k]
     if(w.autoWater)delete w.autoWater[k]
   }else w.cells[k]=offshore
 }
 export function refreshShelf(w,k){
-  for(const [q,r] of brush(...k.split(',').map(Number),1))refresh(w,q,r)
+  for(const [q,r] of brush(...k.split(',').map(Number),1,w))refresh(w,q,r)
   if(w.autoWater&&!Object.keys(w.autoWater).length)delete w.autoWater
 }
 // Older saves only identify stored tiles. Fill missing neighbors and
@@ -31,7 +31,7 @@ export function fillShelf(w,generated=false){
     else if(generated)(w.autoWater??={})[k]=id===19?7:id
   }
   for(const k of land){
-    for(const [q,r] of brush(...k.split(',').map(Number),1))refresh(w,q,r)
+    for(const [q,r] of brush(...k.split(',').map(Number),1,w))refresh(w,q,r)
   }
   return w
 }
