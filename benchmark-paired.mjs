@@ -1,4 +1,5 @@
 // Usage: node benchmark-paired.mjs /path/to/baseline
+// Append --towns for the seven-town farm planning comparison.
 // Start a separate worker and independent scene for each version. Reverse
 // the order every two actions to balance paint and erase across both slots.
 import {pathToFileURL} from 'node:url'
@@ -16,16 +17,21 @@ async function start(root,scenario){
   const models=existsSync(file)?unpackModels(new Uint8Array(readFileSync(file)).buffer):null
   const {land,run,sent,updates}=setup({after:f=>end.push(f)})
   if(models)land.setModels(models)
-  const w=generate(931,scenario==='Woodland'||scenario==='Blank'?'blank':'example')
+  const w=generate(931,['Woodland','Blank','Towns'].includes(scenario)?'blank':'example')
+  if(scenario==='Towns'){
+    for(const p of brush(0,0,7))w.cells[key(...p)]=0
+    w.villages=[[0,0,'Town',false]]
+    for(let i=0;i<6;i++)w.villages.push([7*Math.cos(i*Math.PI/3),7*Math.sin(i*Math.PI/3),'Town',false])
+  }
   if(scenario==='Woodland')for(const p of brush(0,0,10)){
     const k=key(...p)
     w.cells[k]=0
     paintCell(w,k,editCell(w,k,1,false,'Features'))
   }
   await run(()=>land.rebuild(w))
-  return async(category,i)=>{
+  async function editBrush(category,i){
     const remove=i%2===1
-    let k='2,0',edit
+    let k=scenario==='Towns'?'1,0':'2,0',edit
     if(category==='Woodland'){
       k=key(i%7-3,Math.floor(i/7))
       edit=editCell(w,k,1,true,'Features',i%7)
@@ -38,6 +44,7 @@ async function start(root,scenario){
     await run(()=>{land.brushGround(w);land.paths(w.paths)})
     return {ms:performance.now()-t,jobs:sent.length-jobs,vertices:updates.at(-1).vertices??land.mesh.geometry.attributes.position.count}
   }
+  return {editBrush,land}
 }
 
 function median(data,key){
@@ -46,16 +53,17 @@ function median(data,key){
 }
 
 assert(process.argv[2],'Provide the path to a baseline checkout')
-for(const scenario of ['City','Remote','Woodland','Blank']){
+for(const scenario of process.argv.includes('--towns')?['Towns']:['City','Remote','Woodland','Blank']){
   try{
     const runs=[await start(pathToFileURL(process.argv[2]+'/'),scenario),await start(new URL('.',import.meta.url),scenario)]
-    for(const name of scenario==='City'?['Land','Features']:[scenario]){
+    for(const name of scenario==='City'||scenario==='Towns'?['Land','Features']:[scenario]){
       const data=[[],[]]
       for(let i=0;i<(scenario==='City'?20:14);i++){
         for(const id of i%4<2?[0,1]:[1,0]){
-          const result=await runs[id](name,i)
+          const result=await runs[id].editBrush(name,i)
           if(i>=4)data[id].push(result)
         }
+        if(scenario==='Towns')assert.deepEqual(runs[1].land.plan,runs[0].land.plan)
       }
       const [before,after]=data.map(rows=>Object.fromEntries(['ms','jobs','vertices'].map(k=>[k,median(rows,k)])))
       console.log(JSON.stringify({name,count:data[0].length,before,after}))

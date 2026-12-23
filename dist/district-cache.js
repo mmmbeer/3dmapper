@@ -30,6 +30,15 @@ export function districtCache(n,reads,entries,prior,world,mesh,sea,patch){
     return true
   }
 
+  function start(){
+    recording={tiles:new Set(),keys:{cells:new Set(),variants:new Set(),features:new Set()}}
+  }
+  function stop(){
+    const entry=recording
+    recording=null
+    return entry
+  }
+
   function* sites(villages,plan){
     const names=Object.keys(plan)
     let samePorts=true
@@ -41,14 +50,16 @@ export function districtCache(n,reads,entries,prior,world,mesh,sea,patch){
         entries.push(old)
         continue
       }
-      const start=names.map(name=>plan[name].length)
-      recording={tiles:new Set(),keys:{cells:new Set(),variants:new Set(),features:new Set()},parts:{}}
+      const offsets=names.map(name=>plan[name].length)
+      start()
+      recording.parts={}
       yield site
-      names.forEach((name,j)=>{recording.parts[name]=plan[name].slice(start[j])})
+      names.forEach((name,j)=>{recording.parts[name]=plan[name].slice(offsets[j])})
       if(old&&JSON.stringify(old.parts.ports)!==JSON.stringify(recording.parts.ports))samePorts=false
       entries.push(recording)
       recording=null
     }
   }
-  return {sites,sample,key}
+  // Drop the previous mesh and signatures before retaining the tracker.
+  return {sites,sample,key,start,stop,replay:reads.replay,matches,release(){prior=undefined}}
 }

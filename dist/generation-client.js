@@ -4,7 +4,7 @@ import {startGeneration} from './generation-queue.js'
 // resources or model files cross the boundary.
 export function generationClient(events,fallback){
   let pending=false,groundReady=false,placesReady=false,stage,models
-  let queue,revision,serial,restart=false
+  let queue,revision,serial,retained,restart=false
   function failed(error){
     queue=undefined
     console.warn('Using synchronous generation',error)
@@ -17,7 +17,7 @@ export function generationClient(events,fallback){
     events?.busy(value)
   }
   function invalidate(keepLayout=false){
-    if(!keepLayout)serial=revision=undefined
+    if(!keepLayout)serial=revision=retained=undefined
     queue?.cancel()
     groundReady=placesReady=false
     status(false)
@@ -52,6 +52,18 @@ export function generationClient(events,fallback){
       data.flood=field?.snapshot()
     }
     queue.run(data,result=>{
+      // restoreRoutes reconnects path references to editable objects.
+      // Snapshot their order before undo or a splice changes the array.
+      if(result.keepRoutes){
+        result.graph=retained.graph
+        result.channels=retained.channels
+        result.paths=retained.paths
+        if(result.keepFlood)result.flood=retained.flood
+        if(result.mesh.keepCrossings)Object.assign(result.mesh,retained.crossings)
+      }
+      retained={graph:result.graph,channels:result.channels,paths:world.paths.slice(),
+        flood:result.flood??data.flood??field?.snapshot(),
+        crossings:{bridges:result.mesh.bridges,strokes:result.mesh.strokes}}
       groundReady=true
       if(result.reused||result.replanned)return complete(result,data.models,accept)
       revision=undefined

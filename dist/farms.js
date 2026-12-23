@@ -33,7 +33,6 @@ function farmBuilding(poly,role,axis,out,tint,height){
 }
 
 export function countryside(plan,w,net,height,occupied,river,districts,cache){
-  const arable=farmland(w,true)
   for(const district of districts){
     if(district.stronghold)continue
     const {index,arms,hub,rank,local}=district,site=w.villages[index]
@@ -48,6 +47,8 @@ export function countryside(plan,w,net,height,occupied,river,districts,cache){
     const near=p=>distance(p,site)<reach+1.2
     const entryCache=cache?.begin(plan,district,site,reach,near)
     if(entryCache?.reused)continue
+    // Each district must record its own soil and adjacent woodland reads.
+    const arable=farmland(w,true)
     const neighbors=w.villages.filter(v=>v[5]||near(v))
     const walls=plan.boundaries.filter(poly=>poly.some(near))
     const obstacles=spatialIndex()
@@ -68,9 +69,9 @@ export function countryside(plan,w,net,height,occupied,river,districts,cache){
         top:Math.min(...z)-.063,bottom:Math.max(...z)+.063}
     })
     const outside=p=>!limits.some(b=>p[0]>=b.left&&p[0]<=b.right&&p[1]>=b.top&&p[1]<=b.bottom&&inside(p,b.poly,.063))
-    const usable=(p,field=false)=>{
+    const usable=(p,field=false,sample)=>{
       if(Math.max(Math.abs(p[0]),Math.abs(p[1]))>31.7||!inReach(p))return false
-      const y=height(...p)
+      const y=sample??height(...p)
       return y>(field ? .169 : .118)&&y<1.32&&!river(...p)&&outside(p)&&
         !neighbors.some(v=>v!==site&&inSite(v,p,.095))&&
         !obstacles.some(p,l=>distance(l.p,p)<l.r+.023)&&!ports.some(d=>distance(d.base,p)<.12)&&
@@ -146,8 +147,8 @@ export function countryside(plan,w,net,height,occupied,river,districts,cache){
     }
     let count=0,buildings=0,orchards=0,pastures=0
     const target=[7,12,18][rank]+Math.floor(roll()*2)
-    const openField=q=>{
-      if(!arable(q)||!usable(q,true)||occupied(...q))return false
+    const openField=(q,h)=>{
+      if(!arable(q)||!usable(q,true,h)||occupied(...q))return false
       if(painted?inside(q,site[5],.022):distance(q,site)<radius*.89)return false
       return true
     }
@@ -167,7 +168,7 @@ export function countryside(plan,w,net,height,occupied,river,districts,cache){
       // the adjoining main road. Each strip stops at its own far bank.
       const point=(u,d)=>offset(offset(lane(u),out,.044+d),axis,(1-u)*drift*d/depth)
       const limits=u=>[0,depth*(1+splay*(2*u-1)+bow*Math.sin(Math.PI*u))]
-      const fits=q=>openField(q)&&clear(q)
+      const fits=(q,h)=>openField(q,h)&&clear(q)
       if(frontage<.14)return
       const poly=growField(frontage,point,limits,fits,height)
       if(!poly)return
@@ -250,7 +251,7 @@ export function countryside(plan,w,net,height,occupied,river,districts,cache){
             const t=(i-.5)/24
             q=offset(q,angle+delta*t,len/24)
             const h=height(...q),d=distance(q,p)
-            if(!usable(q)||Math.abs(h-prev)>.013||distance(q,site)<minRadius)break
+            if(!usable(q,false,h)||Math.abs(h-prev)>.013||distance(q,site)<minRadius)break
             if(d>(road?road.width*.87+.045:.05)&&occupied(...q))break
             if(d>.105&&nearby.some(q,([u,v])=>distance(q,closest(q,u,v))<.082))break
             samples.push(q)
