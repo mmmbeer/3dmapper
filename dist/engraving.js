@@ -1,3 +1,4 @@
+import {mix,groundCut,outcrop,understory,stoneColors} from './landscape-symbols.js'
 import {schemes} from './map-colors.js'
 import {drawGrid,drawScale} from './print-scale.js'
 import {line,oval,trace,stroke} from './map-pen.js'
@@ -7,10 +8,6 @@ import {clamp,rand,noise} from './world.js'
 
 export const pigments=schemes.watercolor.colors
 
-function mix(a,b,t){
-  return '#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-t)+
-    parseInt(b.slice(i,i+2),16)*t).toString(16).padStart(2,'0')).join('')
-}
 // A small repeating fibre texture over a larger, nonrepeating wash.
 function grain(seed,{paper,ink}){
   const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))
@@ -64,8 +61,8 @@ function coast(c,m,p){
   c.clip('evenodd')
   for(const {x,y,r,shade} of m.wash){
     const g=c.createRadialGradient(x,y,0,x,y,r)
-    const pigment=shade==='glacier'?mix(p.snow,p.river,.35):p[shade]
-    g.addColorStop(0,pigment+(['snow','glacier'].includes(shade)?'cd':shade==='forest'?'72':shade==='stone'?'27':'43'))
+    const pigment=shade==='glacier'?mix(p.snow,p.river,.35):shade==='ash'?mix(p.stone,p.lava,.12):p[shade]
+    g.addColorStop(0,pigment+(['snow','glacier'].includes(shade)?'cd':shade==='ash'?'68':shade==='forest'?'72':shade==='stone'?'27':'43'))
     g.addColorStop(1,pigment+'00')
     c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r)
   }
@@ -121,16 +118,15 @@ function terrainMark(c,m,p,mono,masks){
   const {size,type,s}=m,{ink,paper}=p
   const forest=type==='grass'?p.grass:type==='bog'||type==='reeds'?p.marsh:p.forest
   const r=i=>rand(i,s,1703)
-  const tint=mix(forest,paper,.08+.41*r(1)),pale=mix(forest,paper,.6)
+  const tint=mono?paper:mix(forest,m.snow?p.snow:paper,m.snow?.68:.08+.41*r(1)),pale=mono?ink:mix(forest,paper,.6)
   c.scale(size/20,size/20)
   if(r(3)>.5)c.scale(-1,1)
   const pen=clamp(21/size,.54,1.45)
   const draw=(points,fill,w=1,color=ink)=>line(c,points,color,w*pen,fill)
-  const body=(points,fill,w)=>{
+  const body=(points,fill,w,color)=>{
     masks.add(c,m,points)
-    draw(points,fill,w)
+    draw(points,fill,w,color)
   }
-  const arc=(x,y,w,h,fill)=>oval(c,x,y,w,h,fill,ink,pen)
   switch(type){
     case 'seaIce':{
       const edge=mono?ink:mix(p.river,ink,.31)
@@ -153,11 +149,19 @@ function terrainMark(c,m,p,mono,masks){
       const edge=mono?ink:mix(p.river,ink,.46)
       const bend=3+4*r(5)
       const hair=(x,y,u,v,w)=>{c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x-1,y-5,u,v);stroke(c,edge,pen*w)}
-      for(let j=0;j<6;j++){
+      if(m.fissures){
+        for(const sign of [-1,1]){
+          const x=sign*(11+2*r(sign)),y=3*r(sign+6)
+          draw([x,y+3,x-sign,y+1,x+sign,y-1,x,y-4],null,.54,edge)
+          draw([x-sign,y+1,x-3*sign,y+1.5],null,.38,edge)
+        }
+        break
+      }
+      if(!m.margin)for(let j=0;j<6;j++){
         const x=-9+3.2*j+r(j),y=2.8+1.6*r(j+7)
         hair(x,y,x*.82+bend,-5-r(j+13)*4,j%2?.48:.3)
       }
-      for(let i=0;i<3;i++){
+      if(!m.margin)for(let i=0;i<3;i++){
         const x=-7+i*3,y=1-i*3
         draw([x,y,x+2,y+.6,x+4,y-.3,x+6,y+.3,x+10-i,y-1,x+6,y+1,x+4,y+.4],mono?paper:p.snow,.4,edge)
       }
@@ -199,9 +203,9 @@ function terrainMark(c,m,p,mono,masks){
       body([0,-21,-4,-13,-2,-14,-6,-8,-3,-9,-7,-4,-1,-5,0,-4,7,-4,3,-10,5,-9,2,-14,4,-13,0,-21],tint)
       draw([0,-18,0,-13,2,-11,0,-12,0,-9,4,-6],null,.76)
       break
-    case 'palms':case 'deadwood':
+    case 'palms':
       body([-2,0,0,-9,-2,-15,1,-10,0,0],paper)
-      body([-9,-10,-7,-15,-1,-14,-5,-19,-1,-17,0,-14,5,-19,3,-15,8,-15,10,-11,4,-13,1,-13,5,-9,0,-12,-3,-9,-2,-13,-6,-12,-9,-10],type==='palms'?tint:paper,.8)
+      body([-9,-10,-7,-15,-1,-14,-5,-19,-1,-17,0,-14,5,-19,3,-15,8,-15,10,-11,4,-13,1,-13,5,-9,0,-12,-3,-9,-2,-13,-6,-12,-9,-10],tint,.8)
       break
     case 'hill':case 'drifts':{
       const hill=c=>{
@@ -209,27 +213,20 @@ function terrainMark(c,m,p,mono,masks){
       }
       masks.add(c,m,hill)
       c.beginPath();hill(c)
-      c.fillStyle=m.snow?p.snow:mix(paper,type==='hill'?p.hill:p.sand,.33);c.fill();stroke(c,ink,pen)
+      c.fillStyle=m.snow?p.snow:m.ash?stoneColors(m,p,mono).rim:mix(paper,type==='hill'?p.hill:p.sand,.33);c.fill();stroke(c,ink,pen)
       for(let j=0;j<5;j++)draw([j*1.7,-7+j*.75,j*1.9+2,-4+j*.58],null,.56)
       break
     }
-    case 'ridge':case 'ice':case 'rock':case 'boulders':
-      body([-13,0,-7,-4,-5,-9,-3,-7,1,-14,6,-5,7,-7,11,-1],type==='ice'&&!mono?p.snow:paper)
-      draw([1,-14,0,-8,3,-5,4,-1,6,0,2,-10],mix(paper,p.stone,.32),.65)
+    case 'ridge':case 'ice':case 'rock':case 'boulders':case 'mesa':case 'columns':
+      outcrop(c,m,p,mono,body,draw)
       break
-    case 'mesa':case 'columns':
-      body([-12,0,-9,-4,-8,-12,-5,-14,6,-13,7,-9,9,-3,12,-1],paper)
-      draw([-8,-12,-4,-10,7,-11,6,-4,7,-1,-5,-2,-7,-4,-6,-10],mix(paper,p.stone,.24),.7)
-      for(let i=0;i<5;i++)draw([i,-10,i+.8,-4+r(i)*2],null,.5)
+    case 'deadwood':case 'flowers':case 'fungi':
+      understory(c,m,p,mono,body,draw,pen)
       break
-    case 'ravine':case 'crater':
-      arc(0,-3,11,4,mix(paper,p.stone,.38))
-      draw([-8,-3,-5,-5,5,-5,8,-3],null,.78)
-      break
-    case 'reeds':case 'bog':case 'grass':case 'flowers':case 'fungi':
-      draw([-9,0,-3,-.3,-6,-5,-1,-1,0,-8,1,-1,5,-6,3,0,8,0],tint,.9,ink+'bd')
-      if(type==='reeds'||type==='bog')draw([-6,3,3,3,9,2],null,1,p.marsh)
-      if(type==='flowers'||type==='fungi')arc(0,-8,2.6,2,p.flower)
+    case 'reeds':case 'bog':case 'grass':
+      draw([-9,0,-3,-.3,-6,-5,-1,-1,0,-8,1,-1,5,-6,3,0,8,0],tint,.9,mono?ink:ink+'bd')
+      if(type!=='grass')draw([-6,3,3,3,9,2],null,1,p.marsh)
+      if(type==='bog')draw([-4,5,0,6,6,5],null,.72,p.marsh)
   }
   c.restore()
 }
@@ -286,7 +283,9 @@ function routes(c,m,p,mono,masks){
     c.beginPath();trace(c,flow);stroke(c,p.ink,6);stroke(c,mono?p.paper:p.lava,3)
   }
   for(const ring of m.lakes){
-    c.beginPath();trace(c,ring,true);c.fillStyle=mono?p.paper:mix(p.lake,p.paper,.35);c.fill();stroke(c,p.ink,mono?2.4:1.2)
+    c.beginPath();trace(c,ring,true)
+    if(ring[0]?.pond&&!mono)stroke(c,p.paper+'a8',4)
+    c.fillStyle=mono?p.paper:mix(p.lake,p.paper,.35);c.fill();stroke(c,p.ink,mono?2.4:1.2)
     if(mono)pen.lake(c,ring,p)
   }
   c.save()
@@ -408,7 +407,23 @@ export function illustrate(canvas,m,p,{labels=true,frame=true,style='watercolor'
     c.beginPath();trace(c,chain);stroke(c,p.ink+'8a',1.6)
   }
   const masks=routeMasks(m)
+  // Ground marks share the shoreline clip. Draw cuts over surface texture
+  // and below upright objects, without occluding routes across the floor.
+  const ground=[],cuts=[],upright=[]
   for(const mark of m.marks){
+    if(mark.type==='crater'||mark.type==='ravine')cuts.push(mark)
+    else if(['glacier','snowdrift','seaIce'].includes(mark.type))ground.push(mark)
+    else upright.push(mark)
+  }
+  if(ground.length||cuts.length){
+    c.save();c.beginPath()
+    for(const ring of m.sea)trace(c,ring,true)
+    c.clip('evenodd')
+    for(const mark of ground)terrainMark(c,mark,p,mono,masks)
+    for(const mark of cuts)groundCut(c,mark,p,mono)
+    c.restore()
+  }
+  for(const mark of upright){
     if(mono&&pen.landform(c,mark,p,masks))continue
     terrainMark(c,mark,p,mono,masks)
   }

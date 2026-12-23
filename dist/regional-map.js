@@ -1,3 +1,4 @@
+import {cutPlane} from './landscape-symbols.js'
 // The plate has a fixed logical long edge, independent of screen density.
 // Resolve all geometry here so color changes never query or rebuild terrain.
 import {hexLines,ruler} from './print-scale.js'
@@ -34,7 +35,7 @@ export function framing({cam,W,H}){
 // Intersect the editor's two triangles per grid square with the water plane.
 // A shared mesh edge has one crossing, so bays, lakes and islands close
 // without seams. Nested rings use the even-odd fill rule.
-export function contours(n,values,level,project,height=0,cells){
+export function contours(n,values,level,project,height=0,cells,pond){
   const stride=n+1,step=span/n,edges=new Map(),rings=[]
   function cross(a,b){
     if(a>b)[a,b]=[b,a]
@@ -43,7 +44,9 @@ export function contours(n,values,level,project,height=0,cells){
       const t=(level-values[a])/(values[b]-values[a])
       const x=a%stride+t*(b%stride-a%stride),z=(a+t*(b-a)-x)/stride
       const y=typeof height==='number'?height:height[values[a]>0?a:b]
-      edges.set(id,{p:project(x*step-span/2,z*step-span/2,y),links:[]})
+      const p=project(x*step-span/2,z*step-span/2,y)
+      if(pond?.[values[a]>0?a:b])p.pond=true
+      edges.set(id,{p,links:[]})
     }
     return edges.get(id)
   }
@@ -85,8 +88,20 @@ export function regionalMap(world,view){
   const {project,width,height,north}=framing(view)
   const {fields,vents,n,roads:strokes,islets=[]}=land.cartography(),step=span/n
   const ground=(x,z)=>project(x,z,land.elevation(x,z))
-  const sea=contours(n,fields.depthBelow,0,project,fields.base)
+  // Raised ponds share the sea mesh but need a lake edge, not a beach.
+  // Keep mouths that connect to open water in the shoreline contour.
+  const sea=[]
   const lakes=land.lakes.flatMap(l=>contours(n,fields.base,l.surface,project,l.surface,l.cells))
+  for(const ring of contours(n,fields.depthBelow,0,project,0,null,fields.pond)){
+    if(!ring.every(p=>p.pond)){sea.push(ring);continue}
+    // Round the short steps of the terrain grid without moving the bank
+    // outside the sampled polygon's local corners.
+    const along=(a,b)=>({...a,x:a.x*.74+b.x*.26,y:a.y*.74+b.y*.26})
+    lakes.push(ring.flatMap((a,i)=>{
+      const b=ring[(i+1)%ring.length]
+      return [along(a,b),along(b,a)]
+    }))
+  }
   const water=[],marks=[],places=[],labels=[],wash=[],fieldsOnMap=[],ridges=[]
   const within=(p,pad=0)=>p.visible&&p.x>=-pad&&p.y>=-pad&&p.x<=width+pad&&p.y<=height+pad
   const point=([x,z])=>ground(x,z)
@@ -106,8 +121,9 @@ export function regionalMap(world,view){
     const trees=fields.treeCover[k],dry=fields.arid[k],marsh=fields.marsh[k]/255,cold=fields.frost[k]/255
     const s=rand(i,j,seed),v=rand(i,j,seed+81)
     if(!(i%3||j%3)){
-      const shade=fields.glacial[k]>95?'glacier':fields.snowfield[k]>100?'snow':trees>.26?'forest':dry>.3?'sand':marsh>.3?'marsh':cold>.45?'snow':h>1?'stone':'grass'
-      wash.push({...a,shade,r:a.scale*(.57+.47*s)})
+      const shade=fields.glacial[k]>95?'glacier':fields.snowfield[k]>100?'snow':fields.lava?.[k]>80?'ash':trees>.26?'forest':dry>.3?'sand':marsh>.3?'marsh':cold>.45?'snow':h>1?'stone':'grass'
+      const spot=shade==='glacier'||shade==='snow'||shade==='ash'?project(x,z):a
+      wash.push({...spot,shade,r:spot.scale*(.57+.47*s)})
     }
     if(h<.095)continue
     const px=x+.19*(v-.5),pz=z+.19*(rand(i,j,seed+35)-.5)
@@ -118,6 +134,7 @@ export function regionalMap(world,view){
       const pine=cold>.36||h>1.05||s>.48&&!fields.rainCover[k]
       mark(pine?'pine':'oak',p,d*(12+v*9),k)
     }else if(s<.03&&trees<.22&&fields.glacial[k]<95&&fields.snowfield[k]<100){
+      if(fields.lava?.[k]>80)continue
       mark(marsh>.35?'reeds':dry>.45?'drifts':cold>.55?'snowdrift':h>1.05?'rock':'grass',p,(8+v*10)*d,k)
     }
   }
@@ -174,13 +191,16 @@ export function regionalMap(world,view){
       continue
     }
     const snow=id===5||id===30
+    const surface={snow,glacier:id===30,ash:id===32,dry:[4,27,29,31].includes(id)}
+    const paints=reliefBrushes(f,x,z,s,id)??[]
+    const cut=paints.some(b=>['crater','ravine','pond'].includes(b.name))
     const summit=(x,z,size,s)=>peak(x,z,size,s,'peak',undefined,snow)
     if(snow&&!f.volcano){
       // Keep the ice front on the map plane, inside the coastline.
       if(id===30){
         const p=project(x,z)
-        mark('glacier',p,clamp(p.scale*.97,11,175),salt)
-      }else for(let i=0;i<3;i++){
+        mark('glacier',p,clamp(p.scale*.97,11,175),salt,{fissures:cut,margin:paints.length>0})
+      }else if(!cut)for(let i=0;i<(paints.length?1:3);i++){
         const a=2.4*i+rand(q,r,s)*6.28,d=.18+i*.14
         const u=x+d*Math.cos(a),v=z+d*Math.sin(a),p=ground(u,v)
         if(land.elevation(u,v)<.03||land.onRiver(u,v))continue
@@ -203,9 +223,11 @@ export function regionalMap(world,view){
         for(const sign of [-1,1])summit(u+sign*(.44+.3*rand(sign,q,s)),v+.52*(rand(sign,salt,11)-.28),.43+.38*rand(sign,r,s),salt+sign)
       }else if(id===2||f.relief===2||[15,27,28,29,32].includes(id)){
         const kind=f.relief===2?'hill':({15:'columns',27:'mesa',28:'mesa',29:'drifts',32:'rock'})[id]??'hill'
-        for(let b=0;b<3;b++){
+        // Leave the painted feature clear of decorative relief.
+        const count=paints.length&&!f.relief&&[15,27,28,29,32].includes(id)?0:3
+        for(let b=0;b<count;b++){
           const p=ground(x+local.dx+(b-1)*.48,z+local.dz+.78*(rand(b,salt,s)-.5))
-          mark(kind,p,clamp(p.scale*(.5+.36*rand(b,r,s)),9,132),salt+b,{snow})
+          mark(kind,p,clamp(p.scale*(.5+.36*rand(b,r,s)),9,132),salt+b,surface)
         }
       }
     }
@@ -214,14 +236,17 @@ export function regionalMap(world,view){
       if(p.peak)summit(p.x,p.z,.52*p.peak,salt)
       else mark(p.pool?'palms':'hill',ground(p.x,p.z),clamp(ground(p.x,p.z).scale*.44,8,92),salt,{snow})
     }
-    for(const {name,levels,main,parts} of reliefBrushes(f,x,z,s,id)??[]){
+    for(const {name,levels,main,parts} of paints){
       // Ponds are already outlined by their actual water contour.
       if(name==='pond')continue
       for(let i=0;i<7;i++){
         if(!levels[i+1])continue
-        const whole=levels[0]&&levels.slice(1).every(Boolean),{ox,oz}=parts?.[i]??main
-        const p=ground(x+anchors[i][0]+ox,z+anchors[i][1]+oz)
-        mark(name==='drifts'&&snow?'snowdrift':name,p,clamp(p.scale*(whole?.85:.37)*(.6+.2*levels[i+1]),9,140),salt+i)
+        const whole=levels[0]&&levels.slice(1).every(Boolean),pose=parts?.[i]??main
+        const u=x+anchors[i][0]+pose.ox,v=z+anchors[i][1]+pose.oz
+        const level=levels[i+1],depression=name==='crater'||name==='ravine'
+        const p=depression?cutPlane(project,u,v,pose,whole,name==='crater'):project(u,v)
+        const width=depression?(whole?1.06:.424):(whole?.85:.37)*(.6+.2*level)
+        mark(name==='drifts'&&snow?'snowdrift':name,p,clamp(p.scale*width,9,140),salt+i,{...surface,level})
         if(whole)break
       }
     }
