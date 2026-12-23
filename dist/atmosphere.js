@@ -2,13 +2,14 @@ import * as T from './lib/three.module.min.js'
 import {defaults} from './atmosphere-settings.js'
 import {siteSurvey} from './atmosphere-sites.js'
 import {structure,villageMotion} from './atmosphere-village.js'
+import {swim} from './reef-fish.js'
 import {wildlife} from './atmosphere-wildlife.js'
 import {stream} from './atmosphere-mesh.js'
 import {hex,key} from './world.js'
 import {localSegment} from './segments.js'
 
 // Limits apply to the entire view. A large grid doesn't increase frame work.
-const limits={smoke:[3,7,12],flag:[2,5,9],
+const limits={reefFish:[3,5,7],smoke:[3,7,12],flag:[2,5,9],
   leaves:[2,4,6],snow:[2,4,6],sand:[2,4,6],butterfly:[2,4,5],fireflies:[2,4,6],
   wisps:[1,2,3],fishing:[1,2,4],merchant:[1,2,4],
   watermill:[8,8,8],beacon:[6,6,6]}
@@ -55,6 +56,7 @@ export function visibleSites(sites,cam,H,options,low){
     ball.radius=reach
     if(!frustum.intersectsSphere(ball))continue
     const pixels=H*cam.projectionMatrix.elements[5]/(2*ball.center.distanceTo(cam.position))
+    if(kind==='reefFish'&&(!options.wildlife||!options.activity||pixels<(low?63:40)))continue
     if(tiny.has(kind)&&pixels<(low?52:29))continue
     if(options.wind===1&&['sand','leaves','snow'].includes(kind))continue
     if(kind==='birds'||kind==='flock'){
@@ -81,9 +83,11 @@ export function drawActivity(g,active,t,o,low){
   const count=low?2:o.activity+1
   const wind=[.8+.25*Math.sin(t*.29),0,.64,1.6][o.wind]
   for(const s of active){
-    if(village.has(s.kind))villageMotion(g,s,t,wind)
+    if(s.kind==='reefFish')swim(g.underwater??g,s,t,low?4:o.activity+4)
+    else if(village.has(s.kind))villageMotion(g,s,t,wind)
     else wildlife(g,s,t,wind,count)
   }
+  g.underwater?.finish()
   g.finish()
 }
 
@@ -95,6 +99,7 @@ export function atmosphere(scene,session,land,cam){
   function suspend(){
     ready=false
     if(moving)moving.mesh.visible=fixed.mesh.visible=false
+    if(moving?.underwater)moving.underwater.mesh.visible=false
     clearTimeout(delay)
     if(task!=null){
       if(globalThis.requestIdleCallback)cancelIdleCallback(task)
@@ -114,10 +119,10 @@ export function atmosphere(scene,session,land,cam){
     fixed.finish()
   }
   function matching(){
-    return cache&&cache.motion===land.motion&&cache.settings===session.map.atmosphere
+    return cache&&cache.motion===land.motion&&cache.reefs===land.reefHabitat&&cache.settings===session.map.atmosphere
   }
   function commit(sites){
-    cache={motion:land.motion,settings:session.map.atmosphere,sites}
+    cache={motion:land.motion,reefs:land.reefHabitat,settings:session.map.atmosphere,sites}
     models=land.atmosphereSites.models
     flock=null
   }
@@ -150,6 +155,14 @@ export function atmosphere(scene,session,land,cam){
       flocks=visible.flocks
       if(!active.length&&!flocks.size)return
       streams()
+      if(!reduced&&!moving.underwater&&active.some(s=>s.kind==='reefFish')){
+        // Seven schools of seven 14-triangle fish. Draw before surface
+        // reflections, testing against the cached coral and bed depth.
+        const water=stream('Reef fish',true,7*7*14)
+        water.mesh.renderOrder=-2
+        moving.underwater=water
+        scene.add(water.mesh)
+      }
       structures(active)
       ready=!reduced
       last=-Infinity

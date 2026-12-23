@@ -1,6 +1,6 @@
 import {$} from './editor-dom.js'
 import {ink,isColor} from './banners.js'
-import {groups,schemes,roles,colorState} from './map-colors.js'
+import {groups,schemes,styles,roles,colorState} from './map-colors.js'
 
 const schemeOptions=Object.entries(schemes).filter(([k])=>k!=='ink').map(([k,{name}])=>
   `<option value="${k}">${name}</option>`).join('')
@@ -10,10 +10,8 @@ const features=Object.entries(groups).map(([name,group])=>
 
 export const picker=`<div class="mapColors">
   <label for="regionalStyle">Map style</label>
-  <select id="regionalStyle">
-    <option value="watercolor">Ink &amp; watercolor</option>
-    <option value="ink">Tolkien · Black ink</option>
-  </select>
+  <select id="regionalStyle">${Object.entries(styles).map(([id,{name}])=>
+    `<option value="${id}">${name.replaceAll('&','&amp;')}</option>`).join('')}</select>
   <div id="schemeField">
     <label for="regionalScheme">Color scheme</label>
     <select id="regionalScheme">${schemeOptions}</select>

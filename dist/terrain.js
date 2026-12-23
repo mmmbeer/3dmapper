@@ -1,3 +1,5 @@
+import {reefLayer} from './reef-layer.js'
+import {seabed} from './seabed.js'
 import {restorePatch} from './ground-patch.js'
 import {renderInputs} from './render-inputs.js'
 import {routeAtlas} from './route-atlas.js'
@@ -5,6 +7,7 @@ import {useScale,symbolScale} from './scale.js'
 import {groundDetail,soilMap,landColor,landNormal} from './ground-material.js'
 import {drawOutlets} from './river-mouth.js'
 import {coverSamplers} from './climate.js'
+import {hexShader,printOcean} from './print-ocean.js'
 import {waterSurface} from './water-surface.js'
 import {routeMask} from './route-mask.js'
 import {kit} from './optional-kit.js'
@@ -70,34 +73,31 @@ export function terrain(scene,events){
     s.uniforms.soilSize={value:N}
     s.uniforms.surfaceDetail={value:groundDetail()}
     s.uniforms.gridLimit=gridLimit;s.uniforms.grid=grid;s.uniforms.routes=routes
-    s.vertexShader='varying vec3 land,duneNormal;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nland=position; duneNormal=normalMatrix*normal;')
+    s.vertexShader='varying vec3 land,duneNormal;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nland=transformed; duneNormal=normalMatrix*normal;')
     s.fragmentShader='varying vec3 land,duneNormal; uniform sampler2D routes,soils,lavaSoil,surfaceDetail;uniform float soilSize,detailScale;uniform vec2 gridLimit;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     vec2 p=land.xz;
+    // Keep grid lines and river mouths aligned with the editor's sea plane.
+    if(land.y<0.)p-=land.y*(cameraPosition.xz-land.xz)/max(.01,cameraPosition.y-land.y);
     vec4 trail=texture2D(routes,vec2(p.x,-p.y)/64.+.5);
     ${landColor}
     diffuseColor.rgb=mix(diffuseColor.rgb,trail.rgb,trail.a);
     totalEmissiveRadiance+=trail.rgb*heat*.64;
-    vec2 period=vec2(1.73205081,3.);
-    vec2 a=mod(p+period*.5,period)-period*.5;
-    vec2 b=mod(p,period)-period*.5;
-    vec2 offset=dot(a,a)<dot(b,b)?a:b;
-    vec2 d=abs(offset);
-    float edge=.8660254-max(dot(d,vec2(.5,.8660254)),d.x);
-    float line=1.-smoothstep(.0,.8*max(length(fwidth(p)),.002),edge);
-    float fade=all(lessThanEqual(abs(p-offset),gridLimit))?1.:0.;
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.85,1.,.93),line*grid*fade*(land.y>.02?.19:.105));
+    ${hexShader}
     `).replace('#include <normal_fragment_maps>',landNormal)
       .replace('#include <lights_phong_fragment>',`#include <lights_phong_fragment>
         material.specularColor+=vec3(.13,.18,.22)*iceAlpha;
         material.specularShininess=mix(material.specularShininess,39.,glacier);`)
+    bed.displace(s)
   }
   const mesh=new T.Mesh(geometry,mat)
+  const bed=seabed(mesh,fields,N)
+  const reefs=reefLayer(scene,bed.depth)
   mesh.receiveShadow=mesh.castShadow=true
   scene.add(mesh)
   const waves=waterSurface(scene,geometry,depthBelow,tex,N,fields.shoreRock,fields.shoreDepth,fields.pond)
   const ocean=new T.Mesh(new T.PlaneGeometry(600,600).rotateX(-Math.PI/2),new T.MeshLambertMaterial({color:deep}))
-  ocean.position.y=-.02;scene.add(ocean)
+  ocean.position.y=-1;scene.add(ocean)
   let current,surface,tiles,tileScale=defaultScale,clipped
   let natural,protectedBank
   function elevation(x,z,field=pos){
@@ -152,6 +152,8 @@ export function terrain(scene,events){
     if(!update(w,changes,null,true))return false
     world=w
     waves.refreshDepth()
+    bed.refresh()
+    reefs.refresh(world,nearPath,plan?.ports)
     client.changedDepth()
     return true
   }
@@ -307,6 +309,7 @@ export function terrain(scene,events){
       color.array.set(data.colors)
     }
     color.needsUpdate=pos.needsUpdate=true
+    bed.refresh()
     planner=null
     bridges=data.bridges
     clipped={...network,strokes:data.strokes}
@@ -384,6 +387,7 @@ export function terrain(scene,events){
     if(client.pending||!plan)return
     objects.children.forEach(m=>m.dispose?.());objects.clear()
     data??=buildScenery(world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.clearance,sampleField(wet),cover)
+    reefs.refresh(world,nearPath,plan.ports)
     const mills=displayScenery(objects,models,data,waves.ice)
     const plume=smoke(objects,vents,elevation)
     motion={
@@ -476,6 +480,7 @@ export function terrain(scene,events){
     uploadRoutes:paint.upload,paintDepth,settlementGround,brushGround,preview,get background(){return client.available},refreshPlaces,advance,finishPending:client.finish,get pending(){return client.pending},
     get growing(){return !!delta?.growing},
     setPavingScale,detail:(cam,h)=>tiles?.update(cam,h),previewRegion,previewRural,
+    get reefHabitat(){return reefs.habitat},
     get atmosphereSites(){return {nearPath,models,lake,ocean:hydrology().ocean,cover,objects:objects.children}},
     get motion(){return motion},get flows(){return flows},
     previewSite,onRiver,movable,get plan(){return plan},hasIslet,setModels,roads,canBuild,suggestSites,
@@ -486,6 +491,6 @@ export function terrain(scene,events){
     // full-resolution grids here and retain only projected marks in the dialog.
     cartography:()=>({fields,vents,n:N,roads:clipped.strokes,islets:coast?.islets}),
     snapshot:()=>Object.assign(pos.clone(),{surface}),
-    mesh,grid,elevation,ground,paths,scenery,rebuild,replay
+    mesh,grid,printOcean:printOcean(ocean,grid,gridLimit),elevation,ground,paths,scenery,rebuild,replay
   }
 }

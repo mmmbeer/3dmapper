@@ -173,6 +173,8 @@ export const landColor=`
 
 export const landNormal=`
     #include <normal_fragment_maps>
+    // Water softens the contrast of the submerged facets.
+    normal=normalize(mix(normal,mat3(viewMatrix)*vec3(0.,1.,0.),.78*smoothstep(.0,.13,-land.y)));
     float rounded=smoothstep(.05,.82,minerals.a)*(1.-trail.a)*.88;
     if(dot(duneNormal,duneNormal)>.01)normal=normalize(mix(normal,duneNormal,rounded));
     float sheen=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);

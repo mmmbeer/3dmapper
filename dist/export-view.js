@@ -44,14 +44,36 @@ function fitLand(cam,land,map){
   cam.far=Math.max(cam.far,distance-far+50)
 }
 
-export function exportView(view,map,{width:W,height:H,topDown,fit}){
+// Intersect the four corners of the actual (possibly off-axis) frame
+// with sea level. Use the full image for every tile of a large PNG.
+export function seaCorners(cam){
+  const forward=cam.getWorldDirection(new Vector3())
+  return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>{
+    const ray=new Vector3(x,y,0).unproject(cam).sub(cam.position)
+    // Rays above the horizon have no intersection. Keep their footprint
+    // finite without moving the far plane for an unbounded sky.
+    ray.multiplyScalar(1/ray.dot(forward))
+    const depth=ray.y<0?-cam.position.y/ray.y:cam.far
+    const point=ray.multiplyScalar(depth).add(cam.position)
+    return {x:point.x,z:point.z,depth}
+  })
+}
+
+export function exportView(view,map,{width:W,height:H,topDown,northUp,fit}){
   const cam=view.cam.clone(),offset=cam.view
-  if(topDown){
+  if(topDown||northUp){
     const ray=cam.getWorldDirection(new Vector3()),distance=-cam.position.y/ray.y
     const right=new Vector3(1,0,0).applyQuaternion(cam.quaternion)
     const target=cam.position.clone().addScaledVector(ray,distance)
-    cam.position.copy(target);cam.position.y=distance
-    cam.up.set(-right.z,0,-right.x)
+    const horizontal=Math.hypot(ray.x,ray.z)*distance
+    if(topDown||horizontal<1e-8){
+      cam.position.copy(target);cam.position.y=distance
+      if(northUp)cam.up.set(0,0,-1)
+      else cam.up.set(right.z,0,-right.x)
+    }else{
+      cam.position.set(target.x,cam.position.y,target.z+horizontal)
+      cam.up.set(0,1,0)
+    }
     cam.lookAt(target)
   }
   cam.clearViewOffset()
@@ -62,5 +84,11 @@ export function exportView(view,map,{width:W,height:H,topDown,fit}){
   }
   cam.updateProjectionMatrix()
   cam.updateMatrixWorld()
-  return {cam,W,H,land:view.land}
+  const corners=seaCorners(cam)
+  const far=Math.max(...corners.map(p=>p.depth))
+  if(far>cam.far){
+    cam.far=far+3
+    cam.updateProjectionMatrix()
+  }
+  return {cam,W,H,land:view.land,corners}
 }

@@ -1,3 +1,4 @@
+import {graphics} from './graphics.js'
 import {atmosphere} from './atmosphere.js'
 import {loading} from './map-loading.js'
 import {$} from './editor-dom.js'
@@ -14,8 +15,6 @@ export function viewport(session,canvas,overlay,pen,clear){
     throw new Error('WebGL 2 unavailable')
   }
   const renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true})
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2))
-  renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   renderer.shadowMap.autoUpdate=false
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(32,1,.2,350)
@@ -53,6 +52,13 @@ export function viewport(session,canvas,overlay,pen,clear){
   land.atmosphereLandmarks=air.landmarks
   const gl=renderer.getContext()
   let windTimer,shoreTimer,frame,resumeAir
+  const quality=graphics(renderer,canvas,$('notice'),()=>{
+    frame=null
+    stopAnimation()
+    clearTimeout(shoreTimer)
+    air.suspend()
+    resumeAir=null
+  },()=>redraw(true))
   // Do not queue animation behind an unfinished GPU frame. Camera,
   // painting and export renders always take priority and never wait.
   function stopAnimation(){
@@ -71,7 +77,7 @@ export function viewport(session,canvas,overlay,pen,clear){
     stopAnimation()
     clearTimeout(shoreTimer)
     // Resize can queue an empty frame before the worker returns.
-    if(loading.active&&land.pending)return
+    if(gl.isContextLost()||loading.active&&land.pending)return
     if(land.growing&&!document.hidden)shoreTimer=setTimeout(growShore,1200)
     land.uploadRoutes(renderer)
     land.detail(cam,H)
@@ -90,7 +96,7 @@ export function viewport(session,canvas,overlay,pen,clear){
         wind.draw(motion,time,restore)
         if(animate&&(base||running)){
           frame=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
-          windTimer=setTimeout(tick,base?42:air.interval)
+          windTimer=setTimeout(tick,base?quality.interval:air.interval)
         }
       }
       function tick(){
@@ -122,13 +128,13 @@ export function viewport(session,canvas,overlay,pen,clear){
   // Reuse the normal WebGL buffer in tiles. A large PNG never requests
   // a matching multisampled GPU buffer or resizes the editor canvas.
   function printImage(out,shot,grid){
-    const old=land.grid.value,frame=shot.cam,tile=frame.clone()
+    const frame=shot.cam,tile=frame.clone()
     const ctx=out.getContext('2d'),w=out.width,h=out.height
     const dx=frame.view?.enabled?frame.view.offsetX*w/shot.W:0
     const dy=frame.view?.enabled?frame.view.offsetY*h/shot.H:0
     stopAnimation()
+    const restoreOcean=land.printOcean(shot.corners,grid)
     try{
-      land.grid.value=grid?1:0
       land.uploadRoutes(renderer)
       land.detail(frame,h)
       air.print()
@@ -141,7 +147,7 @@ export function viewport(session,canvas,overlay,pen,clear){
         ctx.drawImage(canvas,x,y)
       }
     }finally{
-      land.grid.value=old
+      restoreOcean()
       render()
     }
   }
@@ -176,9 +182,11 @@ export function viewport(session,canvas,overlay,pen,clear){
   function resize(){
     if(W===canvas.clientWidth&&H===canvas.clientHeight)return
     W=canvas.clientWidth;H=canvas.clientHeight
+    quality.configure()
     renderer.setSize(W,H,false)
-    overlay.width=W*renderer.getPixelRatio();overlay.height=H*renderer.getPixelRatio()
-    pen.setTransform(renderer.getPixelRatio(),0,0,renderer.getPixelRatio(),0,0)
+    const ratio=Math.min(devicePixelRatio,2)
+    overlay.width=W*ratio;overlay.height=H*ratio
+    pen.setTransform(ratio,0,0,ratio,0,0)
     camera()
   }
   function changeZoom(k){const next=clamp(zoom*k,.43,10);if(next!==zoom){zoom=next;camera()}}

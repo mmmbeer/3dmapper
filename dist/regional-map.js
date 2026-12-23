@@ -1,15 +1,17 @@
+import {hasReef,reefPaths} from './reef-sites.js'
+import {seaCorners} from './export-view.js'
 import {cutPlane} from './landscape-symbols.js'
 // The plate has a fixed logical long edge, independent of screen density.
 // Resolve all geometry here so color changes never query or rebuild terrain.
 import {hexLines,ruler} from './print-scale.js'
 import {Matrix4} from './lib/three.module.min.js'
-import {center,clamp,localSeed,rand,span} from './world.js'
+import {center,clamp,localSeed,rand,root,span} from './world.js'
 import {iceId} from './biomes.js'
 import {icebergs} from './icebergs.js'
 import {layers} from './layers.js'
 import {localRelief} from './feature-relief.js'
 import {reliefBrushes} from './landscape-terrain.js'
-import {anchors} from './segments.js'
+import {anchors,woods} from './segments.js'
 import {rangeBins,summitPlan} from './ranges.js'
 import {landscapeScale} from './scale.js'
 
@@ -181,7 +183,11 @@ export function regionalMap(world,view){
     const s=localSeed(world,k),salt=Math.floor(1e6*rand(q,r,s))
     if([18,19,20].includes(id)){
       const p=project(x,z)
-      if(within(p,2*p.scale))water.push({...p,id,s:salt})
+      if(within(p,2*p.scale)){
+        const reef=hasReef(world,k)
+        const dots=reef?reefPaths(world,k).flatMap(path=>path.filter((_,i)=>i%2).map(([u,v])=>project(u,v))):undefined
+        water.push({...p,id:reef?20:id===20?19:id,s:salt,dots})
+      }
       if(!f.volcano)continue
     }
     if(id===iceId){
@@ -281,17 +287,50 @@ export function regionalMap(world,view){
     const shape=poly.map(point)
     if(shape.some(p=>within(p,80)))fieldsOnMap.push({shape,orchard})
   }
-  function place(p,type,walled=false){
-    if(within(p,100))places.push({...p,type,walled,size:clamp(p.scale*.67,19,82)})
+  // Seed the drawing from map coordinates. A camera turn or an offscreen
+  // neighbor must not change the roofline or layout of a settlement.
+  function place([x,z],type,walled=false){
+    const p=ground(x,z)
+    if(!within(p,100))return
+    const s=Math.floor(2147483647*rand(Math.round(1000*x),Math.round(1000*z),seed))
+    places.push({...p,type,s,walled,size:clamp(p.scale*.67,19,82)})
   }
-  for(const {p,kind} of land.atmosphereLandmarks?.()??[])place(point(p),kind)
-  for(const l of land.plan.landmarks??[])place(point(l.p),l.role)
-  for(const {p,item,reason} of land.plan.rural)if(!reason&&['Farm','Windmill'].includes(item[2]))place(point(p),item[2])
-  for(const [x,z,type,walled] of world.villages)place(ground(x,z),type??'Village',walled)
+  for(const {p,kind} of land.atmosphereLandmarks?.()??[])place(p,kind)
+  for(const l of land.plan.landmarks??[])place(l.p,l.role)
+  for(const {p,item,reason} of land.plan.rural)if(!reason&&['Farm','Windmill'].includes(item[2]))place(p,item[2])
+  for(const [x,z,type,walled] of world.villages)place([x,z],type??'Village',walled)
   for(const {x,z,text} of world.labels??[]){
     const p=ground(x,z)
     if(within(p))labels.push({...p,text})
   }
-  const grid=hexLines(project,width,height,world)
-  return {width,height,north,grid,ruler:ruler(view,world,width,height),seed,sea,water,lakes,wash,marks,ridges,rivers,roads,bridges,lava,fieldsOnMap,places,labels}
+  const corners=view.corners??seaCorners(view.cam)
+  // Only these two styles need additional projected geometry. Keep it
+  // for palette edits and the final PNG, without rerunning the terrain job.
+  let bands,tiles
+  function survey(){
+    return [.18,.32,.46,.60,.75,.90,1.05,1.2,1.4,1.6,1.8,2,2.25,2.5,2.75,3,3.5,4].map(level=>
+      contours(n,fields.base,level,project,level))
+  }
+  function hexes(){
+    const points=[[0,-1],[root/2,-.5],[root/2,.5],[0,1],[-root/2,.5],[-root/2,-.5]]
+    const cells=[]
+    for(const k of Object.keys(world.cells)){
+      const [id,f]=layers(world,k)
+      if([7,17,18,19,20].includes(id))continue
+      const [x,z]=center(...k.split(',').map(Number)),p=project(x,z)
+      if(!within(p,p.scale*2))continue
+      const ring=points.map(([u,v])=>project(x+u,z+v))
+      const trees=!!woods(f)
+      const relief=id===3||f.relief===3||f.peaks?'stone':id===2||f.relief===2||f.hills?'hill':null
+      const shade=[5,30,iceId].includes(id)?'snow':[4,29,31,33].includes(id)?'sand':
+        [6,26].includes(id)?'marsh':trees?'forest':relief??([15,16,27,28,32].includes(id)?'stone':'grass')
+      cells.push({...p,ring,shade,trees,relief,volcano:f.volcano})
+    }
+    return cells
+  }
+  return {width,height,north,
+    get elevationBands(){return bands??=survey()},
+    get hexes(){return tiles??=hexes()},
+    get grid(){return hexLines(project,width,height,corners)},
+    ruler:ruler(view,world,width,height),seed,sea,water,lakes,wash,marks,ridges,rivers,roads,bridges,lava,fieldsOnMap,places,labels}
 }

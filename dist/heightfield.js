@@ -1,3 +1,4 @@
+import {hasReef} from './reef-sites.js'
 import {capIslet,palette,woodlandTint} from './ground-colors.js'
 import {glacierSurface} from './glacier.js'
 import {patchRelief,localRelief,ventShape} from './feature-relief.js'
@@ -63,7 +64,7 @@ export function heightfield(pos,color){
     const amplitude=1.1+rand(q,r,seed)*1.65
     const shapeLocal=localRelief(f,x,z,seed,step,dx,dz,amplitude)
     const summits=summitPlan(world,k,q,r,detailScale,step)
-    return cells[idx(q,r)]={x,z,b,vent,summits,paints:reliefBrushes(f,x,z,seed,baseId,step),shapeLocal,groves:f?.groves,gaps:f?.gaps,baseId,cleared:f?.forest===false,variant:world.variants?.[k]?seed:null,...terrainGrade(shape,baseId),
+    return cells[idx(q,r)]={x,z,b,reef:seaCell&&hasReef(world,k),vent,summits,paints:reliefBrushes(f,x,z,seed,baseId,step),shapeLocal,groves:f?.groves,gaps:f?.gaps,baseId,cleared:f?.forest===false,variant:world.variants?.[k]?seed:null,...terrainGrade(shape,baseId),
       temperate:baseId>=23&&![26,27,29,30,33,iceId].includes(baseId),
       lowland:!water&&shape.relief<.25&&b!==15&&b!==16&&!f?.volcano,
       water,depthScale,c,dry,rim,island,scale,local:f?.relief,soil,shade,cold:frozenGround(baseId),
@@ -125,7 +126,7 @@ export function heightfield(pos,color){
         if(cell.baseId===30)glacier+=f
         if(cell.baseId===5)powder+=f
         if(cell.temperate)temperate+=f
-        if(cell.b===20)coral+=f
+        if(cell.reef)coral+=f
         if(cell.dry)desert+=f
         if(cell.cold)cold+=f
         if(cell.baseId===11&&!cell.cleared)rain+=f

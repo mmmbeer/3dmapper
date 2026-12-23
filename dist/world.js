@@ -149,7 +149,7 @@ export function generate(seed=931,mode='example',gridSize='standard'){
     }
     if(id!==7)world.cells[key(q,r)]=id
   }
-  // Reserve a two-hex shelf for offshore ridges. Derive the coastline
+  // Keep deep water two hexes off the coast. Derive the coastline
   // from a snapshot so earlier water decisions never grow new land.
   const land=new Set(Object.keys(world.cells))
   for(let r=-11;r<=11;r++)for(let q=-16;q<=16;q++){
@@ -161,7 +161,9 @@ export function generate(seed=931,mode='example',gridSize='standard'){
     if(id===undefined){
       if(neighbors)id=19
       else if(brush(q,r,2).some(p=>land.has(key(...p)))){
-        if(z>1&&n(3,43)>.59)id=20
+        // The default warm belt is centered on the map. These offshore
+        // patches stay automatic so a custom equator can move the reef.
+        if(Math.abs(r)<=2&&n(3,43)>.61)id=20
       }else if(Math.hypot(x,z)<21&&n(6,42)>.48)id=18
     }else if(mode==='example'){
       if(id===1)id=z>2.8?1:z< -4?10:n(3,8)>.56?8:1

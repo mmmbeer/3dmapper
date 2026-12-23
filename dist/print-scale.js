@@ -1,5 +1,5 @@
 import {Vector3} from './lib/three.module.min.js'
-import {center,root,bound,inGrid,hex} from './world.js'
+import {center,root} from './world.js'
 import {defaultMiles} from './scale.js'
 
 // An off-axis camera can put the target off center. Intersect the actual
@@ -17,40 +17,56 @@ export function ruler(view,world,width,height){
   return {hexMiles,miles,length:miles*pixelsPerMile}
 }
 
-// Three successive sides per hex draw each shared edge once. Project
-// onto the sea-level plane, keeping the lattice straight over ridges.
-export function hexLines(project,width,height,world){
-  const lines=[]
-  for(let r=-Math.floor(bound/1.5);r<=bound/1.5;r++){
-    const reach=bound/root
-    for(let q=Math.ceil(-reach-r/2);q<=reach-r/2;q++){
-      if(!inGrid(world,q,r))continue
+// Clip each row to the part of the sea-level footprint it can touch.
+// A tilted, rotated view can cover a narrow diagonal across a very large sea.
+function rowRange(corners,z){
+  let lo=Infinity,hi=-Infinity
+  function include(x){lo=Math.min(lo,x);hi=Math.max(hi,x)}
+  let a=corners.at(-1)
+  for(const b of corners){
+    if(Math.abs(b.z-z)<=1)include(b.x)
+    for(const edge of [z-1,z+1]){
+      if((a.z<edge)!==(b.z<edge))include(a.x+(b.x-a.x)*(edge-a.z)/(b.z-a.z))
+    }
+    a=b
+  }
+  return [lo,hi]
+}
+
+// Only the three right-hand sides belong to this cell. The other sides
+// are supplied by adjacent cells even outside the editable world.
+export function* hexLines(project,width,height,corners){
+  const zs=corners.map(p=>p.z)
+  const start=Math.ceil((Math.min(...zs)-1)/1.5),end=Math.floor((Math.max(...zs)+1)/1.5)
+  for(let r=start;r<=end;r++){
+    const [lo,hi]=rowRange(corners,r*1.5)
+    for(let q=Math.ceil(lo/root-.5-r/2);q<=hi/root-r/2;q++){
       const [x,z]=center(q,r)
-      const corners=[[0,-1],[root/2,-.5],[root/2,.5],[0,1],[-root/2,.5],[-root/2,-.5]]
-      for(let i=0;i<6;i++){
-        const [u,v]=corners[i],[a,b]=corners[(i+1)%6]
-        if(i>=3&&inGrid(world,...hex(x+u+a,z+v+b)))continue
-        const p=project(x+u,z+v),t=project(x+a,z+b)
-        if(!p.visible&&!t.visible)continue
-        if(Math.min(p.x,t.x)>width||Math.max(p.x,t.x)<0||Math.min(p.y,t.y)>height||Math.max(p.y,t.y)<0)continue
-        lines.push([p.x,p.y,t.x,t.y])
+      let a=project(x,z-1)
+      for(const b of [project(x+root/2,z-.5),project(x+root/2,z+.5),project(x,z+1)]){
+        if(Math.min(a.x,b.x)<=width&&Math.max(a.x,b.x)>=0&&Math.min(a.y,b.y)<=height&&Math.max(a.y,b.y)>=0)
+          yield [a.x,a.y,b.x,b.y]
+        a=b
       }
     }
   }
-  return lines
 }
 
-export function drawGrid(c,m,p,frame){
+export function drawGrid(c,m,p){
   c.save()
-  if(frame){
-    c.beginPath();c.rect(21,21,m.width-42,m.height-42);c.clip()
+  // Bound the path size on wide and low-angle exports. The decorative
+  // frame and compass are drawn over the grid later.
+  function stroke(){
+    c.strokeStyle=p.paper;c.globalAlpha=.36;c.lineWidth=2.65;c.stroke()
+    c.strokeStyle=p.grid??p.ink;c.globalAlpha=.39;c.lineWidth=1.16;c.stroke()
   }
+  let count=0
   c.beginPath()
   for(const [x,y,u,v] of m.grid){
     c.moveTo(x,y);c.lineTo(u,v)
+    if(++count===8192){stroke();c.beginPath();count=0}
   }
-  c.strokeStyle=p.paper;c.globalAlpha=.36;c.lineWidth=2.65;c.stroke()
-  c.strokeStyle=p.grid??p.ink;c.globalAlpha=.39;c.lineWidth=1.16;c.stroke()
+  if(count)stroke()
   c.restore()
 }
 
