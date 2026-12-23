@@ -148,7 +148,7 @@ export function regionalMap(world,view){
     // Anchor the ink summit near its projected crest. At low viewing
     // angles extend the slopes down to the same foot as the terrain.
     const rise=Math.max(size*(.7+.27*rand(s,7,seed)),base.y-top.y+size*.15)
-    mark(type,{...top,y:top.y+rise-size*.12},size,s,{rise,snow:snowy||h>1.72})
+    mark(type,{...top,y:top.y+rise-size*.12},size,s,{rise,anchor:project(x,z),snow:snowy||h>1.72})
   }
   // Small islets can fall between wash samples. Center a small wash and
   // one scale-limited symbol inside the projected shoreline.
@@ -295,7 +295,7 @@ export function regionalMap(world,view){
     const p=ground(x,z)
     if(!within(p,100))return
     const s=Math.floor(2147483647*rand(Math.round(1000*x),Math.round(1000*z),seed))
-    places.push({...p,type,s,walled,size:clamp(p.scale*.67,19,82)})
+    places.push({...p,anchor:project(x,z),type,s,walled,size:clamp(p.scale*.67,19,82)})
   }
   for(const {p,kind} of land.atmosphereLandmarks?.()??[])place(p,kind)
   for(const l of land.plan.landmarks??[])place(l.p,l.role)
