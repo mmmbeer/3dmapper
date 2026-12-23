@@ -6,7 +6,9 @@ import {picker,bindColors} from './color-picker.js'
 import {artReady} from './banners.js'
 import {drawScale,ruler} from './print-scale.js'
 import {defaultMiles} from './scale.js'
-import {exportView,outputSize,sizeError,minSide,maxSide} from './export-view.js'
+import {exportCamera} from './export-camera.js'
+import {bindPreview,previewControls} from './export-controls.js'
+import {outputSize,sizeError,minSide,maxSide} from './export-view.js'
 
 export function regionalExport(map,view,download){
   exportDialog(map,view,download,true,outputSize(view.W,view.H,true))
@@ -17,15 +19,14 @@ export function imageExport(session,view,source,download){
 }
 
 function exportDialog(map,view,download,illustrated,initial,banners){
-  const original={cam:view.cam.clone(),land:view.land}
-  let shot,plate,lastKey,topDown=false,northUp=false,fit=false
+  const camera=exportCamera(view,map)
+  let lastShot,plate
   function paint(canvas,options){
     const {width,height,labels,grid,scale}=options
-    const key=[width,height,topDown,northUp,fit].join('/')
-    if(key!==lastKey){
-      shot=exportView(original,map,{width,height,topDown,northUp,fit})
-      if(illustrated)plate=regionalMap(map,shot)
-      lastKey=key
+    const shot=camera.frame(width,height)
+    if(illustrated&&shot!==lastShot){
+      plate=regionalMap(map,shot)
+      lastShot=shot
     }
     const ratio=options.preview??1
     const w=Math.round(width*ratio),h=Math.round(height*ratio)
@@ -46,26 +47,19 @@ function exportDialog(map,view,download,illustrated,initial,banners){
   const dialog=$('dialog'),accept=$('accept'),hidden=$('labels').hidden
   modal(illustrated?'Hand-drawn regional map':'Map image',`
     <div id="regional">
-      <div class="proof"><canvas id="proof" aria-label="${illustrated?'Regional map':'Map image'} preview" hidden></canvas>
-        <span role="status" id="proofStatus">Drawing the map…</span></div>
+      <section class="printPreview" aria-label="Frame the export">${previewControls}</section>
       <div class="printOptions">
         <div class="printDimensions">${dimension('Width',initial[0])}${dimension('Height',initial[1])}</div>
         <small class="printLimit">256–4,096 px per side · 12 MP maximum</small>
-        <div class="printViews">
-          <button type="button" id="printTop" aria-pressed="false">Top down</button>
-          <button type="button" id="printNorth" aria-pressed="false">North up</button>
-          <button type="button" id="printFit" aria-pressed="false">Fit to dimensions</button>
-        </div>
-        <div class="printSummary"><span id="printSize" aria-live="polite"></span><button type="button" id="printReset">Reset view</button></div>
         <div id="printError" role="alert" hidden></div>
-        ${illustrated?picker:''}
         <div class="printLayers">
           <label><input type="checkbox" id="printLabels" ${hidden?'':'checked'}>Labels</label>
           ${illustrated?'<label><input type="checkbox" checked id="printFrame">Border &amp; compass</label>':''}
           <label><input type="checkbox" id="printGrid">Hex grid</label>
           <label><input type="checkbox" id="printScale">Scale bar</label>
         </div>
-        <small class="printHint">${map.hexMiles??defaultMiles} mi per hex. The scale bar measures distance at the center of the view.</small>
+        <small class="printHint">${map.hexMiles??defaultMiles} mi per hex · Scale measured at map center</small>
+        ${illustrated?picker:''}
       </div>
     </div>`,'Download PNG',()=>{
     if(!accept.disabled&&!saving){
@@ -100,11 +94,11 @@ function exportDialog(map,view,download,illustrated,initial,banners){
     saving=false
     dialog.removeAttribute('aria-busy')
     status.textContent='Could not draw the map. Try smaller dimensions.'
-    status.hidden=false;canvas.hidden=true;accept.disabled=true
+    status.hidden=false;$('printSheet').hidden=true;accept.disabled=true
   }
   const w=$('printWidth'),h=$('printHeight'),error=$('printError')
   function options(){
-    return {...settings(),width:w.valueAsNumber,height:h.valueAsNumber,topDown,northUp,fit,
+    return {...settings(),width:w.valueAsNumber,height:h.valueAsNumber,
       labels:$('printLabels').checked,frame:$('printFrame')?.checked,
       grid:$('printGrid').checked,scale:$('printScale').checked}
   }
@@ -115,31 +109,23 @@ function exportDialog(map,view,download,illustrated,initial,banners){
       const reason=sizeError(width,height)
       error.textContent=reason
       error.hidden=!reason
-      if(reason){$('printSize').textContent='Check dimensions';accept.disabled=true;return}
+      if(reason){accept.disabled=true;return}
       // Cache the same logical plate for full-resolution output. Limit
       // preview memory and avoid large allocations while typing dimensions.
       const ratio=Math.min(1,1600/Math.max(width,height))
       paint(canvas,{...opts,width,height,preview:ratio})
-      $('printSize').textContent=width+' × '+height+' px'
-      status.hidden=true;canvas.hidden=false;accept.disabled=false
+      showPreview()
+      status.hidden=true;accept.disabled=false
     }catch(err){failed(err)}
   }
-  function update(){
+  function schedule(delay){
     if(saving)return
     accept.disabled=true
     clearTimeout(timer)
-    timer=setTimeout(draw,70)
+    timer=setTimeout(draw,delay)
   }
-  function reframe(){
-    $('printTop').setAttribute('aria-pressed',topDown)
-    $('printNorth').setAttribute('aria-pressed',northUp)
-    $('printFit').setAttribute('aria-pressed',fit)
-    update()
-  }
-  $('printTop').onclick=()=>{topDown=!topDown;reframe()}
-  $('printNorth').onclick=()=>{northUp=!northUp;reframe()}
-  $('printFit').onclick=()=>{fit=!fit;reframe()}
-  $('printReset').onclick=()=>{topDown=northUp=fit=false;w.value=initial[0];h.value=initial[1];reframe()}
+  const update=()=>schedule(70)
+  const showPreview=bindPreview(camera,schedule,()=>ready&&!saving&&!!camera.current&&active())
   w.oninput=h.oninput=update
   const settings=illustrated?bindColors(update):()=>({})
   for(const box of dialog.querySelectorAll('.printLayers input'))box.onchange=update
