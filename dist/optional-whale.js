@@ -11,3 +11,5 @@ if(local||new URLSearchParams(location.search).get('models')==='1'){
 }
 export const drawWhale=pack?.drawWhale
 export const whaleTriangles=pack?.whaleTriangles??0
+// Packs predating the resize draw at their original size.
+export const whaleScale=pack?.whaleScale??1

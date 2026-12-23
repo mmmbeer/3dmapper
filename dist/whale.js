@@ -1,6 +1,6 @@
 import {gem} from './atmosphere-mesh.js'
 import {track} from './whale-sites.js'
-import {drawWhale} from './optional-whale.js'
+import {drawWhale,whaleScale} from './optional-whale.js'
 import {ease} from './climate.js'
 import {mix} from './world.js'
 
@@ -39,7 +39,7 @@ export function whalePose(s,t){
 
 function wake(g,p,age,scale){
   if(age<0||age>2.8)return
-  const f=g.frame([p.x,p.z],.014,p.yaw,scale)
+  const f=g.frame([p.x,p.z],.014,p.yaw,scale*whaleScale)
   const radius=.14+.42*Math.sqrt(age),alpha=.76*(1-age/2.8)
   for(let i=0;i<24;i++){
     const a=i*Math.PI/12,b=a+.205+.065*Math.sin(i*7)
@@ -51,7 +51,7 @@ function wake(g,p,age,scale){
 
 function blow(g,hole,age){
   if(age<0||age>1.64)return
-  const f=g.frame([hole[0],hole[2]],hole[1])
+  const f=g.frame([hole[0],hole[2]],hole[1],0,whaleScale)
   for(let i=0;i<21;i++){
     const a=i*2.4,u=(age-i*.025)/1.14
     if(u<=0||u>=1)continue
@@ -64,7 +64,7 @@ function blow(g,hole,age){
 }
 
 function splash(g,p,age){
-  const f=g.frame([p.x,p.z],.012,p.yaw)
+  const f=g.frame([p.x,p.z],.012,p.yaw,whaleScale)
   for(let i=0;i<31;i++){
     const a=i*2.4,life=.67+.31*Math.cos(i*5.7),u=(age-.19*(i%7)/7)/life
     if(u<=0||u>=1)continue
