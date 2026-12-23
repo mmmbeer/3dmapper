@@ -15,6 +15,8 @@ export function waterSurface(scene,terrain,depth,atlas,n,shoreRock,shoreDepth=de
   const sea=new T.BufferAttribute(new Uint8Array(position.count),1)
   const shore=new T.BufferAttribute(new Int16Array(position.count*4),4,true)
   geometry.setAttribute('shore',shore)
+  // The seabed uses the identical shoreline distance and rock fraction.
+  terrain.setAttribute('bedCoast',shore)
   const exposure=new T.BufferAttribute(new Uint8Array(position.count*3),3,true)
   geometry.setAttribute('exposure',exposure)
   const pool=new T.BufferAttribute(new Uint8Array(position.count),1)

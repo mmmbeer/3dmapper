@@ -1,5 +1,6 @@
 import * as T from './lib/three.module.min.js'
 import {sampleGrid} from './generation-core.js'
+import {seafloorDetail} from './seafloor-texture.js'
 import {sculptBed} from './bathymetry.js'
 import {clamp,noise} from './world.js'
 
@@ -15,11 +16,11 @@ export function seabed(mesh,fields,n){
   mesh.geometry.setAttribute('floorDrop',drop)
   mesh.geometry.setAttribute('floorSand',sand)
   // Refined roadbeds use the same material with no submerged vertices.
-  mesh.material.defaultAttributeValues={floorDrop:[0],floorSand:[0]}
+  mesh.material.defaultAttributeValues={floorDrop:[0],floorSand:[0],bedCoast:[0,0,1,0]}
   function displace(shader){
-    shader.vertexShader='attribute float floorSand; varying float bottomSand; attribute float floorDrop;\n'+shader.vertexShader.replace(
+    shader.vertexShader='attribute float floorSand; attribute vec4 bedCoast; varying vec3 bottom; attribute float floorDrop;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',`#include <begin_vertex>
-      bottomSand=floorSand; if(position.y<=0.)transformed.y-=floorDrop;`)
+      bottom=vec3(floorSand,bedCoast.z*2.4,bedCoast.w); if(position.y<=0.)transformed.y-=floorDrop;`)
   }
   mesh.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
   mesh.customDepthMaterial.onBeforeCompile=displace
@@ -45,18 +46,57 @@ export function seabed(mesh,fields,n){
     drop.needsUpdate=sand.needsUpdate=true
   }
   const field={getY:i=>position.getY(i)>0?-position.getY(i):drop.array[i]}
-  return {refresh,displace,depth:(x,z)=>sampleGrid(x,z,field,n)}
+  function shade(shader){
+    displace(shader)
+    shader.uniforms.sediment={value:seafloorDetail()}
+    shader.fragmentShader='varying vec3 bottom; uniform sampler2D sediment;\n'+shader.fragmentShader
+  }
+  return {refresh,shade,depth:(x,z)=>sampleGrid(x,z,field,n)}
 }
 
-// Depth tint and sand ripples follow the actual bottom, including at grazing angles.
+// Sample the true bottom, not the camera-projected grid coordinates.
+// Keep the gradients outside the water branch so mip levels remain defined
+// on pixels that straddle the shoreline.
 export const floorColor=`
+    vec2 bedUV=land.xz*detailScale;
+    vec2 bedX=dFdx(bedUV),bedY=dFdy(bedUV);
+    float bedBump=0.;
     if(land.y<0.){
       float depth=-land.y;
-      float grain=texture2D(surfaceDetail,land.xz*.68).g;
-      float ripples=sin(land.z*67.+land.x*17.+3.2*sin(land.x*6.+land.z*3.));
-      vec3 shelf=mix(vec3(.07,.61,.53),vec3(.006,.076,.24),smoothstep(.12,.80,depth));
-      shelf=mix(shelf,vec3(.45,.60,.39)*(.91+.09*ripples),bottomSand*.87);
+      float offshore=smoothstep(.10,1.65,bottom.y);
+      float headland=bottom.z*(1.-offshore);
+      float deepWater=smoothstep(.13,.8,depth);
       float edge=1.-smoothstep(29.,32.,max(abs(land.x),abs(land.z)));
-      diffuseColor.rgb=mix(diffuseColor.rgb,shelf*(.89+.22*grain),edge*.63*smoothstep(0.,.13,depth));
+      float bedFade=edge*smoothstep(0.,.095,depth);
+      mat2 turn=mat2(.8,.6,-.6,.8);
+      vec4 bank=textureGrad(sediment,bedUV*.103,bedX*.103,bedY*.103);
+      vec2 bent=bedUV+.19*(bank.r-.5)*vec2(.7,1.);
+      vec4 slab=textureGrad(sediment,bent*.43,bedX*.43,bedY*.43);
+      vec4 chip=textureGrad(sediment,turn*bent*1.17,turn*bedX*1.17,turn*bedY*1.17);
+      float patchiness=.74*(bank.r-.59)+.38*(slab.r-.56)+.16*(chip.r-.56);
+      float drift=smoothstep(.0,.87,bottom.x*(1.+.64*patchiness));
+      float bedrock=smoothstep(.04,1.,.135+.85*deepWater+.12*offshore+.57*headland+patchiness-.55*drift);
+      float blocks=smoothstep(.03,.42,slab.b);
+      float chips=smoothstep(.04,.46,chip.b);
+      float stones=bedrock*(.27+.73*blocks)+(.12+.49*bedrock)*chips*(1.-blocks);
+      float ripple=slab.g-.5;
+      float grains=chip.g-.5;
+      vec3 sandTint=mix(vec3(.68,.76,.45),vec3(.095,.60,.51),smoothstep(.02,.34,depth));
+      sandTint+=vec3(.12,.06,-.014)*drift;
+      sandTint*=1.+.35*ripple+.24*grains+.27*patchiness;
+      vec3 rockTint=vec3(.082,.32,.34)*(.45+slab.a+.49*chip.a+.24*patchiness);
+      vec3 shelf=mix(sandTint,rockTint,stones);
+      // Attenuate both materials under the same column of water.
+      // Larger outcrops interrupt the gravel further down the slope.
+      float outcrop=smoothstep(.19,.65,bank.b);
+      float detail=mix(1.12*(slab.a-.5),1.37*(bank.a-.56),.67*outcrop)
+        +.49*(chip.a-.5)+.51*patchiness;
+      vec3 deepTint=vec3(.011,.093,.218)*(1.+detail*(.32+.93*bedrock));
+      shelf=mix(shelf,deepTint,deepWater);
+      diffuseColor.rgb=mix(diffuseColor.rgb,shelf,bedFade*.72);
+      bedBump=bedFade*mix(.0038*ripple+.0014*grains,.014*slab.b+.004*chip.b+.03*deepWater*bank.b,bedrock);
     }
+    vec2 bedSlope=(vec2(bedY.y,-bedY.x)*dFdx(bedBump)+vec2(-bedX.y,bedX.x)*dFdy(bedBump))
+      *sign(bedX.x*bedY.y-bedX.y*bedY.x)/max(1.e-9,abs(bedX.x*bedY.y-bedX.y*bedY.x));
+    slope+=clamp(bedSlope,vec2(-.22),vec2(.22))*smoothstep(.0,.045,-land.y);
 `
