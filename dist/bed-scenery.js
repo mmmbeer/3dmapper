@@ -2,7 +2,8 @@ import * as T from './lib/three.module.min.js'
 import {bedPatches} from './bathymetry.js'
 import {segmentAt} from './segments.js'
 import {landscapeScale} from './scale.js'
-import {root,clamp,noise} from './world.js'
+import {climateAt} from './climate.js'
+import {root,clamp,noise,rand,localSeed,center} from './world.js'
 import {instanceBatch} from './instances.js'
 import {forms,kelpAt,kelpGeometry,kelpMaterial} from './kelp.js'
 
@@ -11,9 +12,32 @@ const shapes={columns:new T.CylinderGeometry(.74,1,1,6).translate(0,.5,0),boulde
 const labels={kelp:'Kelp forest',columns:'Submerged pillars',boulders:'Submerged boulders'}
 const colors={columns:[0x57858a,0x557582,0x63878a],boulders:[0x70999a,0x497788,0x617979]}
 
-export function seafloorSites(w,depth,blocked){
+// Keep natural stands out of saved brush data. Generated shelves use
+// the same central warm belt as generated coral until climate is set.
+export function naturalForests(w){
+  const features={}
+  for(const k in w.cells){
+    if(w.cells[k]!==19)continue
+    const f=w.features?.[k]
+    if(f?.bed?.kelp||f?.volcano||f?.icebergs)continue
+    const [q,r]=k.split(',').map(Number),[x,z]=center(q,r)
+    const {warm,cold}=climateAt(w,x,z)
+    if(warm>=.24)continue
+    const temperate=w.climate?.equator!==undefined?1-warm*4:
+      !w.climate&&w.autoWater?.[k]!==undefined&&Math.abs(r)>=4?1:0
+    const cool=Math.max(cold,temperate*.77)
+    if(!cool)continue
+    const bank=noise(x*.29,z*.29,w.seed+5821)
+    if(rand(q,r,localSeed(w,k)+5822)>=cool*(.12+.55*bank))continue
+    const level=bank*cool>.39?2:1
+    features[k]={bed:{kelp:Array(8).fill(level)}}
+  }
+  return features
+}
+
+export function seafloorSites(w,depth,blocked,forests=naturalForests(w)){
   const placed=new Map(),scale=clamp(landscapeScale(w).size,.65,1.2)
-  bedPatches(w,({name,x,z,cx,cz,roll,seed,size,segment,mask,level,k})=>{
+  function scatter({name,x,z,cx,cz,roll,seed,size,segment,mask,level,k},natural=false){
     if(!Object.hasOwn(labels,name))return
     const kelp=name==='kelp',columns=name==='columns'
     const count=kelp?[0,16,35,62][level]:columns?12:[0,7,15,24][level]
@@ -33,7 +57,7 @@ export function seafloorSites(w,depth,blocked){
       }
       if(segment!==undefined&&segmentAt(u-cx,v-cz)!==segment)continue
       const bed=depth(u,v)
-      if(bed<.09)continue
+      if(bed<.09||natural&&(bed<.12||bed>.41))continue
       if(kelp&&j>2){
         const stand=noise(u*1.7,v*1.7,w.seed+731)*.48+noise(u*3.7,v*3.7,seed)*.52
         if(stand<.36+.25*clamp(bed-.3)&&(segment===undefined||j<20))continue
@@ -62,7 +86,10 @@ export function seafloorSites(w,depth,blocked){
       if(!(mask&(1<<segmentAt(group[i].x-cx,group[i].z-cz))))group.splice(i,1)
     }
     if(group.length)placed.set(k,group)
-  })
+  }
+  // Give painted objects first choice of space on the bed.
+  bedPatches(w,scatter)
+  bedPatches({...w,features:forests},p=>scatter(p,true))
   return placed
 }
 

@@ -103,9 +103,18 @@ test('Real terrain, ports and settlements supply the remaining atmosphere effect
     const s=sites.find(a=>a.kind===kind)
     assert(s,kind)
     s.start=0
-    drawActivity(g,[s],1,opts,false)
+    let time=1
+    if(kind==='sand'||kind==='snow'){
+      // Sample moving geometry inside a gust. A fixed instant can be calm.
+      for(;time<=30;time+=.25){
+        drawActivity(g,[s],time,opts,false)
+        if(g.mesh.geometry.drawRange.count===28*18)break
+      }
+      assert(time<=30,kind)
+    }
+    drawActivity(g,[s],time,opts,false)
     const first=vertices(g)
-    drawActivity(g,[s],1.2,opts,false)
+    drawActivity(g,[s],time+.2,opts,false)
     assert.notDeepEqual(vertices(g),first,kind)
   }
   const many=Array.from({length:16},()=>kinds.map(kind=>({...sites.find(a=>a.kind===kind),p:[0,0]}))).flat()
@@ -127,7 +136,9 @@ test('Real terrain, ports and settlements supply the remaining atmosphere effect
   const full=visibleSites(packed,cam,940,opts,false).active
   assert.equal(full.filter(s=>s.kind==='birds').length,8)
   assert.equal(full.filter(s=>s.kind==='smoke').length,12)
-  drawActivity(g,[...full,{...sites.find(a=>a.kind==='flock'),start:0}],1,opts,false)
+  // Force all twelve weather sites into the same pass for the budget test.
+  for(const s of full)if(s.kind==='sand'||s.kind==='snow')s.seed=0
+  drawActivity(g,[...full,{...sites.find(a=>a.kind==='flock'),start:3}],4,opts,false)
   assert(vertices(g).length<g.mesh.geometry.attributes.position.array.length)
   assert.equal(g.mesh.material.depthWrite,false)
   assert.equal(g.mesh.layers.mask,2)

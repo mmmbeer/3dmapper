@@ -1,4 +1,4 @@
-import {bedScenery,seafloorSites} from './bed-scenery.js'
+import {bedScenery,seafloorSites,naturalForests} from './bed-scenery.js'
 import {skyTint} from './sunlight.js'
 import * as T from './lib/three.module.min.js'
 import {instanceBatch} from './instances.js'
@@ -95,11 +95,13 @@ export function reefLayer(scene,depth,distance,n){
   function refresh(w,blocked,ports=[],indices){
     const reefs=Object.keys(w.cells).filter(k=>hasReef(w,k))
     const bed=Object.keys(w.features??{}).filter(k=>w.features[k].bed)
+    const forests=naturalForests(w),stands=Object.keys(forests)
     const signature=JSON.stringify([w.seed,w.hexMiles,w.sceneryPercent,ports,
+      stands.map(k=>[k,localSeed(w,k),forests[k].bed.kelp[0]]),
       reefs.map(k=>[k,localSeed(w,k)]),bed.map(k=>[k,localSeed(w,k),w.features[k]])])
     // The caller supplies indices only for unchanged water and routes.
     if(indices&&signature===previous&&footprint&&!indices.some(i=>footprint[i]))return
-    if(n&&signature!==previous)footprint=habitatFootprint([...reefs,...bed],n)
+    if(n&&signature!==previous)footprint=habitatFootprint([...reefs,...bed,...stands],n)
     previous=signature
     for(const mesh of group.children)mesh.dispose()
     group.clear()
@@ -107,9 +109,9 @@ export function reefLayer(scene,depth,distance,n){
     function occupied(x,z,radius){
       return blocked(x,z)||ports.some(p=>[p.boat,p.base].some(t=>t&&Math.hypot(x-t[0],z-t[1])<radius+.19))
     }
-    const floor=seafloorSites(w,depth,occupied)
+    const floor=seafloorSites(w,depth,occupied,forests)
     flora.refresh(floor)
-    habitat={depth,occupied,colonies:new Map(),floor}
+    habitat={depth,distance,occupied,colonies:new Map(),floor}
     for(const k of reefs){
       const objects=floor.get(k)
       const clear=objects?(x,z,r)=>occupied(x,z,r)||objects.some(p=>(x-p.x)**2+(z-p.z)**2<(r+p.radius)**2):occupied

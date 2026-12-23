@@ -1,11 +1,14 @@
 import {skyTint} from './sunlight.js'
 import * as T from './lib/three.module.min.js'
 
+const rim=Array.from({length:6},(_,i)=>[Math.cos(i*Math.PI/3),Math.sin(i*Math.PI/3)])
+
+// Reserve room for all 12 gusts on Lively alongside birds and village motion.
+export const motionTriangles=5120+12*28*6
+
 // One reusable stream for articulated silhouettes, ribbons and particles.
 // Moving vertices never write to the cached terrain depth buffer.
-export function stream(name,moving=true,triangles=moving?5120:18000){
-  // Allow up to ten parrots (eight ambient and two startled) alongside
-  // a full view of village motion, particles and insects on Lively.
+export function stream(name,moving=true,triangles=moving?motionTriangles:18000){
   const capacity=triangles*3
   const geo=new T.BufferGeometry()
   const xyz=new T.BufferAttribute(new Float32Array(capacity*3),3)
@@ -39,15 +42,44 @@ export function stream(name,moving=true,triangles=moving?5120:18000){
     xyz.setXYZ(n,p[0],p[1],p[2])
     rgba.setXYZW(n++,r,g,b,a)
   }
-  function tri(a,b,c,color,opacity=1,shade=1){
-    if(n+3>capacity)throw Error('Atmosphere mesh budget exceeded')
+  function tint(color){
     let rgb=palette.get(color)
     if(!rgb){rgb=new T.Color(color);palette.set(color,rgb)}
+    return rgb
+  }
+  function tri(a,b,c,color,opacity=1,shade=1){
+    if(n+3>capacity)throw Error('Atmosphere mesh budget exceeded')
+    const rgb=tint(color)
     const r=Math.min(1,rgb.r*shade),g=Math.min(1,rgb.g*shade),blue=Math.min(1,rgb.b*shade)
     vertex(a,r,g,blue,opacity);vertex(b,r,g,blue,opacity);vertex(c,r,g,blue,opacity)
   }
   function quad(a,b,c,d,color,opacity,shade){
     tri(a,b,c,color,opacity,shade);tri(a,c,d,color,opacity,shade)
+  }
+  // A round silhouette with a translucent rim. Face the camera even at
+  // grazing angles so a flake never flips edge-on or flashes as it turns.
+  function speck(x,y,z,r,color,alpha,camera){
+    if(n+18>capacity)throw Error('Atmosphere mesh budget exceeded')
+    const rgb=tint(color),m=camera?.matrixWorld.elements
+    const center=points[next++&255]
+    center[0]=x;center[1]=y;center[2]=z
+    let first,prev
+    for(let i=0;i<=6;i++){
+      const p=i===6?first:points[next++&255]
+      if(i<6){
+        const u=r*rim[i][0],v=r*rim[i][1]
+        p[0]=x+(m?m[0]*u+m[4]*v:u)
+        p[1]=y+(m?m[1]*u+m[5]*v:v)
+        p[2]=z+(m?m[2]*u+m[6]*v:0)
+      }
+      if(i===0)first=p
+      else{
+        vertex(center,rgb.r,rgb.g,rgb.b,alpha)
+        vertex(prev,rgb.r,rgb.g,rgb.b,alpha*.08)
+        vertex(p,rgb.r,rgb.g,rgb.b,alpha*.08)
+      }
+      prev=p
+    }
   }
   function finish(){
     geo.setDrawRange(0,n)
@@ -59,7 +91,7 @@ export function stream(name,moving=true,triangles=moving?5120:18000){
     }
     n=0
   }
-  return {mesh,tri,quad,finish,frame}
+  return {mesh,tri,quad,speck,finish,frame}
 }
 
 export function gem(g,f,x,y,z,r,h,b,color,alpha=1){
