@@ -453,3 +453,31 @@ test('Rescaling terrain and model sizes produces the same mesh and instances in 
   assert.deepEqual(land.snapshot().array,original)
   compare(land,w)
 })
+
+test('A river-fed lake preserves distant district work until its shoreline changes',async t=>{
+  const {lakeTowns}=await import('./lake-towns.mjs')
+  const {center}=await import('./dist/world.js')
+  const {land,run,sent}=setup(t),w=generate(931,'blank')
+  lakeTowns(land,w,brush,key,center)
+  w.villages=w.villages.filter(([x,z])=>z===0)
+  await run(()=>land.rebuild(w))
+  assert.equal(land.lakes.length,1)
+  assert.equal(land.plan.districts.length,3)
+  const habitat=land.reefHabitat
+  async function change(k,id,layer,jobs){
+    const before=sent.length
+    assert(paintCell(w,k,editCell(w,k,id,false,layer)))
+    await run(()=>{land.brushGround(w);land.paths(w.paths)})
+    assert.equal(sent.length-before,jobs)
+    compare(land,w)
+  }
+  await change('12,0',23,'Land',1)
+  await change('12,0',1,'Features',1)
+  assert.equal(land.reefHabitat,habitat)
+  const copy=structuredClone(w)
+  await change('0,0',3,'Land',2)
+  assert.equal(land.lakes.length,0)
+  await run(()=>land.replay(copy,historyChange(w,copy)))
+  assert.equal(land.lakes.length,1)
+  compare(land,copy)
+})

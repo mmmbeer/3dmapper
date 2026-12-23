@@ -1,7 +1,7 @@
 import {changedRoutes} from './route-atlas.js'
 import {groundPatch,meshChanges} from './ground-patch.js'
 import {useScale} from './scale.js'
-import {reusableLayout} from './layout-inputs.js'
+import {reusableLayout,sameLakeMask} from './layout-inputs.js'
 import {vegetationCache} from './vegetation-cache.js'
 import {waveCache} from './shoreline.js'
 import {waveExposure} from './wave-exposure.js'
@@ -87,8 +87,11 @@ function routesFor(data){
   }
   // Only reuse a layout the renderer actually accepted. A cancelled job
   // can advance the worker while the editor still shows the previous map.
-  if(samePonds&&data.full&&plan&&data.revision===revision&&
-    reusableLayout(old,{world,ground,basin,routes,mesh},terrain.changed)){
+  // Both reuse paths depend on the same clipped lake triangles and wet
+  // cells. A changed shoreline requires new pixels from the renderer.
+  const stableWater=samePonds&&data.full&&plan&&data.revision===revision&&
+    sameLakeMask(old.routes,routes,terrain.changed,solved.sameElevation)
+  if(stableWater&&reusableLayout(old,{world,ground,basin,routes,mesh})){
     trees.invalidate(terrain.plants,n,old.mesh,mesh,shaped.local)
     // Road sampling closures retain the lattice from the original layout.
     // Refill it before new previews or planting outside the graded strips.
@@ -102,8 +105,8 @@ function routesFor(data){
   }
   // A local change may require new streets or farms without affecting
   // distant forests. Carry the cache only to the matching surface pass.
-  if(samePonds&&accepted&&data.base===true&&terrain.plants&&
-    !ground.vents.length&&!old.ground.vents.length&&!routes.water?.lakes.size&&!old.routes.water?.lakes.size&&
+  if(stableWater&&accepted&&data.base===true&&terrain.plants&&
+    !ground.vents.length&&!old.ground.vents.length&&
     old.routes.network===routes.network&&old.world.seed===world.seed&&
     JSON.stringify(old.world.villages)===JSON.stringify(world.villages)&&
     JSON.stringify(old.mesh.bridges)===JSON.stringify(mesh.bridges)){

@@ -63,22 +63,28 @@ const same=(x,y)=>x===y||JSON.stringify(x)===JSON.stringify(y)
 
 // The lake atlas interpolates the six incident triangles around each
 // submerged vertex. Unchanged pool metadata alone cannot prove a match.
-function sameLakes(old,next,changed){
+export function sameLakeMask(old,next,changed,sameElevation){
   const a=old.water?.lakes,b=next.water?.lakes
   if(!a?.size&&!b?.size)return true
-  if(!changed||!a?.size||a.size!==b?.size||!same([...a],[...b]))return false
-  const s=next.field.stride
-  for(const lake of b)for(const k of lake.cells){
-    for(const d of [0,-s,1-s,-1,1,s-1,s])if(changed.has(k+d))return false
+  if(!changed||!a?.size||a.size!==b?.size||old.field.stride!==next.field.stride)return false
+  // A new depression elsewhere can renumber the pools. Compare the
+  // ordered draw inputs and wet cells, not the transient pool IDs.
+  const previous=a.values(),s=next.field.stride
+  for(const lake of b){
+    const prior=previous.next().value
+    if(prior!==lake&&(prior.surface!==lake.surface||prior.depth!==lake.depth||
+      prior.cells.length!==lake.cells.length||prior.cells.some((k,i)=>k!==lake.cells[i])))return false
+    if(!sameElevation)for(const k of lake.cells){
+      for(const d of [0,-s,1-s,-1,1,s-1,s])if(changed.has(k+d))return false
+    }
   }
   return true
 }
 
 // Recheck global inputs before retaining the roadbed and the street atlas.
 // A still-growing lava outlet can change the surface without a brush edit.
-export function reusableLayout(old,next,changed){
-  if(!old.layout||old.layout.growing||!same(old.ground.vents,next.ground.vents)||
-    !sameLakes(old.routes,next.routes,changed))return false
+export function reusableLayout(old,next){
+  if(!old.layout||old.layout.growing||!same(old.ground.vents,next.ground.vents))return false
   const a=old.world,b=next.world
   if(a.hexMiles!==b.hexMiles||a.seed!==b.seed||!same(a.climate,b.climate)||!same(a.paths,b.paths)||
     !same(a.villages,b.villages)||!same(a.moves,b.moves)||!same(a.rural,b.rural))return false

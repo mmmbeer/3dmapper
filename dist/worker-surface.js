@@ -46,7 +46,9 @@ export function districtLayout(world,ground,n,basin,routes,mesh,{pixels,now},gra
   const coast={noCraters:!ground.vents.length,channels,lake,inPond,ocean:ocean(basin),blocked:(x,z)=>onBridge(bridges,x,z,.12)}
   const inputs=[network,height,occupied,river,coast]
   const entries=prior?.districts?prior.sites.entries:[]
-  if(world.villages.length>1&&!ground.vents.length&&!lakes){
+  // The worker only passes prior sites when both the route pixels and
+  // lake footprints match. Keep recording reads on lake maps as well.
+  if(world.villages.length>1&&!ground.vents.length){
     recorder=districtCache(n,reads,entries,prior?.sites,world,mesh,basin.sea,patch)
     reads.record(recorder)
     coast.sites=recorder.sites
