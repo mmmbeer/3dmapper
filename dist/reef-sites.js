@@ -23,91 +23,58 @@ export function hasReef(w,k){
   return rand(q,r,localSeed(w,k)+1638)<warm*(.11+.51*patch)
 }
 
-// Each touching pair meets halfway across its shared edge. Isolated
-// colonies form open arcs, with a second spur on some larger walls.
-export function reefPaths(w,k){
-  const [q,r]=k.split(',').map(Number),[cx,cz]=center(q,r)
-  const seed=localSeed(w,k)+1640
-  const roll=i=>rand(q,r,seed+i)
-  const exits=[]
-  for(const [a,b] of sides)if(hasReef(w,key(q+a,r+b))){
-    const [x,z]=center(a,b)
-    exits.push([x/2,z/2])
+// Bend a continuous band of suitable habitat around sand channels. Sample
+// in world space so a bank can run across several painted hexes. A repaint
+// changes the individual heads without moving the neighboring habitat.
+function reefField(seed){
+  const angle=tau*rand(5,3,seed+1639),cos=Math.cos(angle),sin=Math.sin(angle)
+  return (x,z)=>{
+    const u=x*cos+z*sin,v=z*cos-x*sin
+    const bend=noise(u*.85,v*.78,seed+1641)-.5
+    const ripple=noise(u*2.5,v*2.5,seed+1642)-.5
+    const crest=Math.sin(3.6*v+5.8*bend+1.85*ripple+angle)
+    const patches=noise(1.76*u+.72*bend,1.93*v+.65*ripple,seed+1643)
+    return .24*crest+.67*patches+.22*noise(x*4,z*4,seed+1644)
   }
-  const links=exits.length,angle=roll(0)*tau
-  function end(a){
-    const length=.62+.14*roll(1+exits.length)
-    exits.push([Math.cos(a)*length,Math.sin(a)*length])
-  }
-  if(!links)end(angle)
-  const start=Math.atan2(exits[0][1],exits[0][0])
-  if(links<2)end(start+Math.PI+(roll(4)-.5)*1.8)
-  if(links<=2&&roll(5)<.74)end(start+(roll(6)<.5?-1:1)*(1.13+roll(7)*.78))
-  if(links<2&&roll(12)<.24)end(start+(roll(6)<.5?1:-1)*(1.15+.54*roll(13)))
-  const bend=links>2?.14:.19+.22*roll(8)
-  const side=start+(roll(9)>.5?1:-1)*Math.PI/2
-  const u=bend*Math.cos(side),v=bend*Math.sin(side)
-  return exits.map(([x,z],i)=>{
-    const bow=(roll(10+i)-.5)*.34,phase=roll(21+i)*tau
-    const path=[]
-    for(let j=0;j<=18;j++){
-      const t=j/18,s=1-t
-      const off=j===18?0:Math.sin(t*Math.PI)*(bow+.052*Math.sin(phase+7*t))
-      path.push([cx+u*s*(1+t)+x*t*t-z*off,cz+v*s*(1+t)+z*t*t+x*off])
-    }
-    return path
-  })
 }
 
 export function reefColonies(w,k,depth,blocked){
   const seed=localSeed(w,k),[q,r]=k.split(',').map(Number),[cx,cz]=center(q,r)
   const size=clamp(landscapeScale(w).size,.58,1.28)
-  const paths=reefPaths(w,k),sites=[]
+  const field=reefField(w.seed),sites=[],candidates=[]
+  // Leave a ragged margin on exposed edges. Shared edges have no seam.
+  const borders=sides.map(([a,b])=>[(a+b/2),b*root/2,!hasReef(w,key(q+a,r+b))])
   let serial=0
   const roll=()=>rand(q,r,seed+1800+serial++)
-  const palette=Math.floor(roll()*3)
-  for(const path of paths){
-    let gap=0
-    for(let j=1;j<path.length;j++){
-      const [a,b]=path[j-1],[x,z]=path[j],d=Math.hypot(x-a,z-b)
-      while(gap<d){
-        const t=gap/d,px=a+(x-a)*t,pz=b+(z-b)*t
-        const radius=(.082+.056*roll())*size
-        const offset=(roll()-.5)*.095
-        const nx=(b-z)/d,nz=(x-a)/d
-        add(px+nx*offset,pz+nz*offset,radius,false)
-        if(roll()<.79){
-          const delta=(roll()<.5?-1:1)*radius*(.77+.48*roll())
-          add(px+nx*delta,pz+nz*delta,radius*(.43+.34*roll()),true)
-        }
-        gap+=radius*(.95+.55*roll())
-      }
-      gap-=d
-    }
+  const budget=Math.min(58,Math.round((28+24*roll())/size))
+  for(let i=0;i<360;i++){
+    const dx=(roll()-.5)*root,dz=roll()*2-1
+    if(Math.abs(dx)+root*Math.abs(dz)>root)continue
+    const x=cx+dx,z=cz+dz
+    let rim=1
+    for(const [nx,nz,exposed] of borders)if(exposed)rim=Math.min(rim,root/2-nx*dx-nz*dz)
+    const edge=clamp(rim/.34)
+    const score=field(x,z)+.19*roll()-.46*(1-edge)
+    const radius=Math.min(rim*.9,size*(.045+.093*roll()**1.35)*(.66+.34*edge))
+    if(radius>=.028)candidates.push({x,z,radius,score})
   }
-  return sites
-
-  function add(x,z,radius,small){
-    // Consume the same draws even if a port or river hides this site.
-    // Favor staghorn and finger corals along the crest. Keep more of
-    // the low, rounded heads along the flanks.
+  candidates.sort((a,b)=>b.score-a.score)
+  for(const {x,z,radius,score} of candidates){
+    if(sites.length>=budget)break
+    if(sites.length>=18&&score<.58)break
+    // Mix dense thickets with small satellite heads in the open sand.
+    if(sites.some(p=>(p.x-x)**2+(p.z-z)**2<(.57*(p.radius+radius))**2))continue
+    const bed=depth(x,z)
+    if(bed<.096||blocked(x,z,radius))continue
+    if(sides.some(([a,b])=>depth(x+radius*(a+.5*b),z+radius*b*root/2)<.04))continue
     const pick=roll()
-    const shape=pick<(small?.26:.065)?4:pick<.41?1:pick<.66?0:pick<.85?2:3
+    const shape=pick<(radius<.072*size?.19:.06)?4:pick<.41?1:pick<.66?0:pick<.85?2:3
+    const palette=Math.min(2,Math.floor(3*noise(x*1.8,z*1.8,w.seed+1645)))
     const angle=roll()*tau,shade=Math.floor(roll()*5)
     const aspect=[1.02,.85,.69,.83,.55][shape]*(.8+.35*roll())
-    const dx=Math.abs(x-cx),dz=Math.abs(z-cz)
-    const margin=root/2-Math.max(dx,.5*(dx+root*dz))
-    radius=Math.min(radius,margin*.87)
-    if(radius<.028||sites.some(p=>Math.hypot(p.x-x,p.z-z)<.41*(p.radius+radius)))return
-    const bed=depth(x,z)
-    if(bed<.096||blocked(x,z,radius))return
-    for(const [a,b] of sides){
-      if(depth(x+radius*(a+.5*b),z+radius*b*root/2)<.04)return
-    }
-    // The swell shader biases waves up by their full amplitude, so even
-    // the lowest trough stays above zero. Keep a visible water column.
     const height=Math.min(bed-.052,2*radius*aspect)
     const rise=Math.min(bed-height-.052,.35*radius+Math.max(0,bed-.28)*.65)
     sites.push({x,z,bed,radius,shape,height,rise,angle,shade,palette})
   }
+  return sites
 }
