@@ -61,7 +61,7 @@ test('Painted layers survive a save and erase independently of canopy, mountains
   assert.equal(copy.cells[k],0)
   assert.equal(Object.keys(w.features[k].landscape).length,16)
   assert(editCell(w,k,22).reason)
-  assert(editCell(w,'10,10',35).reason)
+  assert(!editCell(w,'10,10',35,false,'Features').reason)
   for(const invalid of [{ridge:[0,1]},{ridge:[1,0,0,1,4,0,1,1]},{bogus:[1,1,1,1,1,1,1,1]}]){
     w.features[k].landscape=invalid
     assert.throws(()=>validate(w))

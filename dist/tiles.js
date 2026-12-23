@@ -67,7 +67,7 @@ function bergArt({kind=0,count=3}={}){
 export function tile(i,feature=false,level=2){
   const brush=landscapes[i]
   const ground=({36:9,37:4,38:32,39:4,40:13,41:6,42:6,45:24,47:1,48:16,49:27,50:5})[i]??0
-  const [a,b,c,d]=tiles[i===51?7:brush?ground:feature&&(i===2||i===3)?0:i]
+  const [a,b,c,d]=tiles[i===53?19:i===51?7:brush?ground:feature&&(i===2||i===3)?0:i]
   let body=path('M6 38L94 38V52L50 72L6 52Z',d)+path('M50 72V53L94 38V52Z','#0003')+
     path('M6 37L50 17L94 37V45L50 65L6 45Z',c)+path('M50 65V55L94 37V45Z','#0002')+
     path('M6 37L50 17L94 37L50 57Z',a)+path('M6 37L34 33L66 40L94 37L50 57Z',b)
@@ -79,6 +79,14 @@ export function tile(i,feature=false,level=2){
     path('M27 28L45 35L39 40L58 48L34 41L40 36ZM42 36L64 31L59 27L69 31Z','#5fb9dc')+
     path('M18 39L29 36L37 37L26 40ZM50 43L65 39L70 40L56 44Z','#ffffff')
   else if(i===51)body+=bergArt(level)
+  else if(i===53){
+    for(const [x,y,s] of [[40,40,.83],[57,44,1],[27,42,.66],[71,39,.8],[47,48,.7],[62,49,.65],[32,48,.46]].slice(0,level*2+1)){
+      body+='<g transform="translate('+x+' '+y+') scale('+s+')">'+
+        path('M-2 0Q-9 -10 -3 -19Q4 -28 -2 -40Q10 -29 3 -17Q-1 -8 3 0Z','#12594c')+
+        path('M0 -5Q-15 -9 -11 -24Q-7 -18 0 -13M1 -12Q1 -25 13 -29Q11 -16 1 -12','#87c956')+
+        path('M0 -2Q1 -12 10 -14Q9 -5 0 -2M-1 -18Q-10 -26 -6 -33L3 -23Z','#408f46')+'</g>'
+    }
+  }
   else if(brush)body+=landscapeArt(brush[0],level)
   else if(feature&&i===3)body+=peak(50,46,32)
   else if(feature&&i===2)body+=path('M24 41Q49 6 76 41L51 50Z','#bad55d')+path('M48 24Q65 26 76 41L51 50Z','#719732')

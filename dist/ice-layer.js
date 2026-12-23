@@ -85,7 +85,7 @@ export function iceLayer(water,n){
     const field={getY:i=>attribute.getComponent(i,component)}
     return (x,z)=>sampleGrid(x,z,field,n)
   }
-  const values=[sampler(exposure,0),sampler(exposure,1),sampler(exposure,2),sampler(depthBelow,0),
+  const values=[sampler(exposure,0),sampler(exposure,1),sampler(exposure,2),sampler(water.geometry.attributes.floorDrop??depthBelow,0),
     sampler(shore,0),sampler(shore,1),sampler(shore,2),sampler(connected,0)]
   function fill({count,matrices,sea,edge}){
     for(let i=0;i<count;i++){

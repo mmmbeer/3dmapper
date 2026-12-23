@@ -1,3 +1,4 @@
+import {seafloorSites} from './dist/bed-scenery.js'
 import {setup} from './worker-fixture.mjs'
 import {Scene} from './dist/lib/three.module.min.js'
 import {terrain} from './dist/terrain.js'
@@ -47,9 +48,10 @@ function click(map,biome,{segmentBrush=false,radius=0,moved=false,cancel=false}=
 test('Repeat clicks regenerate every feature and save the new version without rerolling the base terrain',()=>{
   const g=groundField()
   for(const id of groups.Features){
-    const w=plain(id===51?7:id===14?4:0)
+    const w=plain(id===51||id===53?7:id===14?4:0)
     add(w,id)
     const render=()=>{
+      if(id===53)return seafloorSites(w,()=>.26,()=>false)
       if(id===51)return icebergs(w,()=>0)
       if(id>=41)return scatter(w)
       if(id===1){

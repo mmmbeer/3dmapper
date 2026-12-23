@@ -1,3 +1,4 @@
+import {sampleGrid} from './generation-core.js'
 import * as T from './lib/three.module.min.js'
 import {shoreline} from './shoreline.js'
 import {waveExposure} from './wave-exposure.js'
@@ -19,6 +20,7 @@ export function waterSurface(scene,terrain,depth,atlas,n,shoreRock,shoreDepth=de
   const pool=new T.BufferAttribute(new Uint8Array(position.count),1)
   geometry.setAttribute('position',position)
   geometry.setAttribute('depthBelow',bed)
+  geometry.setAttribute('floorDrop',terrain.attributes.floorDrop??bed)
   geometry.setAttribute('connected',sea)
   geometry.setAttribute('pool',pool)
   const raised=new T.BufferAttribute(pond??new Uint8Array(position.count),1)
@@ -83,7 +85,9 @@ export function waterSurface(scene,terrain,depth,atlas,n,shoreRock,shoreDepth=de
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     return bounds.some(box=>frustum.intersectsBox(box))||lakeBounds.some(box=>frustum.intersectsBox(box))
   }
+  const shoreDistance={getY:i=>shore.getZ(i)*2.4}
   return {
+    distance:(x,z)=>sampleGrid(x,z,shoreDistance,n),
     refresh,visible,ice,
     refreshDepth(){bed.needsUpdate=true;ice.refresh()},
     hide(){mesh.visible=false},

@@ -6,6 +6,7 @@ import {picker,bindColors} from './color-picker.js'
 import {artReady} from './banners.js'
 import {drawScale,ruler} from './print-scale.js'
 import {defaultMiles} from './scale.js'
+import {prepareDraft,drawDraft,draftQueue} from './export-draft.js'
 import {exportCamera} from './export-camera.js'
 import {bindPreview,previewControls} from './export-controls.js'
 import {outputSize,sizeError,minSide,maxSide} from './export-view.js'
@@ -86,7 +87,8 @@ function exportDialog(map,view,download,illustrated,initial,banners){
     return false
   })
   const canvas=$('proof'),status=$('proofStatus')
-  let ready=false,saving=false,timer
+  let ready=false,saving=false,timer,idle,cache
+  const draft=$('printDraft')
   accept.disabled=true
   const active=()=>dialog.open&&canvas===$('proof')
   function failed(err){
@@ -114,23 +116,55 @@ function exportDialog(map,view,download,illustrated,initial,banners){
       // preview memory and avoid large allocations while typing dimensions.
       const ratio=Math.min(1,1600/Math.max(width,height))
       paint(canvas,{...opts,width,height,preview:ratio})
-      showPreview()
+      preview.show()
+      if(!cache&&idle===undefined&&globalThis.requestIdleCallback){
+        idle=requestIdleCallback(()=>{if(active()&&!cache)prepare()})
+      }
       status.hidden=true;accept.disabled=false
     }catch(err){failed(err)}
   }
+  function prepare(){
+    try{cache=prepareDraft(map,view.land)}
+    catch(error){cache=false;console.warn('Export draft unavailable',error)}
+  }
+  const motion=draftQueue(()=>{
+    if(!active()||saving)return
+    preview.sync()
+    if(cache===undefined)prepare()
+    if(!cache)return
+    try{
+      drawDraft(draft,cache,camera.current,map,options())
+      draft.hidden=false
+    }catch(error){
+      cache=false;draft.hidden=true
+      console.warn('Export draft unavailable',error)
+    }
+  },()=>schedule(0))
   function schedule(delay){
     if(saving)return
+    motion.clear()
     accept.disabled=true
     clearTimeout(timer)
     timer=setTimeout(draw,delay)
   }
   const update=()=>schedule(70)
-  const showPreview=bindPreview(camera,schedule,()=>ready&&!saving&&!!camera.current&&active())
+  const preview=bindPreview(camera,schedule,()=>ready&&!saving&&!!camera.current&&active(),{
+    change(continuous){
+      clearTimeout(timer)
+      accept.disabled=true
+      motion.change(continuous)
+    },
+    settle:motion.settle
+  })
   w.oninput=h.oninput=update
   const settings=illustrated?bindColors(update):()=>({})
   for(const box of dialog.querySelectorAll('.printLayers input'))box.onchange=update
   dialog.addEventListener('close',()=>{
     clearTimeout(timer)
+    motion.clear()
+    if(idle!==undefined)cancelIdleCallback(idle)
+    cache=null
+    draft.width=draft.height=1
     dialog.removeAttribute('aria-busy')
     canvas.width=canvas.height=1
     if(canvas===$('proof')){

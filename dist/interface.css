@@ -167,24 +167,49 @@ dialog.panel:has(#regional){width:min(96vw,1760px)}
   grid-template-rows:minmax(0,1fr) auto auto;gap:9px 8px;min-height:0;min-width:0
 }
 .proof{
-  grid-area:1/1/2/-1;container-type:size;display:grid;place-items:center;
+  grid-area:1/1/2/-1;position:relative;container-type:size;display:grid;place-items:center;
   grid-template:100% / 100%;background:#071424a8;border-radius:7px;overflow:hidden
 }
 #printSheet{
-  width:min(100cqw,calc(100cqh * var(--ratio)));aspect-ratio:var(--ratio);
+  position:relative;width:min(100cqw,calc(100cqh * var(--ratio)));aspect-ratio:var(--ratio);
   overflow:hidden;touch-action:none;cursor:grab
 }
 #printSheet.dragging{cursor:grabbing}
-#printSheet.tilting{cursor:ns-resize}
 #printSheet:has(:focus-visible){outline:2px solid var(--hot);outline-offset:-2px}
-#proof{width:100%;height:100%;display:block;transform-origin:0 0;outline:none}
+#proof,#printDraft{width:100%;height:100%;display:block;outline:none}
+#printDraft{position:absolute;inset:0;pointer-events:none}
+#axisGizmo{
+  position:absolute;right:6px;top:6px;width:clamp(105px,min(27cqw,40cqh),146px);
+  aspect-ratio:1;touch-action:none;filter:drop-shadow(0 2px 4px #06142155)
+}
+#axisGizmo>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#axisGizmo button{
+  position:absolute;min-width:0;width:20%;height:20%;border:1.5px solid #0e1b2a;
+  border-radius:50%;padding:0;transform:translate(-50%,-50%);touch-action:none;
+  cursor:grab;line-height:1;font-weight:750;font-size:.85rem
+}
+#axisGizmo button::before{display:none}
+#axisGizmo #axisRing{width:96%;height:96%;left:50%;top:50%;border:none;background:transparent}
+#axisGizmo #axisPan{left:50%;top:50%;background:#324961;color:#f2f8ff;cursor:move}
+#axisPan svg{width:76%;height:76%}
+#axisGizmo button:active{cursor:grabbing}
+#axisGizmo .axisX{--axis:#ff8178}
+#axisGizmo .axisY{--axis:#87de98}
+#axisGizmo .axisZ{--axis:#81bcff}
+#axisGizmo line{color:var(--axis)}
+#axisGizmo .axisTip{background:var(--axis);color:#101c29}
+#axisGizmo button:hover,#axisGizmo button:focus-visible{outline:1.5px solid #fff;outline-offset:0}
+#axisGizmo #axisY{cursor:ns-resize}
+#axisToggle[aria-pressed=true]{border-color:var(--line);color:var(--ink)}
+#axisToggle[aria-pressed=true]::before{display:none}
+@container (max-height:145px){#axisGizmo{top:1px;right:1px;width: min(96cqh,102px)}}
 #proofStatus{padding:16px;color:var(--muted)}
-.printTools,.printViews,.printModes,.printZoom{display:flex;gap:5px;align-items:center}
+.printTools,.printViews,.printZoom{display:flex;gap:5px;align-items:center}
 .printTools{grid-row:2;grid-column:1;gap:10px}
-.printModes,.printZoom{background:#06132180;border-radius:8px;gap:0}
+.printZoom{background:#06132180;border-radius:8px;gap:0}
 .printViews{grid-area:2/2;justify-content:end}
 .printPreview button{border:1px solid var(--line);height:36px;padding:0 9px;white-space:nowrap}
-.printModes button,.printZoom button{border-color:transparent}
+.printZoom button{border-color:transparent}
 .printPreview button[aria-pressed=true]{color:var(--hot);border-color:#ffb45e70}
 .printPreview button[aria-pressed=true]:disabled{opacity:1}
 .printZoom button{font-size:1.3rem}
@@ -281,3 +306,16 @@ dialog[aria-busy=true] :is(.printOptions,.printPreview){pointer-events:none;opac
 
 .birdCredits a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 .birdCredits a:hover,.birdCredits a:focus-visible{color:#ffd2a1}
+
+.map-menu{display:flex;align-items:center;gap:2px}
+.map-menu #file{flex:0 1 auto;min-width:0}
+#mapSettings{flex:none;justify-content:center;width:34px;height:36px;padding:0;color:#d0e1e7}
+#mapSettings:hover{color:var(--hot)}
+#tiles .habitats{position:absolute;display:flex;align-items:center;gap:2px;right:1px;top:2px;padding:1px 3px;border-radius:7px;background:#102235dc;filter:drop-shadow(0 1px 2px #00142555)}
+#tiles .habitats svg{width:14px;height:14px}
+.habitats .dry{color:#c5e6a4}
+.habitats .wet{color:#77dffe}
+@media(max-width:560px){
+  #mapSettings{width:30px}
+  #tiles .habitats svg{width:12px;height:12px}
+}

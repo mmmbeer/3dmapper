@@ -1,6 +1,6 @@
 // An export owns its camera for the lifetime of the dialog. All coordinates
 // from pointer events are fractions of the visible image, excluding gutters.
-import {Matrix3,Matrix4,Vector3} from './lib/three.module.min.js'
+import {Vector3} from './lib/three.module.min.js'
 import {exportView} from './export-view.js'
 import {clamp} from './world.js'
 
@@ -23,18 +23,6 @@ function align(cam,anchor,point){
     cam.position[axis]+=clamp(value,-42,42)-focus[axis]
   }
   cam.updateMatrixWorld()
-}
-
-// Reproject the last rendered image on the sea plane during a gesture.
-// The full render replaces this temporary transform after the gesture.
-function projection(cam,w,h){
-  const a=new Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements
-  return new Matrix3().set(w/2,0,w/2,0,-h/2,h/2,0,0,1)
-    .multiply(new Matrix3().set(a[0],a[8],a[12],a[1],a[9],a[13],a[3],a[11],a[15]))
-}
-export function previewMatrix(from,to,w,h){
-  const m=projection(to,w,h).multiply(projection(from,w,h).invert()).elements
-  return [m[0],m[1],0,m[2],m[3],m[4],0,m[5],0,0,1,0,m[6],m[7],0,m[8]]
 }
 
 export function exportCamera(view,map){
@@ -74,6 +62,7 @@ export function exportCamera(view,map){
   return {
     frame,
     get current(){return shot},
+    get bearing(){return yaw()},
     get tilt(){return Math.round(pitch()*180/Math.PI)},
     get topDown(){return top()},
     get northUp(){return north()},
@@ -94,12 +83,28 @@ export function exportCamera(view,map){
       fitBase=null
       replace(next)
     },
-    tiltBy(delta){
-      const angle=clamp(pitch()+delta,.35,vertical)
-      if(angle===pitch())return
+    orbitBy(turn,rise=0){
+      const angle=clamp(pitch()+rise,.35,vertical)
+      if(angle===pitch()&&!turn)return
+      // Orbit the current framing, including a fit, without solving the
+      // whole terrain bounding volume for each change in bearing.
       fitBase=null
-      if(!top())previousPitch=pitch()
-      orbit(angle,yaw())
+      if(angle===vertical&&!top())previousPitch=pitch()
+      if(turn)previousYaw=undefined
+      orbit(angle,yaw()+turn)
+    },
+    tiltBy(delta){this.orbitBy(0,delta)},
+    snap(axis){
+      // Keep a small downward angle on side views. A horizontal camera
+      // has no finite intersection with the ocean at the view center.
+      fitBase=null
+      if(axis==='Y'){
+        if(!top())previousPitch=pitch()
+        orbit(vertical,yaw())
+      }else{
+        previousYaw=north()?undefined:yaw()
+        orbit(Math.PI/6,axis==='X'?vertical:0)
+      }
     },
     toggleTop(){
       if(!top())previousPitch=pitch()

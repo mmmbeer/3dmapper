@@ -14,7 +14,7 @@ import {onCrater} from './dist/feature-clearance.js'
 const denied={
   1:[15,16,27,29,30,31,33],
   14:landBrushes.filter(n=>n!==4),
-  51:landBrushes,
+  51:landBrushes,53:landBrushes,
   41:[3,4,5,9,10,15,16,27,29,30,31,32,33],
   42:[5,10,15,30,32,33],
   43:[5,10,30,32,33],

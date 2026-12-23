@@ -8,7 +8,7 @@ import {$,toast} from './editor-dom.js'
 import {tools,brushRoadWidths,brushRiverWidth} from './tool-state.js'
 import {icon,toolOptions} from './palette-options.js'
 
-export function bindPalette(session,mode,view,overlay,store,canvas,openClimate){
+export function bindPalette(session,mode,view,overlay,store,canvas){
   const scaleKey='hexgrove.paving.scale'
   function readScale(){
     try{
@@ -130,7 +130,6 @@ export function bindPalette(session,mode,view,overlay,store,canvas,openClimate){
       $('size').oninput()
       return
     }
-    if(b.id==='climateOpen'){openClimate();return}
     if(b.dataset.scope){mode.segmentBrush=b.dataset.scope==='segment';select(mode.tool);return}
     if(b.dataset.feature){mode.removeFeature=b.dataset.feature==='Remove';select(mode.tool);return}
     if(b.dataset.group){

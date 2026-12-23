@@ -71,7 +71,6 @@ canvas{display:block;touch-action:none}
 .tile{height:calc(100% - 20px);max-width:100%;filter:drop-shadow(0 4px 3px #07142338)}
 #tiles .lucide{display:none;width:15px;height:15px;border-radius:50%;padding:2px;position:absolute;right:6px;top:6px;background:var(--hot);stroke-width:3;color:#222}
 #tiles [aria-pressed=true] .lucide{display:block}
-#climateOpen{color:#c1e4f4;--paint:#223342}
 .towns{grid-template-columns:repeat(3,minmax(0,1fr))}
 .towns button{height:82px}
 .road-types button{height:62px;padding:4px 3px 7px}
