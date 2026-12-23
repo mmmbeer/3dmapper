@@ -18,12 +18,12 @@ export function imageExport(session,view,source,download){
 
 function exportDialog(map,view,download,illustrated,initial,banners){
   const original={cam:view.cam.clone(),land:view.land}
-  let shot,plate,lastKey,topDown=false,fit=false
+  let shot,plate,lastKey,topDown=false,northUp=false,fit=false
   function paint(canvas,options){
     const {width,height,labels,grid,scale}=options
-    const key=[width,height,topDown,fit].join('/')
+    const key=[width,height,topDown,northUp,fit].join('/')
     if(key!==lastKey){
-      shot=exportView(original,map,{width,height,topDown,fit})
+      shot=exportView(original,map,{width,height,topDown,northUp,fit})
       if(illustrated)plate=regionalMap(map,shot)
       lastKey=key
     }
@@ -53,6 +53,7 @@ function exportDialog(map,view,download,illustrated,initial,banners){
         <small class="printLimit">256–4,096 px per side · 12 MP maximum</small>
         <div class="printViews">
           <button type="button" id="printTop" aria-pressed="false">Top down</button>
+          <button type="button" id="printNorth" aria-pressed="false">North up</button>
           <button type="button" id="printFit" aria-pressed="false">Fit to dimensions</button>
         </div>
         <div class="printSummary"><span id="printSize" aria-live="polite"></span><button type="button" id="printReset">Reset view</button></div>
@@ -70,7 +71,8 @@ function exportDialog(map,view,download,illustrated,initial,banners){
     if(!accept.disabled&&!saving){
       accept.disabled=true;saving=true
       const {style,scheme}=settings()
-      const suffix=!illustrated?'.png':style==='ink'?'-black-ink.png':scheme==='watercolor'?'-regional.png':'-'+scheme+'.png'
+      const suffix=!illustrated?'.png':style==='ink'?'-black-ink.png':
+        style!=='watercolor'?`-${style}-${scheme}.png`:scheme==='watercolor'?'-regional.png':'-'+scheme+'.png'
       const request=options()
       if(sizeError(request.width,request.height)){saving=false;draw();return false}
       const image=document.createElement('canvas')
@@ -102,7 +104,7 @@ function exportDialog(map,view,download,illustrated,initial,banners){
   }
   const w=$('printWidth'),h=$('printHeight'),error=$('printError')
   function options(){
-    return {...settings(),width:w.valueAsNumber,height:h.valueAsNumber,topDown,fit,
+    return {...settings(),width:w.valueAsNumber,height:h.valueAsNumber,topDown,northUp,fit,
       labels:$('printLabels').checked,frame:$('printFrame')?.checked,
       grid:$('printGrid').checked,scale:$('printScale').checked}
   }
@@ -130,12 +132,14 @@ function exportDialog(map,view,download,illustrated,initial,banners){
   }
   function reframe(){
     $('printTop').setAttribute('aria-pressed',topDown)
+    $('printNorth').setAttribute('aria-pressed',northUp)
     $('printFit').setAttribute('aria-pressed',fit)
     update()
   }
   $('printTop').onclick=()=>{topDown=!topDown;reframe()}
+  $('printNorth').onclick=()=>{northUp=!northUp;reframe()}
   $('printFit').onclick=()=>{fit=!fit;reframe()}
-  $('printReset').onclick=()=>{topDown=fit=false;w.value=initial[0];h.value=initial[1];reframe()}
+  $('printReset').onclick=()=>{topDown=northUp=fit=false;w.value=initial[0];h.value=initial[1];reframe()}
   w.oninput=h.oninput=update
   const settings=illustrated?bindColors(update):()=>({})
   for(const box of dialog.querySelectorAll('.printLayers input'))box.onchange=update

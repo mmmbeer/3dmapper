@@ -217,7 +217,9 @@ dialog.panel:has(#regional){width:min(94vw,1500px)}
 .printDimensions,.printViews,.printSummary{display:flex;gap:10px;align-items:center;margin-bottom:8px}
 .printDimensions label{display:block;flex:1;min-width:0;font-weight:600}
 .printDimensions input{width:100%;margin-top:4px;padding:7px 8px}
-.printViews button{flex:auto;border:1px solid var(--line);height:36px;padding:0 6px}
+.printViews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#printFit{grid-column:1/-1}
+.printViews button{border:1px solid var(--line);height:36px;padding:0 6px}
 .printViews button[aria-pressed=true]{color:var(--hot);border-color:var(--hot);background:#ffb9791a}
 .printSummary{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:8px}
 .printSummary button{font-size:.875rem;color:var(--hot);height:28px;padding:0 4px}

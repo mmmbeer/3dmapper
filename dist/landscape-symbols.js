@@ -51,11 +51,11 @@ export function groundCut(c,m,p,mono){
     const phase=Math.atan2(-v[1],-u[1]),n=size<26?16:32
     const ring=(i,k)=>{
       const j=(i+n)%n,a=phase+j*2*Math.PI/n
-      const d=(9.5+.8*Math.sin(a*3+s)+.9*(r(j)-.5))*k
+      const d=(9.5+.74*Math.sin(a*3+s)+.64*Math.cos(a*2+s*.73)+.9*(r(j)-.5))*k
       return at(d*Math.cos(a),d*Math.sin(a))
     }
     const arc=(lo,hi,k)=>Array.from({length:hi-lo+1},(_,i)=>ring(lo+i,k)).flat()
-    const wall=.84-level*.095
+    const wall=.84-level*.095+.065*(r(75)-.5)
     fill(arc(0,n,1.04),rim)
     if(!mono){
       fill(arc(0,n,.95),mix(rim,face,.27))
@@ -70,7 +70,10 @@ export function groundCut(c,m,p,mono){
       for(let i=-n/4+1;i<n/4;i+=size<47?2:1){
         ink([...ring(i,.96),...ring(i,wall+r(i+51)*.18)],.45+r(i+64)*.26)
       }
-      if(size>39)for(const i of [2,7,18,22,28])ink([...ring(i,1.07),...ring(i,1.17+r(i)*.18)],.45)
+      if(size>39)for(let j=0;j<5;j++){
+        const i=Math.floor((j+r(88+j))*n/5)
+        ink([...ring(i,1.07),...ring(i,1.17+r(i)*.18)],.45)
+      }
     }
   }else{
     // Taper both ends and follow the bend used by landscapeSample.
@@ -90,6 +93,7 @@ export function groundCut(c,m,p,mono){
 
 export function outcrop(c,m,p,mono,body,draw){
   const {rim,face,edge}=stoneColors(m,p,mono)
+  const r=i=>rand(m.s,i,1159)
   const shade=(pts,w=.6)=>draw(pts,face,w,edge)
   switch(m.type){
     case 'ice':
@@ -100,25 +104,27 @@ export function outcrop(c,m,p,mono,body,draw){
       draw([-12,1,-6,0,-3,1,3,.3,9,1],null,.6,edge)
       break
     case 'boulders':
-      for(const [x,y,k] of [[-4,-2,.86],[4,0,.63],[-8,1,.39]]){
+      for(const [x,y,k] of [[-4,-2,.69+.25*r(1)],[3+2*r(2),0,.48+.23*r(3)],[-8,1,.28+.19*r(4)]]){
         const rock=pts=>pts.map((v,i)=>v*k+(i%2?y:x))
         body(rock([-7,0,-6,-5,-2,-9,4,-8,7,-3,5,1,-2,2,-7,0]),rim,.83,edge)
         shade(rock([4,-8,1,-4,2,1,5,1,7,-3,4,-8]))
       }
       break
     case 'columns':
-      for(const [x,y] of [[-6,-10],[5,-13],[-1,-17]]){
+      for(const [x,y] of [[-6,-8-6*r(1)],[5,-9-6*r(2)],[-1,-14-4*r(3)]]){
         body([x-3,0,x-3,y,x,y-1,x+3,y,x+2,0],rim,.86,edge)
         shade([x-3,y,x,y+1,x+3,y,x+2,0,x,0,x,y+1])
         draw([x-4,0,x,-.7,x+3,0],null,.52,edge)
         if(mono)for(let i=0;i<3;i++)draw([x+.4,y+2+i*1.6,x+2,y+3+i*1.6],null,.46,edge)
       }
       break
-    case 'mesa':
-      body([-12,0,-9,-4,-8,-12,-5,-14,6,-13,7,-9,9,-3,12,-1],rim,1,edge)
+    case 'mesa':{
+      const top=-12-r(12)*3
+      body([-12,0,-9,-4,-8,-12,-4-2*r(1),top,4+2*r(2),top+.4,7,-9,9,-3,12,-1],rim,1,edge)
       shade([-8,-12,-4,-10,7,-11,6,-4,7,-1,-5,-2,-7,-4,-6,-10],.7)
       for(let i=0;i<5;i++)draw([-4+i*2,-10,-3+i*2,-4+rand(i,m.s,55)*2],null,.5,edge)
       break
+    }
     default:
       body([-13,0,-7,-4,-5,-9,-3,-7,1,-14,6,-5,7,-7,11,-1],rim,1,edge)
       shade([1,-14,0,-8,3,-5,4,-1,6,0,2,-10],.65)
@@ -127,7 +133,8 @@ export function outcrop(c,m,p,mono,body,draw){
   }
 }
 
-export function understory(c,m,p,mono,body,draw,pen){
+export function understory(c,m,p,mono,body,draw,pen,shape){
+  const r=i=>rand(i,m.s,499)
   const {paper,ink}=p
   if(m.type==='deadwood'){
     const {rim,edge}=stoneColors(m,p,mono)
@@ -136,15 +143,15 @@ export function understory(c,m,p,mono,body,draw,pen){
     draw([6,-14,6,-18,5,-20],null,.6,edge)
     draw([-5,-12,-9,-13,-10,-15],null,.7,edge)
   }else if(m.type==='fungi'){
-    for(const [x,y,w] of [[2,-8,5],[-5,-4,3]]){
+    for(const [x,y,w] of [[2,-7-r(1)*2,4+1.5*r(2)],[-5,-3-r(3)*2,2.6+r(4)]]){
       draw([x-1,0,x,y,x+1,0],paper,.8)
       body([x-w,y,x-w*.6,y-w*.72,x,y-w,x+w*.66,y-w*.66,x+w,y,x,y+.6,x-w,y],mono?paper:p.flower,.86)
-      oval(c,x-1,y-w*.45,.68,.55,mono?ink:paper)
+      oval(c,...shape([x-1,y-w*.45]),.68,.55,mono?ink:paper)
     }
   }else{
-    for(const [x,y] of [[-6,-6],[0,-10],[6,-7]]){
+    for(const [x,y] of [[-6,-4-r(1)*4],[0,-8-r(2)*3],[6,-5-r(3)*4]]){
       draw([x*.4,0,x,y],null,.8,mono?ink:p.grass)
-      oval(c,x,y,2.3,2,mono?paper:p.flower,ink,pen*.73)
+      oval(c,...shape([x,y]),2.3,2,mono?paper:p.flower,ink,pen*.73)
     }
   }
 }

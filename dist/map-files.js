@@ -1,3 +1,4 @@
+import {hasScans} from './optional-corals.js'
 import {birds} from './optional-birds.js'
 import {atmospherePanel,bindAtmosphere,readAtmosphere} from './atmosphere-settings.js'
 import {historyChange} from './history-change.js'
@@ -172,6 +173,7 @@ export function bindFiles(session,view,store,canvas,select){
       ['layers','Landscape features','Combine features on land. Click again with the same brush and setting to rearrange that feature. Choose Remove to clear only that layer.'],
       ['segment','Local detail','Paint a segment for a small landform or a whole hex for a larger one. Hover or hold a tile to choose its size, density, height or depth.'],
       ['mountain','Peak height','Hover over Mountains or press and hold to compare heights. Choose a height and paint a new or existing mountain. Natural restores the generated height. Paint Snow for flat snowfields, then add hills or mountains for snowy slopes.'],
+      ['waves','Coral reefs','Choose Coral reef in Coast to paint a submerged ridge. Click the same hex again to reshape it. Enable the equator in Climate to grow reefs in some shallow waters. Zoom in to see schools of fish with Wildlife on.'],
       ['waves','Ice','Choose Ice in Coast to paint flat frozen water. Join hexes to form an ice sheet. Paint Water to reopen a channel.'],
       ['waves','Icebergs','In Coast or Features, select Icebergs and choose a shape and quantity. Paint over water. Repeat to rearrange or use Remove to clear the ice.'],
       ['mountain','Lava flows','Hover over Volcano or press and hold to set the maximum number of downhill flows.'],
@@ -203,8 +205,12 @@ export function bindFiles(session,view,store,canvas,select){
     ${section('Touch and files',[
       ['hand','Move','Drag to tilt or rotate. Use two fingers to pan, pinch or twist.'],
       ['save','Local save','This browser keeps your latest map. Use the map name menu to open a file.'],
-      ['download','Export','Choose Editable map for JSON, Map image for a 3D view or Hand-drawn map for a regional illustration. In the preview, choose black ink or a watercolor scheme. Select a feature under Edit color, then pick a swatch or enter a hex value. Original swatches stay available alongside colors you add. Set the PNG width and height in pixels. Top down keeps the map rotation. Fit to dimensions frames all land, including distant islands. Use both together or reset the view. Both PNG exports offer a hex grid and a distance scale measured at the center of the view.']
+      ['download','Export','Choose Editable map for JSON, Map image for a 3D view or Hand-drawn map for a regional illustration. Choose a map style in the preview. Topographic survey traces terrain elevations. Classic hexcrawl pairs well with Top down and Hex grid. Each color style remembers its scheme. Editing a scheme updates all styles that use it. Select a feature under Edit color, then pick a swatch or enter a hex value. Original swatches stay available alongside colors you add. Set the PNG width and height in pixels. Top down looks straight at the map. North up rotates the view without changing its tilt. Fit to dimensions frames all land, including distant islands. Combine these options or use Reset view to return to the original framing. In both PNG exports, water and the optional hex grid extend to the image edges. The distance scale uses the center of the view.']
     ])}
+    ${hasScans?`<details class="birdCredits"><summary>Coral model credits</summary>
+      <p>Five low-poly adaptations from the Smithsonian Institution’s <a href="https://sketchfab.com/Smithsonian/collections/coral-collection-916e2f4fe95f4bc995729415b0a07cfe" target="_blank" rel="noopener noreferrer">Coral Collection</a> (CC0). Colors are illustrative.</p>
+      <p>Madrepora humilis, Acropora cervicornis, Madrepora conigera, Gemmipora brassica and Astraea (Fissicella) favistella.</p>
+    </details>`:''}
     ${birdCredits()}
     `,'Done')
     decorate()

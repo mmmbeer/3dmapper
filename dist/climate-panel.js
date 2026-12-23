@@ -4,7 +4,7 @@ import {isWater,surfaces} from './biomes.js'
 import {landform} from './layers.js'
 
 const zones=[
-  ['equator','Equator','Rainforest',0],
+  ['equator','Equator','Rainforest and reefs',0],
   ['north','Arctic north','Tundra',4],
   ['south','Arctic south','Tundra',4]
 ]

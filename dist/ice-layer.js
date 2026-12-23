@@ -34,13 +34,6 @@ const vertexShader=`
     p.y+=level;
     tint=color;
     surfacePoint=p;
-    // The solid map bed is drawn at y=0. Project submerged facets onto
-    // the water plane along a refracted sightline, keeping depth for tint.
-    if(p.y<level){
-      vec3 ray=refract(normalize(p-cameraPosition),vec3(0.,1.,0.),.75);
-      p.xz-=ray.xz*(level-p.y)/max(.2,-ray.y);
-      p.y=level;
-    }
     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
   }`
 

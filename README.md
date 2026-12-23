@@ -16,7 +16,9 @@ The application uses vendored JavaScript and fonts. It runs without a build step
 
 ## Export a map
 
-Choose **Export → Hand-drawn map** for a watercolor or black ink illustration. In the preview, edit colors by feature or reuse a palette swatch. Both PNG exports let you set the image dimensions, add a grid and scale, or choose **Top down** and **Fit to dimensions**. The default framing follows your current view.
+Choose **Export → Hand-drawn map** to preview the current view in one of ten styles. Choose ink and watercolor, black ink, woodcut, a portolan chart, a topographic survey, a classic hexcrawl, a storybook, an illuminated manuscript, a moonlit atlas or an ink wash. Color styles remember your palette choice. Edit colors by feature or reuse a swatch.
+
+Both PNG exports let you set dimensions, add a grid and scale, and choose **Top down**, **North up** and **Fit to dimensions**. Water and grid lines extend to the image edges.
 
 ## Terrain and places
 
@@ -39,6 +41,8 @@ Paint adjacent mountains in **Terrain → Features** to create branching ridges.
 - Choose **Draw** to place a road or river by hand. If raised land blocks a river mouth, the river looks for a nearby route around it to the sea. Lowering the land restores the original stroke.
 
 ## Coastlines
+
+Choose **Coast → Coral reef** to paint a submerged ridge. Enable the equator in Climate to grow reefs in shallow water. Turn on wildlife and zoom in to see fish. Reefs use procedural geometry by default. To use [optional coral scans](tools/corals.md), supply `dist/coral-scans.js` locally and open the editor with `?models=1`.
 
 Choose **Coast → Ice** to paint frozen water. Small islands near ice or snow inherit the surrounding cover.
 

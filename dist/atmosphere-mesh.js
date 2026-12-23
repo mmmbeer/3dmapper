@@ -2,10 +2,10 @@ import * as T from './lib/three.module.min.js'
 
 // One reusable stream for articulated silhouettes, ribbons and particles.
 // Moving vertices never write to the cached terrain depth buffer.
-export function stream(name,moving=true){
+export function stream(name,moving=true,triangles=moving?5120:18000){
   // Allow up to ten parrots (eight ambient and two startled) alongside
   // a full view of village motion, particles and insects on Lively.
-  const capacity=(moving?5120:18000)*3
+  const capacity=triangles*3
   const geo=new T.BufferGeometry()
   const xyz=new T.BufferAttribute(new Float32Array(capacity*3),3)
   const rgba=new T.BufferAttribute(new Uint8Array(capacity*4),4,true)

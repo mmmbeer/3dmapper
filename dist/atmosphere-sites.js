@@ -1,3 +1,4 @@
+import {schoolRoute} from './reef-fish.js'
 import {treetops,groundBird,habitat} from './bird-sites.js'
 import {iceId} from './biomes.js'
 import {center,hex,key,rand,mix,inGrid} from './world.js'
@@ -165,6 +166,12 @@ export function* siteSurvey(w,land){
   }
   if(options.settlements)yield* villages(w,land,ctx,add)
   if(!options.weather&&!options.wildlife)return sites
+  const reefs=land.reefHabitat
+  if(options.wildlife&&reefs)for(const [k,colonies] of reefs.colonies){
+    yield
+    const school=schoolRoute(w,k,colonies,reefs.depth,reefs.occupied)
+    if(school)add('reefFish',school.p,school.y,school)
+  }
   const birds=options.wildlife&&options.birds
   const tops=birds?yield* treetops(ctx.objects):null
   let n=0

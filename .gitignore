@@ -31,3 +31,6 @@ __pycache__/
 
 # Generated bird geometry
 /dist/bird-models.js
+
+# Optional coral scans
+/dist/coral-scans.js

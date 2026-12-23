@@ -1,3 +1,4 @@
+import {seaCorners} from './dist/export-view.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {PerspectiveCamera,Vector3} from './dist/lib/three.module.min.js'
@@ -98,7 +99,7 @@ test('Grid follows projected hex corners and the center scale honors custom mile
   for(const [w,h,yaw,pitch,d] of [[1400,840,.52,.92,42],[390,756,-1.39,.35,54],[864,864,2.2,1.565,7]]){
     const view=viewOf(null,w,h,yaw,pitch,d)
     const {width,height,project}=framing(view)
-    const grid=hexLines(project,width,height)
+    const grid=[...hexLines(project,width,height,seaCorners(view.cam))]
     const a=project(0,-1),b=project(Math.sqrt(3)/2,-.5)
     const matches=grid.filter(([x,y,u,v])=>Math.hypot(x-a.x,y-a.y,u-b.x,v-b.y)<1e-7)
     assert.equal(matches.length,1)

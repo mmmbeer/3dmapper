@@ -1,3 +1,4 @@
+import {woodland,hillShape} from './symbol-forms.js'
 // Two pigments only. The dark faces of peaks, woodland and shallow water
 // get their value from the spacing of the strokes.
 import {clamp,rand} from './world.js'
@@ -30,13 +31,14 @@ export function coast(c,m,{ink,paper}){
     const r=j=>rand(i,j,m.seed)
     ripples(c,m.width*r(1),m.height*r(2),.52+.81*r(3),ink,i)
   }
-  for(const {x,y,scale,id,s} of m.water){
+  for(const {x,y,scale,id,s,dots} of m.water){
     const r=j=>rand(s,j,473)
     if(id===18){
       ripples(c,x,y,clamp(scale*.025,.54,2),ink,s)
     }else{
-      for(let j=0;j<(id===20?26:9);j++){
-        const u=x+(r(j)-.5)*scale*1.5,v=y+(r(j+50)-.5)*scale
+      for(let j=0;j<(dots?.length??9);j++){
+        const u=(dots?.[j].x??x)+(r(j)-.5)*scale*(dots?.14:1.5)
+        const v=(dots?.[j].y??y)+(r(j+50)-.5)*scale*(dots?.12:1)
         const k=clamp(scale*.02,.6,2.5)
         if(id===20&&j%3===0)line(c,[u-k*4,v,u-2*k,v-3*k,u,v-k,u+1.4*k,v-2*k,u+4*k,v],ink,1.2)
         else oval(c,u,v,k*.88,k*.63,ink)
@@ -128,66 +130,18 @@ function crag(c,m,{ink,paper},masks){
   }
 }
 
-function wood(c,m,{ink,paper},masks){
-  const {s,size,type}=m
-  const r=i=>rand(s,28,i)
-  const k=size/20
-  c.scale(k*(.83+.45*r(3)),k)
-  const w=clamp(1.18/k,.7,1.8)
-  const trunk=[-3,0,0,-.6,.5,-10,1.2,0,4,0]
-  masks.add(c,m,trunk)
-  line(c,trunk,ink,w)
-  if(type==='pine'){
-    const lean=3*r(9)-1.5
-    const crown=[lean,-21,-4,-13,-2,-14,-5,-9,-3,-10,-7,-4,-2,-5,0,-4,6,-5,3,-10,5,-9,2,-15,4,-14,lean,-21]
-    masks.add(c,m,crown)
-    line(c,crown,ink,w,paper)
-    line(c,[lean,-20,0,-9,-2,-6,5,-5,2,-10,4,-10,1,-14,3,-14],null,0,ink)
-    return
-  }
-  // Asymmetric, overlapping scallops and a forked trunk.
-  const a=r(7)*3
-  const canopy=c=>{
-    c.moveTo(-5,-5)
-    c.bezierCurveTo(-11,-5,-10,-12,-7,-13)
-    c.bezierCurveTo(-8,-17,-4,-19-a,-1,-18)
-    c.bezierCurveTo(1,-21-a,7,-18,6,-14)
-    c.bezierCurveTo(11,-12,9,-6,6,-6)
-    c.quadraticCurveTo(5,-3,1,-5);c.quadraticCurveTo(-1,-3,-5,-5)
-  }
-  masks.add(c,m,canopy)
-  c.beginPath();canopy(c)
-  c.fillStyle=paper;c.fill();stroke(c,ink,w)
-  line(c,[-4,-11,0,-6,3,-12],ink,w*.81)
-  for(let j=0;j<4;j++)line(c,[3+j,-7-j*.88,4+j,-9-j*.87],ink,w*.7)
-}
-
 export function landform(c,m,p,masks){
   if(!m.rise&&!['pine','oak','thicket','hill','drifts','ridge','grass'].includes(m.type))return false
   c.save();c.translate(m.x,m.y)
   if(m.rise)crag(c,m,p,masks)
   else if(m.type==='ridge')crag(c,{...m,rise:m.size*.63},p,masks)
-  else if(m.type==='hill'||m.type==='drifts'){
-    const w=m.size*.63,h=m.size*(m.type==='hill'?.48:.3),x=(rand(7,m.s,19)-.5)*w*.46
-    const hill=c=>{
-      c.moveTo(-w,0);c.bezierCurveTo(x-w*.24,-h*.53,x-w*.22,-h,x,-h)
-      c.bezierCurveTo(x+w*.46,-h,w*.52,-h*.22,w,0)
-    }
-    masks.add(c,m,hill)
-    c.beginPath();hill(c)
-    c.fillStyle=p.paper;c.fill()
-    stroke(c,p.ink,clamp(w*.09,1.1,2.25))
-    if(m.snow)line(c,[x-w*.39,-h*.63,x-w*.14,-h*.51,x,-h*.6,x+w*.23,-h*.46,x+w*.52,-h*.56],p.ink,.86)
-    for(let i=m.snow?3:0;i<6;i++){
-      const y=h*(i/9-1),a=x+i*w*.068
-      nib(c,a,y,a+w*.1,y+h*.12,a+w*.23,y+h*.32,.78,p.ink)
-    }
-  }else if(m.type==='grass'){
+  else if(m.type==='hill'||m.type==='drifts')hillShape(c,m,p,masks,true)
+  else if(m.type==='grass'){
     if(rand(8,m.s,51)>.45){
       const u=m.size*.29
       line(c,[-u,0,-2,0,-u*.65,-u,0,0,u*.65,-u*.8,2,0,u,0],p.ink,.9)
     }
-  }else wood(c,m,p,masks)
+  }else woodland(c,m,p,masks,true)
   c.restore()
   return true
 }

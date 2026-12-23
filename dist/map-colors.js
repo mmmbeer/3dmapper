@@ -9,6 +9,20 @@ export const groups={
   'Places and paths':{road:'Roads',bridge:'Bridges',wall:'Walls',roof:'Roofs',field:'Fields',orchard:'Orchards'}
 }
 export const roles=Object.assign({},...Object.values(groups))
+// Each color style remembers its last scheme. The swatches belong to the
+// scheme, so the same customized palette can be used across illustrations.
+export const styles={
+  watercolor:{name:'Ink & watercolor',scheme:'watercolor'},
+  ink:{name:'Tolkien · Black ink',scheme:'ink'},
+  woodcut:{name:'Woodcut',scheme:'block'},
+  portolan:{name:'Portolan chart',scheme:'sepia'},
+  survey:{name:'Topographic survey',scheme:'alpine'},
+  hexcrawl:{name:'Classic hexcrawl',scheme:'park'},
+  storybook:{name:'Storybook',scheme:'summer'},
+  illuminated:{name:'Illuminated manuscript',scheme:'dungeon'},
+  moonlight:{name:'Moonlit atlas',scheme:'night'},
+  brush:{name:'Ink wash',scheme:'jade'}
+}
 export const schemes={
   watercolor:{name:'Classic watercolor',colors:{
     paper:'#f4e4bf',ink:'#412f24',label:'#412f24',frame:'#412f24',accent:'#a3462c',grid:'#412f24',
@@ -58,6 +72,30 @@ export const schemes={
     land:'#e1e9e6',grass:'#98b7a6',forest:'#286161',marsh:'#4a9199',sand:'#b69e84',hill:'#55716d',stone:'#4b5677',snow:'#ffffff',lava:'#ba462b',flower:'#865182',
     road:'#93433d',bridge:'#374655',wall:'#f2f5f6',roof:'#733541',field:'#c6ac75',orchard:'#508570'
   }},
+  block:{name:'Lampblack & ochre',colors:{
+    paper:'#f9eaca',ink:'#28221c',label:'#28221c',frame:'#28221c',accent:'#ad4124',grid:'#60412b',
+    sea:'#d7c299',deep:'#827960',shallows:'#f9eaca',coast:'#28221c',wave:'#564937',reef:'#ad4124',river:'#43575b',lake:'#788985',
+    land:'#f6e3b9',grass:'#c39750',forest:'#484832',marsh:'#788985',sand:'#ce8632',hill:'#826335',stone:'#514334',snow:'#fff6dc',lava:'#ad4124',flower:'#ad4124',
+    road:'#ad4124',bridge:'#28221c',wall:'#f9eaca',roof:'#ad4124',field:'#ce8632',orchard:'#484832'
+  }},
+  summer:{name:'Summer meadow',colors:{
+    paper:'#fff5d9',ink:'#392c41',label:'#48233c',frame:'#255565',accent:'#f0593e',grid:'#425969',
+    sea:'#56bfce',deep:'#24639b',shallows:'#b9f5d9',coast:'#255565',wave:'#e2ffff',reef:'#f05966',river:'#1477af',lake:'#369fc5',
+    land:'#fcdf96',grass:'#a9d45c',forest:'#18835e',marsh:'#389894',sand:'#f2ab48',hill:'#64a54e',stone:'#816585',snow:'#fffdfa',lava:'#ed4831',flower:'#ec5282',
+    road:'#ac4128',bridge:'#702e39',wall:'#fff5d9',roof:'#ef5042',field:'#eda439',orchard:'#64a54e'
+  }},
+  night:{name:'Midnight & gold',colors:{
+    paper:'#101a34',ink:'#ffdf97',label:'#fff1c8',frame:'#fdd17c',accent:'#ff9259',grid:'#c1ccec',
+    sea:'#142446',deep:'#080e26',shallows:'#25738a',coast:'#ffe9b0',wave:'#91ddfb',reef:'#ff968e',river:'#79d8ed',lake:'#4584c5',
+    land:'#284361',grass:'#416879',forest:'#224f52',marsh:'#299997',sand:'#976449',hill:'#658997',stone:'#9482aa',snow:'#fff7dc',lava:'#ff6749',flower:'#ffa3bd',
+    road:'#ffae65',bridge:'#ffdf97',wall:'#101a34',roof:'#ff9259',field:'#b48259',orchard:'#71b998'
+  }},
+  jade:{name:'Jade & vermilion',colors:{
+    paper:'#faf6e9',ink:'#1c2b2c',label:'#232a2a',frame:'#384646',accent:'#b7422a',grid:'#535249',
+    sea:'#bdcfcc',deep:'#729195',shallows:'#faf6e9',coast:'#495857',wave:'#638182',reef:'#ae6545',river:'#38787e',lake:'#679d99',
+    land:'#f0ebd5',grass:'#bec58d',forest:'#326558',marsh:'#70a898',sand:'#d4a66b',hill:'#768e74',stone:'#35434f',snow:'#fffffa',lava:'#c04028',flower:'#bc6264',
+    road:'#9e492c',bridge:'#503628',wall:'#faf6e9',roof:'#b7422a',field:'#cca656',orchard:'#6c8557'
+  }},
   ink:{name:'Black ink',colors:inkColors}
 }
 
@@ -66,9 +104,15 @@ const storageKey=id=>prefix+(id==='watercolor'?'colors':id==='ink'?'ink':'scheme
 export function colorState(store){
   const read=key=>{try{return store?.getItem(key)}catch{return null}}
   const write=(key,value)=>{try{store?.setItem(key,value)}catch{}}
-  const saved=read(prefix+'scheme')
-  let scheme=Object.hasOwn(schemes,saved)&&saved!=='ink'?saved:'watercolor'
-  let style=read(prefix+'style')==='ink'?'ink':'watercolor'
+  const saved=read(prefix+'style')
+  let style=Object.hasOwn(styles,saved)?saved:'watercolor'
+  const schemeKey=()=>prefix+'scheme'+(style==='watercolor'?'':'.'+style)
+  const choices=new Map()
+  function selected(){
+    const value=choices.get(style)??read(schemeKey())
+    return Object.hasOwn(schemes,value)&&value!=='ink'?value:styles[style].scheme
+  }
+  let scheme=selected()
   const edits=new Map()
   const id=()=>style==='ink'?'ink':scheme
   function current(){
@@ -101,12 +145,12 @@ export function colorState(store){
       return [...new Set([...Object.values(this.defaults),...Object.values(current())])]
     },
     setStyle(value){
-      if(!['ink','watercolor'].includes(value))return
-      style=value;write(prefix+'style',style)
+      if(!Object.hasOwn(styles,value))return
+      style=value;scheme=selected();write(prefix+'style',style)
     },
     setScheme(value){
-      if(!Object.hasOwn(schemes,value)||value==='ink')return
-      scheme=value;write(prefix+'scheme',scheme)
+      if(style==='ink'||!Object.hasOwn(schemes,value)||value==='ink')return
+      scheme=value;choices.set(style,value);write(schemeKey(),scheme)
     },
     change(key,hex){
       if(!Object.hasOwn(current(),key)||!isColor(hex))return

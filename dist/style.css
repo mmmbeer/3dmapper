@@ -37,6 +37,11 @@ header{height:var(--head);padding:0 var(--edge);position:relative;z-index:3;gap:
 .utilities{gap:6px}
 .divider{width:1px;height:22px;background:var(--line)}
 #export{padding:0 13px}
+/* Keep keyboard focus inside the painted stroke, including the icon-only layout. */
+#export:focus{outline:none}
+#export:focus-visible::after{
+  content:"";position:absolute;inset:auto 9px 3px;border-bottom:3px solid currentColor;pointer-events:none
+}
 #file svg,#export svg:last-child{width:16px}
 .popup{top:calc(100% + 9px);left:0;padding:6px;min-width:216px;border-radius:12px}
 .popup button{display:flex;width:100%;justify-content:flex-start;white-space:nowrap}

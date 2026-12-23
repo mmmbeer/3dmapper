@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {PerspectiveCamera,Vector3} from './dist/lib/three.module.min.js'
+import {Mesh,MeshLambertMaterial,PerspectiveCamera,PlaneGeometry,ShaderLib,Vector2,Vector3} from './dist/lib/three.module.min.js'
 import {brush,generate,grids,gridCount,inGrid,key,setGrid,validate} from './dist/world.js'
 import {editCell,paintCell} from './dist/layers.js'
 import {groundChange} from './dist/history-change.js'
@@ -9,17 +9,18 @@ import {hexLines} from './dist/print-scale.js'
 import {groundField} from './dist/mesh-generation.js'
 import {resolution as n} from './dist/heightfield.js'
 
-test('Grid presets bound painting, shelf, file loads and printed edges, preserving the standard grid',()=>{
+import {framing} from './dist/regional-map.js'
+import {printOcean,hexShader} from './dist/print-ocean.js'
+
+test('Grid presets bound painting, shelf and file loads, preserving the standard grid',()=>{
   assert.equal(gridCount('standard'),1415)
   assert.deepEqual(generate(2,'island','standard'),generate(2,'island'))
-  const lines=w=>hexLines((x,z)=>({x:x+32,y:z+32,visible:true}),64,64,w)
   for(const gridSize of Object.keys(grids)){
     const w=generate(79,'blank',gridSize)
     const cells=brush(0,0,50,w)
     assert.equal(cells.length,gridCount(gridSize))
     assert(cells.length<=1415)
     const widths=cells.map(([q,r])=>brush(q,r,1,w).length-1)
-    assert.equal(lines(w).length,6*cells.length-widths.reduce((a,b)=>a+b)/2)
     for(const [i,[q,r]] of cells.entries())if(widths[i]<6){
       const k=key(q,r)
       paintCell(w,k,editCell(w,k,3,false,'Land'))
@@ -75,8 +76,8 @@ test('Export framing includes distant shores at any bearing, protects the editor
   const before=cam.toJSON()
   const current=exportView({cam,land},world,{width:1200,height:800})
   assert.deepEqual(current.cam.projectionMatrix,cam.projectionMatrix)
-  for(const topDown of [false,true])for(const [width,height] of [[2500,800],[800,2500],[1600,1600]]){
-    const result=exportView({cam,land},world,{width,height,topDown,fit:true})
+  for(const northUp of [false,true])for(const topDown of [false,true])for(const [width,height] of [[2500,800],[800,2500],[1600,1600]]){
+    const result=exportView({cam,land},world,{width,height,topDown,northUp,fit:true})
     if(topDown)assert(result.cam.getWorldDirection(new Vector3()).y<-.999999)
     const p=new Vector3()
     field.base.forEach((h,k)=>{
@@ -91,4 +92,75 @@ test('Export framing includes distant shores at any bearing, protects the editor
   field.base.fill(0)
   const empty=exportView({cam,land},world,{width:960,height:540,topDown:true,fit:true})
   assert(empty.cam.position.toArray().every(Number.isFinite))
+})
+
+test('North up preserves focus, distance and pitch. Top down alone preserves bearing',()=>{
+  const target=new Vector3(-7,0,13)
+  for(const yaw of [-2.38,.73,1.92]){
+    const cam=new PerspectiveCamera(32,1.5,.2,350)
+    cam.position.set(31*Math.sin(yaw),18,31*Math.cos(yaw)).add(target)
+    cam.setViewOffset(1200,800,-100,-14,1200,800)
+    cam.lookAt(target)
+    cam.updateMatrixWorld()
+    const before=cam.toJSON(),focus=target.clone().project(cam)
+    for(const topDown of [true,false])for(const northUp of [true,false]){
+      const shot=exportView({cam},{},{width:1200,height:800,northUp,topDown})
+      const projected=target.clone().project(shot.cam)
+      assert(Math.abs(framing(shot).north-(northUp?0:yaw))<1e-8)
+      assert(projected.distanceTo(focus)<1e-8)
+      assert(Math.abs(shot.cam.position.distanceTo(target)-Math.hypot(31,18))<1e-8)
+      assert(Math.abs(shot.cam.position.y-(topDown?Math.hypot(31,18):18))<1e-8)
+    }
+    assert.deepEqual(cam.toJSON(),before)
+  }
+})
+
+test('Grid crosses all four frame edges beyond the terrain with no duplicate strokes',()=>{
+  for(const [w,h,yaw,tilt,d,topDown] of [[2048,512,.61,.65,85,true],[512,2048,-1.18,.6,125,false],[1600,900,2.12,.35,75,false]]){
+    const cam=new PerspectiveCamera(32,w/h,.2,350)
+    cam.setViewOffset(w,h,-65,-14,w,h)
+    const target=new Vector3(23,0,-26)
+    cam.position.set(Math.sin(yaw)*Math.cos(tilt),Math.sin(tilt),Math.cos(yaw)*Math.cos(tilt)).multiplyScalar(d).add(target)
+    cam.lookAt(target)
+    const shot=exportView({cam},generate(2,'blank','pocket'),{width:w,height:h,topDown})
+    const {width,height,project}=framing(shot)
+    const edges=[0,0,0,0],seen=new Set()
+    for(const {x,z,depth} of shot.corners){
+      const p=project(x,z)
+      assert(depth<shot.cam.far)
+      assert(Math.min(Math.abs(p.x),Math.abs(p.x-width))<1e-6)
+      assert(Math.min(Math.abs(p.y),Math.abs(p.y-height))<1e-6)
+    }
+    for(const [x,y,u,v] of hexLines(project,width,height,shot.corners)){
+      const key=[[x,y],[u,v]].map(pair=>pair.map(a=>Math.round(a*1e5)).join(',')).sort().join('/')
+      assert(!seen.has(key))
+      seen.add(key)
+      for(const [index,k] of [x*u,(width-x)*(width-u),y*v,(height-y)*(height-v)].entries())if(k<0)edges[index]++
+    }
+    assert(edges.every(e=>e>2),edges.join(','))
+  }
+})
+
+test('3D print water reaches far corners, shares the terrain grid and restores the editor',()=>{
+  const material=new MeshLambertMaterial(),ocean=new Mesh(new PlaneGeometry(600,600),material)
+  ocean.position.y=-.02
+  const grid={value:0},limit={value:new Vector2(5,7)},begin=printOcean(ocean,grid,limit)
+  for(const show of [true,false]){
+    const restore=begin([{x:-830,z:31},{x:140,z:902}],show)
+    const shader={...ShaderLib.phong,uniforms:{}}
+    ocean.material.onBeforeCompile(shader)
+    assert.equal(shader.uniforms.grid,grid)
+    assert.equal(grid.value,Number(show))
+    assert(shader.fragmentShader.includes(hexShader))
+    assert(shader.vertexShader.includes('modelMatrix*vec4(position'))
+    assert(limit.value.x>902&&limit.value.y>902)
+    assert(300*ocean.scale.x>902)
+    assert.equal(ocean.position.y,0)
+    restore()
+    assert.equal(grid.value,0)
+    assert.deepEqual(limit.value.toArray(),[5,7])
+    assert.equal(ocean.material,material)
+    assert.equal(ocean.position.y,-.02)
+    assert.equal(ocean.scale.x,1)
+  }
 })

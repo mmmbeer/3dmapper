@@ -198,7 +198,7 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
 
   function scatterCells(){
     for(const k of Object.keys(w.cells)){
-      if(!visit||isWater(w.cells[k])&&w.cells[k]!==20)scatterCell(k)
+      if(!visit||isWater(w.cells[k]))scatterCell(k)
       else{
         const [x,z]=center(...k.split(',').map(Number))
         visit(k,x,z,()=>scatterCell(k))
@@ -208,31 +208,10 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
     function scatterCell(k){
       const feature=w.features?.[k],forest=wooded(w,k)
       const id=feature?.oasis?14:w.cells[k]
-      if(isWater(id)&&id!==20)return
+      if(isWater(id))return
       const [q,r]=k.split(',').map(Number)
       const [cx,cz]=center(q,r)
       seed=rand(q,r,localSeed(w,k)+24)*2**31|0;serial=0
-      if(id===20){
-        const start=rng()*6,amount=attempts(7+Math.floor(rng()*7))
-        for(let i=0;i<amount;i++){
-          const a=start+i*.42,r=.21+rng()*.58
-          const x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r
-          if(height(x,z)>.005||!allowed(x,z))continue
-          const tint=choose([0xfa745b,0xf8ad64,0xbf5c86,0xff897b,0xfbca88])
-          if(models){
-            // Fairway has no dedicated reef asset. Use the leafless branch
-            // silhouettes for coral fans and nest them in a low rock shelf.
-            place('rockpile',0x48a9a1,x,-.039,z,.31,.10,.26,a)
-            place('branch',tint,x,.013,z,.25,.19+rng()*.12,.24,rng()*6)
-            place('bush',tint,x-.036,.015,z,.115,.119,.134,a)
-            place('thorn',tint,x+.073,.013,z,.173,.162,.16,a)
-            continue
-          }
-          place('rock',0x3a9998,x,.01,z,.167,.061,.145,rng()*3)
-          for(let j=-1;j<=1;j++)place('trunk',tint,x+j*.054,.072,z,.032,.13+rng()*.1,.032,0,-j*.43)
-        }
-        return
-      }
       if(id===17)return
       if(feature?.landscape)landscapeScenery(feature.landscape,w,k,cx,cz,height,(x,z)=>allowed(x,z)&&!onCone(x,z),models,place,density)
       const arid=dryGround(id)
