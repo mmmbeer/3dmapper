@@ -19,7 +19,7 @@ import {regionProposal} from './regions.js'
 import {ruralProposal} from './rural.js'
 import {canMove} from './landmarks.js'
 import {generationClient} from './generation-client.js'
-import {solveRoutes,restoreRoutes,pondMask,sampleGrid} from './generation-core.js'
+import {solveRoutes,restoreRoutes,roadHeight,pondMask,sampleGrid,pondSampler} from './generation-core.js'
 import * as T from './lib/three.module.min.js'
 import {center,hex,span,gridExtent,root} from './world.js'
 import {watershed,drawLakes} from './lakes.js'
@@ -29,7 +29,7 @@ import {roadNetwork,roadPlanner,drawRoads} from './roads.js'
 import {onBridge} from './bridges.js'
 import {deposits,volcanicEffects} from './basalt.js'
 import {paintLava,smoke} from './volcanoes.js'
-import {populate,displayScenery} from './scenery.js'
+import {buildScenery,displayScenery} from './scenery.js'
 import {defaultRiver} from './biomes.js'
 import {planPlaces,drawStreets,chooseSites,enoughLots} from './settlements.js'
 import {heightfield,resolution as N} from './heightfield.js'
@@ -61,7 +61,7 @@ export function terrain(scene,events){
   tex.anisotropy=4
   const paint=routeAtlas(tex,ctx)
   const mat=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specular:0x000000})
-  const soils=soilMap(fields,N),detailScale={value:1}
+  const soils=soilMap(fields,N,geometry.attributes.normal),detailScale={value:1}
   const gridLimit={value:new T.Vector2(30,30)},grid={value:1}, routes={value:tex}
   mat.onBeforeCompile=s=>{
     s.uniforms.detailScale=detailScale
@@ -70,8 +70,8 @@ export function terrain(scene,events){
     s.uniforms.soilSize={value:N}
     s.uniforms.surfaceDetail={value:groundDetail()}
     s.uniforms.gridLimit=gridLimit;s.uniforms.grid=grid;s.uniforms.routes=routes
-    s.vertexShader='varying vec3 land;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nland=position;')
-    s.fragmentShader='varying vec3 land; uniform sampler2D routes,soils,lavaSoil,surfaceDetail;uniform float soilSize,detailScale;uniform vec2 gridLimit;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    s.vertexShader='varying vec3 land,duneNormal;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nland=position; duneNormal=normalMatrix*normal;')
+    s.fragmentShader='varying vec3 land,duneNormal; uniform sampler2D routes,soils,lavaSoil,surfaceDetail;uniform float soilSize,detailScale;uniform vec2 gridLimit;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     vec2 p=land.xz;
     vec4 trail=texture2D(routes,vec2(p.x,-p.y)/64.+.5);
@@ -95,7 +95,7 @@ export function terrain(scene,events){
   const mesh=new T.Mesh(geometry,mat)
   mesh.receiveShadow=mesh.castShadow=true
   scene.add(mesh)
-  const waves=waterSurface(scene,geometry,depthBelow,tex,N,fields.shoreRock,fields.shoreDepth)
+  const waves=waterSurface(scene,geometry,depthBelow,tex,N,fields.shoreRock,fields.shoreDepth,fields.pond)
   const ocean=new T.Mesh(new T.PlaneGeometry(600,600).rotateX(-Math.PI/2),new T.MeshLambertMaterial({color:deep}))
   ocean.position.y=-.02;scene.add(ocean)
   let current,surface,tiles,tileScale=defaultScale,clipped
@@ -184,7 +184,9 @@ export function terrain(scene,events){
   }
   const scale=atlas.width/span
   let bridges=[],network,planner,models
-  function roads(){return planner??=roadPlanner(world,(x,z)=>water?.wet(x,z)?0:elevation(x,z),channels,network)}
+  const inPond=pondSampler(fields,N)
+  const lake=(x,z)=>water?.wet(x,z)||inPond(x,z)
+  function roads(){return planner??=roadPlanner(world,roadHeight(world,water,inPond,elevation),channels,network)}
   function hydrology(){return basin??=drainage(field.getY,N,world.seed)}
   function follow(guide){return hydrology().follow(guide)}
   function ponds(roads=network??roadNetwork(world.paths)){
@@ -193,7 +195,7 @@ export function terrain(scene,events){
   }
   function trace(point,width=defaultRiver){
     water??=ponds()
-    return water.wet(...point)?null:hydrology().trace(point,channels,water,width)
+    return lake(...point)?null:hydrology().trace(point,channels,water,width)
   }
   function previewSpring(point,width){
     const points=trace(point,width)
@@ -319,7 +321,7 @@ export function terrain(scene,events){
     surface=attachRoads(scene,geometry,mat,patch)
     refreshPaving()
     if(vents.length){
-      flows=planned??routeLava(vents,elevation,nearPath,onRiver,hydrology().ocean)
+      flows=planned??routeLava(vents,elevation,nearPath,onRiver,hydrology().ocean,world.villages)
       paintLava(ctx,flows)
       attachLava(flows,now)
     }
@@ -348,7 +350,7 @@ export function terrain(scene,events){
   function layout(result){
     lastTown=undefined
     plan=result??planPlaces(world,network,elevation,nearPath,onRiver,{
-      channels,lake:water?.wet,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12)
+      channels,lake,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12)
     })
     drawOutlets(ctx,channels)
     drawStreets(ctx,plan)
@@ -371,8 +373,8 @@ export function terrain(scene,events){
     }
     scenery()
   }
-  const nearPath=(x,z)=>water?.wet(x,z)||mask.near(x,z)||lavaCells.has(lavaKey(x,z))||onBridge(bridges,x,z,.08)
-  const onRiver=(x,z)=>water?.wet(x,z)||mask.river(x,z)
+  const nearPath=(x,z)=>lake(x,z)||mask.near(x,z)||lavaCells.has(lavaKey(x,z))||onBridge(bridges,x,z,.08)
+  const onRiver=(x,z)=>lake(x,z)||mask.river(x,z)
   function sampleField(data){
     const field={getY:i=>data[i]}
     return (x,z)=>elevation(x,z,field)
@@ -381,7 +383,8 @@ export function terrain(scene,events){
   function scenery(data){
     if(client.pending||!plan)return
     objects.children.forEach(m=>m.dispose?.());objects.clear()
-    const mills=data?displayScenery(objects,models,data):populate(objects,world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.clearance,sampleField(wet),cover)
+    data??=buildScenery(world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.clearance,sampleField(wet),cover)
+    const mills=displayScenery(objects,models,data,waves.ice)
     const plume=smoke(objects,vents,elevation)
     motion={
       visible:camera=>waves.visible(camera)||mills?.visible(camera)||plume?.visible(camera)||heat?.visible(camera)||current?.visible(camera),
@@ -404,7 +407,7 @@ export function terrain(scene,events){
     return lastTown.sample
   }
   function previewLayout(...args){
-    const context={world,plan,elevation,pos,network,nearPath,onRiver,channels,bridges,lake:water?.wet,
+    const context={world,plan,elevation,pos,network,nearPath,onRiver,channels,bridges,lake,
       ocean:hydrology().ocean,natural,protectedBank,n:N}
     return restoreHeight(siteLayout(context,...args),pos,N)
   }
@@ -419,7 +422,7 @@ export function terrain(scene,events){
   function canBuild(site){
     if(onRiver(site[0],site[1]))return false
     const sample=planPlaces({...world,villages:[site]},network,elevation,nearPath,onRiver,{
-      channels,lake:water?.wet,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12),noStops:true,noFarms:true
+      channels,lake,ocean:hydrology().ocean,blocked:(x,z)=>onBridge(bridges,x,z,.12),noStops:true,noFarms:true
     })
     return enoughLots(sample,site)
   }

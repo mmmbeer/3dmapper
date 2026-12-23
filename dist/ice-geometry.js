@@ -16,20 +16,22 @@ export function bergShape(kind){
     null,[[.84,.86,0],[.78,1,.04]],[[.7,.42,.09],[.26,.86,.22]],
     [[.79,.56,-.04],[.48,.89,-.09]],[[.94,.84,0],[.88,.99,0]]
   ][kind]
-  const layers=[[.85,-1,0],[1,.09,0],...profile]
+  // The submerged shoulder is wider than the crown. Depth is measured
+  // in radii under water so low floes have a visible keel too.
+  const layers=[[.72,-1,0],[1.23,-.52,-.03],[1.15,-.21,.01],[1,0,0],...profile]
   for(const [j,[radius,y,offset]] of layers.entries()){
     const ring=[]
     for(let i=0;i<n;i++){
       const a=i*Math.PI*2/n
       const r=radius*(.91+.085*Math.sin(41*i+kind))
-      const v=y+(j<2?0:Math.cos(i*21+kind)*(kind===2?.14:kind===3?.075:.035))
+      const v=y+(y<=0?0:Math.cos(i*21+kind)*(kind===2?.14:kind===3?.075:.035))
       ring.push(point(a,r,v,offset))
     }
     if(previous)for(let i=0;i<n;i++){
       const b=(i+1)%n
-      const tint=j===1?0x2799bf:j===2?(i%3?0x72cde9:0x48b6d9):0xc5f2ff
+      const tint=j<=3?0x69d7ef:j===4?(i%3?0x72cde9:0x48b6d9):0xc5f2ff
       triangle(previous[i],ring[i],previous[b],tint)
-      triangle(previous[b],ring[i],ring[b],j===2?0xabeaff:tint)
+      triangle(previous[b],ring[i],ring[b],j===4?0xabeaff:tint)
     }
     previous=ring
   }
@@ -37,6 +39,7 @@ export function bergShape(kind){
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+  g.userData.waterline=n*6*3
   g.computeVertexNormals()
   return g
 }

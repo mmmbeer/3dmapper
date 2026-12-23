@@ -1,3 +1,5 @@
+import {unsuitable} from './feature-sites.js'
+import {obstruction} from './feature-clearance.js'
 import {defaultBerg,validBerg} from './icebergs.js'
 import {inGrid} from './world.js'
 import {validVariations,pruneVariations,varyFeature} from './feature-variants.js'
@@ -78,9 +80,17 @@ export function editCell(w,k,id,remove=false,category,index,level=0,flowLimit=0,
   if(Object.hasOwn(landscapes,id)){
     const [base,old]=layers(w,k)
     if(!groups.Land.includes(base))return {reason:'Paint land first'}
-    return editLandscape(base,{...old},id,remove,index,settings[id]??2)
+    const level=settings[id]??2
+    const edit=editLandscape(base,{...old},id,remove,index,level)
+    if(remove||edit.reason)return edit
+    const reason=unsuitable(base,landscapes[id][0])||(id===40&&obstruction(w,k,id,index,level))
+    return reason?{reason}:edit
   }
   const edit=changeLayer(w,k,id,remove,category,index)
+  if(!remove&&!edit.reason&&(id===22||id===14)){
+    const reason=obstruction(w,k,id,index)
+    if(reason)return {reason}
+  }
   if(id===22&&edit.f){
     if((edit.f.flowLimit??0)!==flowLimit)edit.same=false
     if(remove||!flowLimit)delete edit.f.flowLimit
@@ -128,6 +138,10 @@ function changeLayer(w,k,id,remove,category,index){
     return {base:id,f,same:base===id&&JSON.stringify(f)===JSON.stringify(old)}
   }
   if(!groups.Land.includes(base)&&!(id===22&&groups.Coast.includes(base)))return {reason:'Paint land first'}
+  if(id===1&&!remove){
+    const reason=unsuitable(base,'forest')
+    if(reason)return {reason}
+  }
   if(index!==undefined)return changeSegment(base,f,id,remove,index)
   const field=segmentFields[id]
   const partial=!!(f[field]||id===1&&f.gaps)
@@ -196,6 +210,7 @@ export function landform(w,k,x,z){
     if(f.peaks&bit)relief=3
     if(f.hills&bit)relief=2
   }
+  if(forest&&unsuitable(base,'forest'))forest=false
   if(base===3||f.volcano||relief===3)return 3
   if(f.oasis)return 14
   if(base===2||relief===2)return base===4?9:forest?8:2
@@ -203,6 +218,7 @@ export function landform(w,k,x,z){
 }
 export function wooded(w,k,x,z){
   const f=w.features?.[k]
+  if(unsuitable(w.cells?.[k],'forest'))return false
   if(x!==undefined&&(f?.groves||f?.gaps))return !!(woods(f)&(1<<localSegment(k,x,z)))
   return !!f?.forest||[1,8,10].includes(w.cells?.[k])||w.cells?.[k]===11&&!f
 }

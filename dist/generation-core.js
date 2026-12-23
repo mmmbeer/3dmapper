@@ -14,6 +14,24 @@ export function sampleGrid(x,z,field,n){
     field.getY(k+1)*(1-b)+field.getY(k+stride)*(1-a)+field.getY(k+stride+1)*(a+b-1)
 }
 
+// The painted water plane can be above sea level. Interpolate its mask
+// on the same triangles used for picking and leave a narrow dry setback.
+export function pondSampler(ground,n){
+  const mask={getY:k=>ground.pond[k]}
+  return (x,z,pad=false)=>{
+    if(sampleGrid(x,z,mask,n)>.18)return true
+    if(!pad)return false
+    // Include the shoulder and the gaps between successive route samples.
+    return sampleGrid(x+.085,z,mask,n)>.05||sampleGrid(x-.085,z,mask,n)>.05||
+      sampleGrid(x,z+.085,mask,n)>.05||sampleGrid(x,z-.085,mask,n)>.05
+  }
+}
+
+export function roadHeight(world,water,inPond,elevation){
+  const ponds=Object.values(world.features??{}).some(f=>f.landscape?.pond)
+  return (x,z)=>water?.wet(x,z)||ponds&&inPond(x,z,true)?0:elevation(x,z)
+}
+
 export function pondMask(field,network,world,vents){
   return reservoirs(field,network,world.villages,vents,(x,z)=>[6,26].includes(world.cells[key(...hex(x,z))]))
 }

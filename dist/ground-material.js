@@ -50,7 +50,7 @@ export function groundDetail(){
 
 // Sampling climate in world coordinates also covers the refined roadbed
 // triangles and avoids introducing discontinuities along the cut edges.
-export function soilMap(fields,n){
+export function soilMap(fields,n,normals){
   const pixels=new Uint8Array((n+1)**2*4)
   const map=new T.DataTexture(pixels,n+1,n+1)
   map.minFilter=map.magFilter=T.LinearFilter
@@ -59,15 +59,30 @@ export function soilMap(fields,n){
   crust.minFilter=crust.magFilter=T.LinearFilter
   function refresh(){
     crust.needsUpdate=true
+    const s=n+1,step=128/n
+    let rounded=false
     for(let k=0;k<fields.marsh.length;k++){
       minerals[4*k]=fields.lava[k]
       minerals[4*k+1]=fields.glacial[k]
       minerals[4*k+2]=fields.snowfield[k]
+      minerals[4*k+3]=fields.drifts?.[k]??0
+      // Blend neighboring slopes only on wind-shaped ground. Hard rock
+      // retains its faceted lighting, even on the same hex.
+      if(normals&&minerals[4*k+3]&&k>s&&k<fields.base.length-s&&k%s&&k%s<n){
+        const dx=fields.base[k-1]-fields.base[k+1],dz=fields.base[k-s]-fields.base[k+s]
+        const d=Math.hypot(dx,step,dz)
+        normals.setXYZ(k,dx/d,step/d,dz/d)
+        rounded=true
+      }else if(normals&&normals.getY(k)!==1){
+        normals.setXYZ(k,0,1,0)
+        rounded=true
+      }
       pixels[4*k]=fields.marsh[k]
       pixels[4*k+1]=Math.round(255*fields.arid[k])
       pixels[4*k+2]=fields.frost[k]
       pixels[4*k+3]=Math.round(255*fields.treeCover[k])
     }
+    if(rounded)normals.needsUpdate=true
     map.needsUpdate=true
   }
   return {map,crust,refresh}
@@ -101,7 +116,7 @@ export const landColor=`
     fen=mix(fen,vec3(.038,.171,.162)*(.98+.33*specks+.42*patchwork.g),pools);
     soil=mix(soil,fen,.84*wet);
     // World-space fissures join across strokes and fade into cooled edges.
-    vec3 minerals=texture2D(lavaSoil,((p/64.+.5)*soilSize+.5)/(soilSize+1.)).rgb;
+    vec4 minerals=texture2D(lavaSoil,((p/64.+.5)*soilSize+.5)/(soilSize+1.));
     float basalt=minerals.r;
     float glacier=smoothstep(.12,.89,minerals.g)*onLand*(1.-trail.a);
     float powder=smoothstep(.12,.9,minerals.b)*onLand;
@@ -148,6 +163,8 @@ export const landColor=`
 
 export const landNormal=`
     #include <normal_fragment_maps>
+    float rounded=smoothstep(.05,.82,minerals.a)*(1.-trail.a)*.88;
+    if(dot(duneNormal,duneNormal)>.01)normal=normalize(mix(normal,duneNormal,rounded));
     float sheen=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
     totalEmissiveRadiance+=glacier*sheen*vec3(.15,.21,.24);
     normal=normalize(normal-mat3(viewMatrix)*vec3(slope.x,0.,slope.y));

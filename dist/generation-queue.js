@@ -57,7 +57,7 @@ export function generationQueue(worker,onFailure){
 export function startGeneration(onFailure){
   if(typeof Worker==='undefined')return
   try{
-    const url=new URL('./generation-worker.js?v=83',import.meta.url)
+    const url=new URL('./generation-worker.js?v=85',import.meta.url)
     return generationQueue(new Worker(url,{type:'module',name:'Hexgrove generation'}),onFailure)
   }catch(error){
     onFailure(error)

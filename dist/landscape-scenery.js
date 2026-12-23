@@ -1,3 +1,4 @@
+import {unsuitable} from './feature-sites.js'
 import {variation,variedSeed} from './feature-variants.js'
 import {rand,localSeed,hex,key} from './world.js'
 import {segmentAt,anchors} from './segments.js'
@@ -7,10 +8,11 @@ import {segmentAt,anchors} from './segments.js'
 const budgets={bog:4,reeds:6,flowers:7,thicket:5,deadwood:2,palms:2,fungi:4,boulders:3,columns:2,ice:3}
 const blooms=[0xffb937,0xffeaca,0xff6982,0xc5a2ff,0xfff25e]
 export function landscapeScenery(layers,w,k,cx,cz,height,allowed,models,place,density){
-  const seed=localSeed(w,k)
+  const seed=localSeed(w,k),base=w.cells[k]
+  const cold=base===5||base===30,ash=base===32
   for(const [kind,budget] of Object.entries(budgets)){
     const levels=layers[kind]
-    if(!levels)continue
+    if(!levels||unsuitable(base,kind))continue
     const salt=seed+kind.charCodeAt(0)*997+kind.length*397
     for(let i=0;i<7;i++){
       const level=levels[i+1]
@@ -53,12 +55,17 @@ export function landscapeScenery(layers,w,k,cx,cz,height,allowed,models,place,de
             break
           }
           case 'thicket':
+            if(cold){
+              plant('bush',0xabc7cf,.21*s,.125*s)
+              stone(0xe6f4ff,.096*s,.11*s)
+              break
+            }
             if(models)plant(rng()<.5?'bush':'fern',pick([0x89bd54,0xc6e65e,0x649f52]),.24*s,.17*s)
             else stone(pick([0x407e39,0x648837,0x96b63f]),.116*s,.18*s)
             break
           case 'deadwood':
-            if(rng()<.65)plant('snag',0xe5d3ba,.31*s)
-            else place('trunk',0x7c583b,x,y+.034,z,.042,.31*s,.042,turn,Math.PI/2)
+            if(rng()<.65)plant('snag',ash?0x554444:cold?0xccdae3:0xe5d3ba,.31*s)
+            else place('trunk',ash?0x392e2d:cold?0x928c88:0x7c583b,x,y+.034,z,.042,.31*s,.042,turn,Math.PI/2)
             break
           case 'palms':plant('featherPalm',pick([0xffffff,0xebffa6]),.41*s);break
           case 'fungi':{
@@ -69,7 +76,7 @@ export function landscapeScenery(layers,w,k,cx,cz,height,allowed,models,place,de
             break
           }
           case 'boulders':{
-            const color=pick([0xaaa297,0x817774,0x7d8495])
+            const color=ash?pick([0x51454b,0x393941,0x63585b]):cold?pick([0x8495aa,0xacbece,0xc6d6e5]):pick([0xaaa297,0x817774,0x7d8495])
             if(models)plant(pick(['boulder','rockpile','cluster']),color,.245*s,.18*s)
             else stone(color,.119*s,.22*s)
             break
@@ -77,7 +84,7 @@ export function landscapeScenery(layers,w,k,cx,cz,height,allowed,models,place,de
           case 'ice':
           case 'columns':{
             const ice=kind==='ice',h=(ice?.39:.53)*s*[0,.54,1,1.54][level]
-            const color=ice?pick([0xc0efff,0x8fdafa,0xe8faff]):pick([0xb88c67,0xd1ab86,0x9b8576])
+            const color=ice?pick([0xc0efff,0x8fdafa,0xe8faff]):ash?pick([0x49454c,0x655a59]):cold?pick([0xb1becd,0x8092a9]):pick([0xb88c67,0xd1ab86,0x9b8576])
             if(models)plant(ice?'ice':'pillar',color,.18*s,h)
             else place(ice?'pine':'trunk',color,x,y+h*.4,z,.093*s,h,.093*s,turn,ice?.23:0)
             break

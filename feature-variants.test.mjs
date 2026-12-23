@@ -129,7 +129,7 @@ test('Small terrain features reroll locally and removal clears their saved overr
       validate(w)
       g.update(w,[[0,0]])
       assert(g.base.some((v,j)=>v!==old[j]),'unchanged '+id+' segment '+i)
-      if(id===40)assert(g.base.some((h,j)=>h===0&&Math.abs(j%321-160)<5&&Math.abs(Math.floor(j/321)-160)<5))
+      if(id===40)assert(g.pond.some((h,j)=>h===1&&Math.abs(j%321-160)<5&&Math.abs(Math.floor(j/321)-160)<5))
       add(w,id,i,true)
       assert(!w.features[k]?.variations)
     }

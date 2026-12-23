@@ -78,8 +78,12 @@ export function instanceBatch(){
 }
 
 // The worker transfers these buffers. Bind the active ranges directly.
-export function attachInstances(group,models,parts){
+export function attachInstances(group,models,parts,ice){
   for(const [name,{count,matrices,colors}] of parts){
+    if(ice&&bergs[name]){
+      ice.attach(group,bergs[name],{count,matrices})
+      continue
+    }
     const model=models?.[name]??biomeTrees[name]
     const mesh=new T.InstancedMesh(model??shapes[name],bergs[name]?iceMaterial:model?detailed:material,0)
     mesh.instanceMatrix=new T.InstancedBufferAttribute(matrices.subarray(0,count*16),16)

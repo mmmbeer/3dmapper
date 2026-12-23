@@ -1,4 +1,4 @@
-import {pondMask,sampleGrid} from './generation-core.js'
+import {roadHeight,pondMask,sampleGrid} from './generation-core.js'
 import {watershed} from './lakes.js'
 import {siteLayout,springLines} from './preview-plans.js'
 import {roadPlanner} from './roads.js'
@@ -12,10 +12,11 @@ import {ruralProposal} from './rural.js'
 // and tool settings only. Invalidate the solver with its parent layout.
 export function previewSolver(world,ground,n,basin,routes,mesh,layout,plan){
   const [network,elevation,nearPath,onRiver]=layout.inputs
+  const {lake,inPond}=layout.inputs[4]
   const {channels}=routes
   const {natural,protectedBank,bridges}=mesh
   const context={world,plan,elevation,pos:layout.pos,network,nearPath,onRiver,
-    channels,bridges,lake:routes.water?.wet,ocean:basin.ocean,natural,protectedBank,n}
+    channels,bridges,lake,ocean:basin.ocean,natural,protectedBank,n}
   const land={network,elevation,onRiver,previewSite:(...args)=>siteLayout(context,...args)}
   const field={getY:i=>ground.base[i]}
   const height=(x,z)=>sampleGrid(x,z,field,n)
@@ -25,7 +26,7 @@ export function previewSolver(world,ground,n,basin,routes,mesh,layout,plan){
     return pondMask(routes.field,network,world,ground.vents)
   }
   function roads(){
-    return planner??=roadPlanner(world,(x,z)=>water?.wet(x,z)?0:elevation(x,z),channels,network)
+    return planner??=roadPlanner(world,roadHeight(world,water,inPond,elevation),channels,network)
   }
   return ({kind,p,guide,width,style,item,options},now)=>{
     if(layout.delta?.update(now))planner=null
@@ -35,7 +36,7 @@ export function previewSolver(world,ground,n,basin,routes,mesh,layout,plan){
       case 'valley':return basin.follow(guide)??[]
       case 'spring':{
         water??=ponds()
-        const points=water.wet(...p)?null:basin.trace(p,channels,water,width)
+        const points=lake(...p)?null:basin.trace(p,channels,water,width)
         return springLines(points,width,water,height,basin.ocean,world,ponds)
       }
       case 'farm':

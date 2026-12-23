@@ -86,7 +86,7 @@ test('Landforms affect real vertices and removing a brush restores the exact ter
   for(let i=0;i<7;i++){
     change(w,40,i,1)
     g.update(w,[[0,0]])
-    assert(g.base.some((h,j)=>h<=0&&base[j]>0),'pond in segment '+i)
+    assert(g.depthBelow.some((d,j)=>d>0&&base[j]>0),'pond in segment '+i)
     change(w,40,i,1,true)
   }
 })

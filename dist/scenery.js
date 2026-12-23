@@ -99,8 +99,8 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
   return displayScenery(group,models,data)
 }
 
-export function displayScenery(group,models,{parts,mills}){
-  attachInstances(group,models,parts)
+export function displayScenery(group,models,{parts,mills},ice){
+  attachInstances(group,models,parts,ice)
   return windmills(group,mills)
 }
 

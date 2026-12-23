@@ -42,7 +42,7 @@ export function farmland(w,automatic=false){
       }
       const blocked=woods(f)|f?.peaks|f?.pools
       const barren=automatic&&(id===9||id===4&&!f?.pools)
-      cell={local,blocked,open:!barren&&!sterile(w.cells?.[k])&&w.cells?.[k]!==26&&!excluded.has(id)&&(!!f||!wooded(w,k)),edges,x:xCenter,z:zCenter}
+      cell={local,blocked,open:!barren&&!sterile(w.cells?.[k])&&w.cells?.[k]!==5&&w.cells?.[k]!==26&&!excluded.has(id)&&(!!f||!wooded(w,k)),edges,x:xCenter,z:zCenter}
       cache.set(k,cell)
     }
     if(cell.blocked&(1<<segmentAt(x-cell.x,z-cell.z)))return false

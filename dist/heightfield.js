@@ -32,11 +32,10 @@ const granite=C('#a18d79'),shale=C('#61616d')
 const basalt=C('#54515b'),cinder=C('#852e22')
 const abyss=C('#103469'),reef=C('#22b7ae'),oasis=C('#35bdd0'),bank=C('#9ac556'),slate=C('#686a78')
 const sand=C('#ffdc93'), foam=C('#caf9e9'),shallows=C('#46d7cf'),sea=C('#176995'),deep=C('#17588a'),rock=C('#837e87'),snow=C('#f6ffff')
-
 // Only this layer owns the uncarved terrain. Later passes may change the
 // displayed mesh, but never write their cuts back into the source field.
 export function heightfield(pos,color){
-  const base=new Float32Array(pos.count),depthBelow=new Float32Array(pos.count)
+  const base=new Float32Array(pos.count),depthBelow=new Float32Array(pos.count),pond=new Uint8Array(pos.count),drifts=new Uint8Array(pos.count)
   const shoreRock=new Uint8Array(pos.count),shoreDepth=new Float32Array(pos.count)
   const dryColors=new Float32Array(color.array.length),arid=new Float32Array(pos.count)
   // Sample the blended soil, climate and canopy at each trunk position.
@@ -73,7 +72,7 @@ export function heightfield(pos,color){
     const amplitude=1.1+rand(q,r,seed)*1.65
     const shapeLocal=localRelief(f,x,z,seed,step,dx,dz,amplitude)
     const summits=summitPlan(world,k,q,r,detailScale,step)
-    return cells[idx(q,r)]={x,z,b,vent,summits,paints:reliefBrushes(f,x,z,seed),shapeLocal,groves:f?.groves,gaps:f?.gaps,baseId,cleared:f?.forest===false,variant:world.variants?.[k]?seed:null,...terrainGrade(shape,baseId),
+    return cells[idx(q,r)]={x,z,b,vent,summits,paints:reliefBrushes(f,x,z,seed,baseId,step),shapeLocal,groves:f?.groves,gaps:f?.gaps,baseId,cleared:f?.forest===false,variant:world.variants?.[k]?seed:null,...terrainGrade(shape,baseId),
       temperate:baseId>=23&&![26,27,29,30,33].includes(baseId),
       lowland:!water&&shape.relief<.25&&b!==15&&b!==16&&!f?.volcano,
       water,depthScale,c,dry,rim,island,scale,local:f?.relief,soil,shade,cold:frozenGround(baseId),
@@ -232,8 +231,8 @@ export function heightfield(pos,color){
     // Evaluate whole formations in map space, tapered by the same
     // displaced kernel as elevation. Adjacent strokes share a crest.
     if(dunes){
-      const wave=Math.cos(6.7*x+3.3*z+5*m+.44*rough)
-      h+=dunes/sum*(.21*(.5+.5*wave)**1.6-.036)
+      const wave=Math.cos(5.25*x+2.43*z+3.6*m+.19*rough)
+      h+=dunes/sum*(.18*(.5+.5*wave)**1.14-.036)
     }
     if(mesa){
       const t=clamp((mesa/sum-.22+.12*m)/.54)
@@ -253,7 +252,7 @@ export function heightfield(pos,color){
     treeCover[k]=clamp(forest+woodChange)
     // Coastlines reduce density without changing the soil's climate.
     const dry=land?desert/land:0,ice=land?cold/land:0
-    const swampWeight=land?wetland/land:0,open=land?grass/land:0
+    const swampWeight=Math.max(land?wetland/land:0,painted?.wetland??0),open=land?grass/land:0
     const zone=world.climate&&land?climateAt(world,x,z):null
     const polar=zone?.cold??0
     const chill=ice+(1-ice)*polar
@@ -338,13 +337,18 @@ export function heightfield(pos,color){
     rainCover[k]=jungle
     // Let the hot seams fade before reaching a neighboring summit.
     // Keep the full mask when a peak is painted on the lava field itself.
-    const crust=clamp(lavaWeight/sum)
+    const crust=clamp(lavaWeight/sum)*(1-(painted?.pool??0))*(1-.68*(painted?.drift??0))
     const exposed=clamp((h-1)*1.4)*clamp(1.65-2*crust)
     lava[k]=Math.round(255*crust*(1-exposed))
     let light=1+m*.26+rough*.09+detail*.055
     shoreRock[k]=0
     shoreDepth[k]=-h
-    if(h<=0){
+    pond[k]=painted?.wet&&h>0?1:0
+    drifts[k]=h>.05&&!pond[k]?Math.round(255*Math.max(dunes/sum,painted?.drift??0)):0
+    if(pond[k]){
+      col.copy(deep).lerp(shallows,.18+.38*(drift+frozen)+.14*rough)
+      glacial[k]=snowfield[k]=marsh[k]=lava[k]=0
+    }else if(h<=0){
       h*=1+depthChange/sum
       col.copy(sea).lerp(shallows,clamp((h+.42)*2.65)**2.2).lerp(foam,clamp((h+.063)*13))
       col.lerp(abyss,clamp((-.44-h)*5.3))
@@ -398,7 +402,7 @@ export function heightfield(pos,color){
       }
     }
     col.multiplyScalar(light)
-    depthBelow[k]=-h
+    depthBelow[k]=pond[k]?.14:-h
     base[k]=Math.max(0,h)
     if(!bedOnly)pos.setY(k,base[k])
     // Keep any overlay already applied by a bank, lake or road.
@@ -409,7 +413,6 @@ export function heightfield(pos,color){
     }
     col.toArray(dryColors,k*3)
   }
-
   // Probe settlement centers without touching the visible or worker mesh.
   function probe(w){
     cells=[];world=w;seed=w.seed
@@ -420,7 +423,6 @@ export function heightfield(pos,color){
       return base[k]
     }}
   }
-
   function update(w,changes,edited,bedOnly=false,coverChanges){
     const nextCoast=coastPlan(w)
     // Explicit Water can cover a procedurally placed islet, or cause
@@ -479,12 +481,11 @@ export function heightfield(pos,color){
         edited?.add(k)
       }
     }
-
     if(!bedOnly)pos.needsUpdate=true
     color.needsUpdate=true
     return {coast,vents:cells.filter(cell=>cell?.vent).map(cell=>cell.vent)}
   }
-  const fields={base,depthBelow,shoreDepth,shoreRock,dryColors,arid,treeCover,rainCover,frost,marsh,savanna,lava,glacial,snowfield}
+  const fields={base,depthBelow,pond,drifts,shoreDepth,shoreRock,dryColors,arid,treeCover,rainCover,frost,marsh,savanna,lava,glacial,snowfield}
   // Do not recompute the worker's vertices. Keep the original spatial
   // dependencies so the first incremental edit can remove an old ridge.
   function adopt(w,data){
