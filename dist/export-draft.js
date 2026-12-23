@@ -96,11 +96,19 @@ export function drawDraft(canvas,cache,shot,map,options){
   const {corners}=shot
   if(options.grid&&corners.every(a=>Math.abs(a.x)<100&&Math.abs(a.z)<100))
     drawGrid(c,{grid:hexLines(project,width,height,corners)},p)
-  for(const place of cache.places){
-    const q=at(place)
-    if(!q.visible)continue
-    c.beginPath();c.arc(q.x,q.y,clamp(q.scale*.23,5,place.type==='City'?16:10),0,Math.PI*2)
-    c.fillStyle=p.roof;c.fill();stroke(p.paper,2.5)
+  if(cache.places.length){
+    c.save()
+    paths(cache.coast,true);c.clip('evenodd')
+    if(cache.lakes.length){
+      paths(cache.lakes,true);c.rect(0,0,width,height);c.clip('evenodd')
+    }
+    for(const place of cache.places){
+      const q=at(place)
+      if(!q.visible)continue
+      c.beginPath();c.arc(q.x,q.y,clamp(q.scale*.23,5,place.type==='City'?16:10),0,Math.PI*2)
+      c.fillStyle=p.roof;c.fill();stroke(p.paper,2.5)
+    }
+    c.restore()
   }
   if(options.labels){
     c.font='600 23px Fraunces,Georgia,serif'

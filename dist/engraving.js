@@ -5,6 +5,7 @@ import {atlasMark,atlasTown} from './atlas-symbols.js'
 import {styles,schemes} from './map-colors.js'
 import {drawGrid,drawScale} from './print-scale.js'
 import {line,oval,trace,stroke} from './map-pen.js'
+import {clipLand,shoreLayout} from './shore-stamps.js'
 import {routeMasks} from './route-masks.js'
 import * as pen from './black-ink.js'
 import {clamp,rand,noise} from './world.js'
@@ -418,6 +419,10 @@ export function illustrate(canvas,m,p,{labels=true,frame=true,style='watercolor'
   if(mono)pen.coast(c,m,p)
   else if(atlas)atlasCoast(c,m,p,style)
   else coast(c,m,p)
+  const layout=shoreLayout(m)
+  for(const mark of m.marks)if(mark.type==='iceberg')terrainMark(c,mark,p,mono)
+  c.save()
+  clipLand(c,m)
   if(!atlas)for(const chain of m.ridges){
     c.beginPath();trace(c,chain);stroke(c,p.ink+'8a',1.6)
   }
@@ -428,16 +433,10 @@ export function illustrate(canvas,m,p,{labels=true,frame=true,style='watercolor'
   for(const mark of m.marks){
     if(mark.type==='crater'||mark.type==='ravine')cuts.push(mark)
     else if(['glacier','snowdrift','seaIce'].includes(mark.type))ground.push(mark)
-    else upright.push(mark)
+    else if(mark.type!=='iceberg')upright.push(layout.relief(mark))
   }
-  if(ground.length||cuts.length){
-    c.save();c.beginPath()
-    for(const ring of m.sea)trace(c,ring,true)
-    c.clip('evenodd')
-    for(const mark of ground)terrainMark(c,mark,p,mono,masks)
-    for(const mark of cuts)groundCut(c,mark,p,mono)
-    c.restore()
-  }
+  for(const mark of ground)terrainMark(c,mark,p,mono,masks)
+  for(const mark of cuts)groundCut(c,mark,p,mono)
   for(const mark of upright){
     if(atlas&&atlasMark(c,mark,p,style,masks))continue
     if(mono&&pen.landform(c,mark,p,masks))continue
@@ -455,9 +454,20 @@ export function illustrate(canvas,m,p,{labels=true,frame=true,style='watercolor'
       line(c,[x,y,x+d,y+d],p.ink+'88',orchard?2:.65)
     c.restore()
   }
+  c.restore()
   if(grid)drawGrid(c,m,p)
   routes(c,m,p,mono,masks)
-  for(const place of m.places)if(!atlas||!atlasTown(c,place,p,style))town(c,place,p)
+  if(m.places.length){
+    c.save();clipLand(c,m)
+    for(const place of m.places){
+      const {x,y,scale}=layout.settlement(place,style)
+      c.save();c.translate(x,y);c.scale(scale,scale)
+      const local={...place,x:0,y:0}
+      if(!atlas||!atlasTown(c,local,p,style))town(c,local,p)
+      c.restore()
+    }
+    c.restore()
+  }
   if(frame)(mono?pen.border:border)(c,m,p,style)
   const bar=scale&&drawScale(c,m,p,frame)
   if(labels)(mono?pen.lettering:lettering)(c,m,p,frame,bar,style)
