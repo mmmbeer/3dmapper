@@ -74,7 +74,7 @@ export function terrain(scene,events){
     s.uniforms.surfaceDetail={value:groundDetail()}
     s.uniforms.gridLimit=gridLimit;s.uniforms.grid=grid;s.uniforms.routes=routes
     s.vertexShader='varying vec3 land,duneNormal;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nland=transformed; duneNormal=normalMatrix*normal;')
-    s.fragmentShader='varying float bottomSand; varying vec3 land,duneNormal; uniform sampler2D routes,soils,lavaSoil,surfaceDetail;uniform float soilSize,detailScale;uniform vec2 gridLimit;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader='varying vec3 land,duneNormal; uniform sampler2D routes,soils,lavaSoil,surfaceDetail;uniform float soilSize,detailScale;uniform vec2 gridLimit;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     vec2 p=land.xz;
     // Keep grid lines and river mouths aligned with the editor's sea plane.
@@ -89,7 +89,7 @@ export function terrain(scene,events){
       .replace('#include <lights_phong_fragment>',`#include <lights_phong_fragment>
         material.specularColor+=vec3(.13,.18,.22)*iceAlpha;
         material.specularShininess=mix(material.specularShininess,39.,glacier);`)
-    bed.displace(s)
+    bed.shade(s)
   }
   const mesh=new T.Mesh(geometry,mat)
   const bed=seabed(mesh,fields,N)

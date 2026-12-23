@@ -69,7 +69,9 @@ export function sculptBed(w,n,drop,sand){
       const fade=p.mask===127?clamp(rim/.16):patchStrength(p.mask,part,dx,dz)
       const h=relief(name,u,v,t,level,warp)*fade*clamp((d-.055)/.09)
       drop[k]=clamp(d-(h>0?h*(d-.055):h),.055,.965)
-      if(name==='drifts')sand[k]=Math.max(sand[k],fade*(1-t*t))
+      // Deposit more sand on the crests. Taper it with the actual relief
+      // instead of drawing the circular extent of the brush.
+      if(name==='drifts')sand[k]=Math.max(sand[k],Math.sqrt(Math.max(0,h)*fade/.44)*(1-t*t))
     }
   })
 }

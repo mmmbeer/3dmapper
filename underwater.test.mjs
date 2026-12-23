@@ -159,3 +159,61 @@ test('Underwater strokes change rendered relief and instances without raising la
   await run(()=>land.rebuild(saved))
   assert.deepEqual(attr.floorDrop.array,floor)
 })
+
+test('Seabed reuses the wave shoreline and a seamless mipmapped material across edits',async t=>{
+  const {land,run}=setup(t),map=generate(318,'blank')
+  map.cells[k]=16
+  await run(()=>land.rebuild(map))
+  const {mesh}=land
+  const shore=mesh.geometry.attributes.bedCoast
+  assert.equal(shore,mesh.parent.getObjectByName('Ocean and lake surfaces').geometry.attributes.shore)
+  const stone=()=>shore.array.some((v,i)=>i%4===3&&v>16000)
+  assert(stone())
+  const T=await import('./dist/lib/three.module.min.js')
+  function sample(){
+    const shader={...T.ShaderLib.phong,uniforms:{}}
+    mesh.material.onBeforeCompile(shader)
+    return shader.uniforms.sediment.value
+  }
+  const tex=sample()
+  assert.equal(tex.wrapS,T.RepeatWrapping)
+  assert.equal(tex.wrapT,T.RepeatWrapping)
+  assert(tex.generateMipmaps)
+  const {data,width,height}=tex.image
+  for(let c=0;c<4;c++){
+    let seam=0,inside=0
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const i=(y*width+x)*4+c
+      const step=Math.abs(data[i]-data[i+(x===width-1?1-width:1)*4])
+      if(x===width-1)seam+=step
+      else inside+=step
+    }
+    assert(inside>0&&seam<inside*1.6/(width-1),'wrapped channel '+c)
+  }
+  map.cells[k]=31
+  await run(()=>land.rebuild(map))
+  assert(!stone())
+  assert.equal(sample(),tex)
+})
+
+test('Sand follows raised drifts and fades on their flanks without leaving a footprint after erasure',async t=>{
+  const {land,run}=setup(t),map=generate(150,'blank')
+  map.cells[k]=19
+  await run(()=>land.rebuild(map))
+  const {floorSand,floorDrop}=land.mesh.geometry.attributes
+  const baseline=floorDrop.array.slice()
+  apply(map,39)
+  assert(land.paintBed(map))
+  let crests=0,flanks=0
+  floorSand.array.forEach((sand,i)=>{
+    const rise=baseline[i]-floorDrop.array[i]
+    if(sand>.35){assert(rise>.004);crests++}
+    if(sand>0&&sand<.1)flanks++
+    if(rise<.0001)assert(sand<.1)
+  })
+  assert(crests&&flanks)
+  apply(map,39,true)
+  assert(land.paintBed(map))
+  assert(!floorSand.array.some(Boolean))
+  assert.deepEqual(floorDrop.array,baseline)
+})
