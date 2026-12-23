@@ -17,6 +17,7 @@ export const previewControls=`
       <canvas id="printDraft" aria-hidden="true" hidden></canvas>
     </div>
     ${gizmo}
+    <span role="status" id="pickHint" hidden>Choose a region on the map · Esc to cancel</span>
     <span role="status" id="proofStatus">Drawing the map…</span>
   </div>
   <div class="printViews">

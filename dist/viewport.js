@@ -1,3 +1,4 @@
+import {skyClock} from './sky-clock.js'
 import {graphics} from './graphics.js'
 import {atmosphere} from './atmosphere.js'
 import {loading} from './map-loading.js'
@@ -18,14 +19,6 @@ export function viewport(session,canvas,overlay,pen,clear){
   renderer.shadowMap.type=T.PCFShadowMap
   renderer.shadowMap.autoUpdate=false
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(32,1,.2,350)
-  scene.background=new T.Color('#237baa')
-  const sun=new T.DirectionalLight(0xfff5e0,2.32)
-  sun.position.set(-18,28,11)
-  sun.castShadow=true
-  Object.assign(sun.shadow.camera,{left:-23,right:23,top:23,bottom:-23,near:.1,far:90})
-  sun.shadow.mapSize.set(2048,2048)
-  sun.shadow.bias=-.00018;sun.shadow.normalBias=.037
-  scene.add(sun,new T.HemisphereLight(0xe3f2ff,0xa9b7d4,1.52))
   loading.advance(1)
   let progress
   const land=terrain(scene,{
@@ -45,6 +38,8 @@ export function viewport(session,canvas,overlay,pen,clear){
     }
   })
   let W,H,zoom=1,yaw=0,pitch=53*Math.PI/180,dist=40,target=new T.Vector3(),queued=null
+  const sky=skyClock(scene,renderer,session,land,()=>redraw())
+  land.mesh.material.shadowSide=T.DoubleSide
   const mobile=matchMedia('(max-width:770px),(max-height:555px)')
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
   const wind=windLayer(renderer,scene,cam)
@@ -54,6 +49,7 @@ export function viewport(session,canvas,overlay,pen,clear){
   let windTimer,shoreTimer,frame,resumeAir
   const quality=graphics(renderer,canvas,$('notice'),()=>{
     frame=null
+    sky.pause()
     stopAnimation()
     clearTimeout(shoreTimer)
     air.suspend()
@@ -80,6 +76,7 @@ export function viewport(session,canvas,overlay,pen,clear){
     if(gl.isContextLost()||loading.active&&land.pending)return
     if(land.growing&&!document.hidden)shoreTimer=setTimeout(growShore,1200)
     land.uploadRoutes(renderer)
+    sky.apply(performance.now())
     land.detail(cam,H)
     renderer.render(scene,cam)
     session.labels?.draw()
@@ -92,23 +89,33 @@ export function viewport(session,canvas,overlay,pen,clear){
       function draw(restore){
         const time=animate?performance.now()/1000:0
         const running=air.update(time)
-        if(!captured&&(animate||base&&session.map.atmosphere?.activity!==0&&!session.drag&&!land.pending)){wind.capture();captured=true}
+        if(!captured&&(animate||sky.cycling||base&&session.map.atmosphere?.activity!==0&&!session.drag&&!land.pending)){wind.capture();captured=true}
         wind.draw(motion,time,restore)
-        if(animate&&(base||running)){
+        if((animate&&(base||running))||sky.cycling){
           frame=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
-          windTimer=setTimeout(tick,base?quality.interval:air.interval)
+          const delay=animate&&(base||running)?(base?quality.interval:air.interval):Math.max(40,sky.due-performance.now())
+          windTimer=setTimeout(tick,delay)
         }
       }
       function tick(){
-        if(queued!==null||motion!==land.motion||document.hidden||reducedMotion.matches)return stopAnimation()
+        if(queued!==null||motion!==land.motion||document.hidden||(!sky.cycling&&reducedMotion.matches))return stopAnimation()
         if(frame&&gl.clientWaitSync(frame,0,0)===gl.TIMEOUT_EXPIRED){
           windTimer=setTimeout(tick,16)
           return
         }
         stopAnimation()
-        if(!gl.isContextLost())draw(true)
+        if(gl.isContextLost())return
+        // Refresh the cached landscape only when the light moves. Keep
+        // the existing activity survey, geometry and GPU fence in use.
+        const now=performance.now()
+        const relight=sky.cycling&&now>=sky.due&&!session.drag&&!land.pending&&sky.apply(now)
+        if(relight){
+          renderer.render(scene,cam)
+          captured=false
+        }
+        draw(!relight)
       }
-      if(base)draw(false)
+      if(base||sky.cycling)draw(false)
       resumeAir=()=>air.prepare(H,mobile.matches,!animate,()=>{
         if(!frame&&queued===null&&motion===land.motion&&!gl.isContextLost())draw(captured)
       })
@@ -117,7 +124,7 @@ export function viewport(session,canvas,overlay,pen,clear){
     if(loading.active&&!land.pending)loading.finish()
   }
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){stopAnimation();air.suspend()}else redraw()
+    if(document.hidden){sky.pause();stopAnimation();air.suspend()}else redraw()
   })
   // A held brush or camera gesture can outlive the most recent render.
   canvas.addEventListener('pointerdown',()=>air.suspend())
@@ -155,7 +162,7 @@ export function viewport(session,canvas,overlay,pen,clear){
     // The completed worker result requests one shadow pass. Leave
     // navigation and interactive brush previews responsive in between.
     if(shadows&&land.pending)return
-    if(shadows)renderer.shadowMap.needsUpdate=true
+    if(shadows)sky.invalidate()
     if(queued===null)queued=requestAnimationFrame(()=>{queued=null;render()})
   }
   function camera(refresh=true){
@@ -238,5 +245,5 @@ export function viewport(session,canvas,overlay,pen,clear){
       camera()
     }else {clear();redraw()}
   }
-  return {atmosphereHover:air.hover,loading,land,cam,printImage,redraw,render,reset,resize,changeZoom,pan,rotate,hit,mobile,north,pinchView,wheel,get W(){return W},get H(){return H}}
+  return {sky,atmosphereHover:air.hover,loading,land,cam,printImage,redraw,render,reset,resize,changeZoom,pan,rotate,hit,mobile,north,pinchView,wheel,get W(){return W},get H(){return H}}
 }

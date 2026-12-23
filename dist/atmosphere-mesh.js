@@ -1,3 +1,4 @@
+import {skyTint} from './sunlight.js'
 import * as T from './lib/three.module.min.js'
 
 // One reusable stream for articulated silhouettes, ribbons and particles.
@@ -13,6 +14,7 @@ export function stream(name,moving=true,triangles=moving?5120:18000){
   geo.setAttribute('position',xyz)
   geo.setAttribute('color',rgba)
   const mat=new T.MeshBasicMaterial({side:T.DoubleSide,transparent:moving,depthWrite:!moving,vertexColors:true})
+  mat.color=skyTint.value
   mat.forceSinglePass=true
   const mesh=new T.Mesh(geo,mat)
   mesh.name=name

@@ -73,7 +73,7 @@ export function mapStore(session,mode,view,overlay,select){
     else if(change)view.land.replay(w,change)
     else view.land.rebuild(session.map)
     if(mode.tool==='Label'&&!session.drag)select('Label')
-    if(change?.layer==='metadata'){session.labels?.draw();if(change.atmosphere)view.redraw();return}
+    if(change?.layer==='metadata'){session.labels?.draw();if(change.atmosphere||change.sun)view.redraw();return}
     view.redraw(true);overlay.clear()
     if((mode.tool==='Road'||mode.moving())&&!session.drag)select(mode.tool)
   }

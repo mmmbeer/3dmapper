@@ -23,5 +23,8 @@ export function historyChange(previous,next){
   next.villages=previous.villages
   if(!equal(previous.rural,next.rural)||!equal(previous.moves,next.moves))return {layer:'places'}
   if(previous.rural)next.rural=previous.rural
-  return {layer:'metadata',...(!equal(previous.atmosphere,next.atmosphere)?{atmosphere:true}:{})}
+  const change={layer:'metadata'}
+  if(!equal(previous.sun,next.sun))change.sun=true
+  if(!equal(previous.atmosphere,next.atmosphere))change.atmosphere=true
+  return change
 }

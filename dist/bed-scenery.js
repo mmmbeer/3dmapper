@@ -4,39 +4,17 @@ import {segmentAt} from './segments.js'
 import {landscapeScale} from './scale.js'
 import {root,clamp,noise} from './world.js'
 import {instanceBatch} from './instances.js'
+import {forms,kelpAt,kelpGeometry,kelpMaterial} from './kelp.js'
 
-// A tuft consists of curved, tapering blades. Share the same mesh for every
-// holdfast and move only the upper fronds in the current.
-function fronds(){
-  const xyz=[],colors=[],indices=[]
-  for(let j=0;j<7;j++){
-    const angle=j*2.4,h=1-.07*j,c=Math.cos(angle),s=Math.sin(angle)
-    for(let i=0;i<=8;i++){
-      const t=i/8,y=h*t,r=t*(.15+j*.095)+.1*Math.sin(7*t+j)*t
-      const width=.035+.136*Math.sin(Math.PI*t)**.67
-      const n=xyz.length/3
-      for(const side of [-1,1]){
-        xyz.push(c*r-s*side*width,y,s*r+c*side*width)
-        colors.push(.33+t*.87,.53+t*.74,.55+t*.29)
-      }
-      if(i)indices.push(n-2,n-1,n,n,n-1,n+1)
-    }
-  }
-  const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
-  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  geo.setIndex(indices)
-  geo.computeVertexNormals()
-  return geo
-}
-const shapes={kelp:fronds(),columns:new T.CylinderGeometry(.74,1,1,6).translate(0,.5,0),boulders:new T.DodecahedronGeometry(1)}
+const kelpShapes=forms.map((_,i)=>kelpGeometry(i))
+const shapes={columns:new T.CylinderGeometry(.74,1,1,6).translate(0,.5,0),boulders:new T.DodecahedronGeometry(1)}
 const labels={kelp:'Kelp forest',columns:'Submerged pillars',boulders:'Submerged boulders'}
-const colors={kelp:[0x4eb077,0x95b842,0x5aa454,0x428c46],columns:[0x57858a,0x557582,0x63878a],boulders:[0x70999a,0x497788,0x617979]}
+const colors={columns:[0x57858a,0x557582,0x63878a],boulders:[0x70999a,0x497788,0x617979]}
 
 export function seafloorSites(w,depth,blocked){
   const placed=new Map(),scale=clamp(landscapeScale(w).size,.65,1.2)
   bedPatches(w,({name,x,z,cx,cz,roll,seed,size,segment,mask,level,k})=>{
-    if(!Object.hasOwn(shapes,name))return
+    if(!Object.hasOwn(labels,name))return
     const kelp=name==='kelp',columns=name==='columns'
     const count=kelp?[0,16,35,62][level]:columns?12:[0,7,15,24][level]
     const limit=Math.ceil(count*(segment===undefined?1:.19)/scale)
@@ -44,21 +22,39 @@ export function seafloorSites(w,depth,blocked){
     let used=0
     for(let j=0;j<limit*12&&used<limit;j++){
       const a=roll(j*8+4)*6.2832,d=size*Math.sqrt(roll(j*8+5))*(columns?.73:1)
-      const u=x+Math.cos(a)*d,v=z+Math.sin(a)*d
+      // Grow most shoots beside a nearby holdfast. Occasional independent
+      // recruits start new clumps, leaving winding channels of open sand.
+      let u=x+Math.cos(a)*d,v=z+Math.sin(a)*d
+      if(kelp&&group.length>start&&roll(50000+j*3)<(segment===undefined?.68:.47)){
+        const parent=group[start+Math.floor(roll(50001+j*3)*(group.length-start))]
+        const reach=(.075+.12*roll(50002+j*3))*scale
+        u=parent.x+Math.cos(a)*reach
+        v=parent.z+Math.sin(a)*reach
+      }
       if(segment!==undefined&&segmentAt(u-cx,v-cz)!==segment)continue
-      const radius=(kelp?.045:columns?.055:.078)*(.59+roll(j*8+6))*scale*(segment===undefined?1:.8)
+      const bed=depth(u,v)
+      if(bed<.09)continue
+      if(kelp&&j>2){
+        const stand=noise(u*1.7,v*1.7,w.seed+731)*.48+noise(u*3.7,v*3.7,seed)*.52
+        if(stand<.36+.25*clamp(bed-.3)&&(segment===undefined||j<20))continue
+      }
+      const plant=kelp?kelpAt(w,u,v,bed,seed,j):null
+      const radius=(kelp?.082*plant.width:columns?.055:.078)*(.59+roll(j*8+6))*scale*(segment===undefined?1:.8)
       const dx=Math.abs(u-cx),dz=Math.abs(v-cz)
       if(Math.max(dx,.5*(dx+root*dz))+radius>root/2)continue
-      const bed=depth(u,v)
-      if(bed<.09||blocked(u,v,radius))continue
-      if(kelp&&j>2&&noise(u*3,v*3,seed)<.39+.35*clamp(bed-.3))continue
-      if(group.some(p=>(p.x-u)**2+(p.z-v)**2<(.79*(radius+p.radius))**2))continue
+      if(blocked(u,v,radius))continue
+      if(group.some(p=>{
+        const gap=kelp&&p.name==='kelp'?.54:.79
+        return (p.x-u)**2+(p.z-v)**2<(gap*(radius+p.radius))**2
+      }))continue
       const room=bed-.044
-      const height=kelp?room*(.48+roll(j*8+7)*.49):
+      const height=kelp?room*plant.rise:
         Math.min(room,columns?(.15+.12*level)*(.48+.7*roll(j*8+7)):radius*(.66+.82*roll(j*8+7)))
       const palette=colors[name]
-      const color=palette[Math.floor(roll(j*8+8)*palette.length)]
-      group.push({name,x:u,z:v,radius,bed,height,color,angle:roll(j*8+9)*6.2832})
+      const color=plant?.color??palette[Math.floor(roll(j*8+8)*palette.length)]
+      const site={name,x:u,z:v,radius,bed,height,color,angle:roll(j*8+9)*6.2832}
+      if(plant){site.form=plant.kind;site.aspect=plant.aspect}
+      group.push(site)
       used+=kelp?1+2.6*clamp(bed-.35):1
     }
     // Thin after sampling so cutting out a segment leaves the other plants in place.
@@ -75,33 +71,35 @@ export function bedScenery(scene){
   group.name='Seafloor features'
   scene.add(group)
   const stone=new T.MeshPhongMaterial({flatShading:true,specular:0})
-  const blade=new T.MeshPhongMaterial({side:T.DoubleSide,depthWrite:false,vertexColors:true,specular:0})
-  blade.onBeforeCompile=s=>{
-    s.uniforms.currentTime=time
-    s.vertexShader='uniform float currentTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      float phase=currentTime*1.32+dot(instanceMatrix[3].xz,vec2(3.4,1.7));
-      transformed.xz+=position.y*position.y*vec2(.47*sin(phase+position.y),.27*cos(phase));`)
-  }
+  const blade=kelpMaterial(time)
+  const forest=new T.Group()
+  forest.name=labels.kelp
   function refresh(sites){
+    for(const mesh of forest.children)mesh.dispose()
+    forest.clear()
+    group.remove(forest)
     for(const mesh of group.children)mesh.dispose()
     group.clear()
     const batch=instanceBatch()
     for(const list of sites.values())for(const p of list){
       const {name,x,z,radius:r,bed,height:h,angle,color}=p
-      if(name==='boulders')batch.place(name,color,x,-bed,z,r,h,.83*r,angle)
+      if(name==='kelp')batch.place(p.form,color,x,-bed-.012,z,r,h+.012,r*p.aspect,angle)
+      else if(name==='boulders')batch.place(name,color,x,-bed,z,r,h,.83*r,angle)
       else batch.place(name,color,x,-bed-.018,z,r,h+.018,r,angle)
     }
     for(const [key,{matrices,colors,count}] of batch.parts){
-      const mesh=new T.InstancedMesh(shapes[key],key==='kelp'?blade:stone,0)
-      mesh.name=labels[key]
-      if(key==='kelp')mesh.layers.set(1)
+      const plant=typeof key==='number'
+      const mesh=new T.InstancedMesh(plant?kelpShapes[key]:shapes[key],plant?blade:stone,0)
+      mesh.name=plant?forms[key].name:labels[key]
+      if(plant)mesh.layers.set(1)
       mesh.instanceMatrix=new T.InstancedBufferAttribute(matrices.subarray(0,count*16),16)
       mesh.instanceColor=new T.InstancedBufferAttribute(colors.subarray(0,count*3),3)
       mesh.count=count
       mesh.receiveShadow=true
-      group.add(mesh)
+      if(plant)forest.add(mesh)
+      else group.add(mesh)
     }
+    if(forest.children.length)group.add(forest)
   }
   return {refresh,update(t){time.value=t}}
 }

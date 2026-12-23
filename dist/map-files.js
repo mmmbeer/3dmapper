@@ -1,5 +1,6 @@
 import {hasScans} from './optional-corals.js'
 import {birds} from './optional-birds.js'
+import {sunPanel,bindSun} from './sun-panel.js'
 import {atmospherePanel,bindAtmosphere,readAtmosphere} from './atmosphere-settings.js'
 import {historyChange} from './history-change.js'
 import {regionalExport,imageExport} from './regional-export.js'
@@ -35,13 +36,15 @@ function settingsTabs(map,first='',last=''){
     <button type="button" role="tab" aria-selected="true" id="mapTab" aria-controls="mapPanel">Map</button>
     <button type="button" role="tab" aria-selected="false" id="climateTab" aria-controls="climatePanel" tabindex="-1">Climate</button>
     <button type="button" role="tab" aria-selected="false" id="atmosphereTab" aria-controls="atmospherePanel" tabindex="-1">Atmosphere</button>
+    <button type="button" role="tab" aria-selected="false" id="sunTab" aria-controls="sunPanel" tabindex="-1">Sun</button>
   </div>
   <div role="tabpanel" id="mapPanel" aria-labelledby="mapTab">${first}${scaleField(map)}${last}</div>
   <div role="tabpanel" id="climatePanel" aria-labelledby="climateTab" hidden>${climatePanel(map.climate)}</div>
-  <div role="tabpanel" id="atmospherePanel" aria-labelledby="atmosphereTab" hidden>${atmospherePanel(map.atmosphere)}</div>`
+  <div role="tabpanel" id="atmospherePanel" aria-labelledby="atmosphereTab" hidden>${atmospherePanel(map.atmosphere)}</div>
+  <div role="tabpanel" id="sunPanel" aria-labelledby="sunTab" hidden>${sunPanel}</div>`
 }
-function bindSettings(getMap,climate=false){
-  const tabs=[$('mapTab'),$('climateTab'),$('atmosphereTab')]
+function bindSettings(getMap){
+  const tabs=[$('mapTab'),$('climateTab'),$('atmosphereTab'),$('sunTab')]
   bindAtmosphere()
   function show(selected,focus=true){
     for(const tab of tabs){
@@ -61,7 +64,6 @@ function bindSettings(getMap,climate=false){
     }
   }
   $('mapPanel').addEventListener('invalid',()=>show(tabs[0],false),true)
-  if(climate)show(tabs[1])
   return bindClimate(getMap)
 }
 function readScale(map){
@@ -97,19 +99,23 @@ export function bindFiles(session,view,store,canvas,select){
     modal('Rename map',nameField,'Save',()=>{const prev=store.snapshot();session.map.name=$('mapName').value.trim();store.commit(prev)})
     $('mapName').value=session.map.name;$('mapName').select()
   }
-  function openSettings(climate=false){
+  function openSettings(sun=false){
     modal('Map settings',settingsTabs(session.map),'Apply settings',()=>{
       const before=store.snapshot(),climate=readClimate(),previous={...session.map}
       const resized=(session.map.gridSize??'standard')!==$('gridSize').value
       if(resized&&!setGrid(session.map,$('gridSize').value))return false
       readScale(session.map)
+      saveSun(session.map)
       if(climate)session.map.climate=climate
       else delete session.map.climate
       const current=store.snapshot()
       if(before!==current){store.restore(session.map,false,historyChange(previous,session.map));store.commit(before,current);if(resized)view.reset()}
     })
-    bindSettings(()=>session.map,climate)
+    const saveSun=bindSun(session.map,view.sky)
+    bindSettings(()=>session.map)
+    if(sun)$('sunTab').click()
   }
+  $('sunButton').onclick=()=>openSettings(true)
   $('mapSettings').onclick=()=>openSettings()
   $('scale').onclick=()=>openSettings()
   const replaceHint='<p>This replaces the current map in this browser. Export a map file first to keep a separate copy.</p>'
@@ -118,10 +124,12 @@ export function bindFiles(session,view,store,canvas,select){
     let next=generate(seed,'blank')
     modal('New map',settingsTabs(next,nameField,'<label>Starting terrain<select id="kind"><option value="blank">Open water</option><option value="island">Random island</option><option value="archipelago">Archipelago</option></select></label>')+replaceHint,'Create map',()=>{
       readScale(next)
+      saveSun(next)
       const c=readClimate()
       if(c)next.climate=c
       next.name=$('mapName').value.trim();store.replace(next,$('kind').value!=='blank');select('Terrain')
     })
+    const saveSun=bindSun(next)
     const update=bindSettings(()=>next)
     $('gridSize').onchange=$('kind').onchange=()=>{next=generate(seed,$('kind').value,$('gridSize').value);update()}
     $('mapName').value='Untitled map';$('mapName').select()
@@ -178,6 +186,7 @@ export function bindFiles(session,view,store,canvas,select){
       ['waves','Ice','Choose Ice in Water to paint flat frozen water. Join hexes to form an ice sheet. Paint Water to reopen a channel.'],
       ['waves','Icebergs','In Water or Features, select Icebergs and choose a shape and quantity. Paint over water. Repeat to rearrange or use Remove to clear the ice.'],
       ['mountain','Lava flows','Hover over Volcano or press and hold to set the maximum number of downhill flows.'],
+      ['layers','Sun','Use the sun button to set a time, run a day and night cycle or drag the sun to a custom position. Pause the cycle to keep the current time. Map images use the current lighting. Software rendering supports terrain shadows only.'],
       ['layers','Atmosphere','Open Map settings to change activity and wind. Match activity shows up to 3 birds on Subtle, 5 on Standard and 8 on Lively. Low animation quality limits these to 2, 3 and 4. Choose Minimal for one bird. Zoom in to see resting birds, including penguins on snow and ice. Hover over rainforest to startle a pair of parrots. Choose Off under Birds to hide them.'],
       ['layers','Climate','Open Map settings next to the map name. Select Climate to set the equator and polar zones in rows from the map center.']
     ])}

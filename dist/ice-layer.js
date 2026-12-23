@@ -1,3 +1,4 @@
+import {skyTint,skyDirection,skyGlint} from './sunlight.js'
 import * as T from './lib/three.module.min.js'
 import {sampleGrid} from './generation-core.js'
 import {swellShader} from './water-shader.js'
@@ -38,6 +39,7 @@ const vertexShader=`
   }`
 
 const fragmentShader=`
+  uniform vec3 skyTint,skyDirection; uniform float skyGlint;
   uniform sampler2D ripples;
   uniform float seconds;
   varying vec3 surfacePoint;
@@ -46,10 +48,10 @@ const fragmentShader=`
   void main(){
     vec3 N=normalize(cross(dFdx(surfacePoint),dFdy(surfacePoint)));
     vec3 view=normalize(cameraPosition-surfacePoint);
-    vec3 light=normalize(vec3(-18.,28.,11.));
-    float sun=max(0.,dot(N,light));
+    vec3 light=skyDirection;
+    float sun=skyGlint*max(0.,dot(N,light));
     float rim=pow(1.-clamp(dot(N,view),0.,1.),3.);
-    float shine=pow(max(0.,dot(N,normalize(light+view))),39.);
+    float shine=skyGlint*pow(max(0.,dot(N,normalize(light+view))),39.);
     vec3 ice=tint*(.65+.56*sun);
     float alpha;
     #ifdef UNDERWATER
@@ -67,7 +69,7 @@ const fragmentShader=`
       ice+=vec3(.15,.21,.24)*rim+vec3(.09,.13,.16)*shine;
       alpha=mix(.72,.96,snow)+.045*rim;
     #endif
-    gl_FragColor=vec4(ice,alpha);
+    gl_FragColor=vec4(ice*skyTint,alpha);
     #include <colorspace_fragment>
   }`
 
@@ -77,7 +79,7 @@ export function iceLayer(water,n){
   const {seconds,ripples}=water.material.uniforms
   const {depthBelow,connected,shore,exposure}=water.geometry.attributes
   const materials=[true,false].map(under=>new T.ShaderMaterial({
-    uniforms:{seconds,ripples},defines:under?{UNDERWATER:1}:{},
+    uniforms:{seconds,ripples,skyTint,skyDirection,skyGlint},defines:under?{UNDERWATER:1}:{},
     transparent:true,depthWrite:false,vertexColors:true,vertexShader,fragmentShader
   }))
   const batches=new Set()
