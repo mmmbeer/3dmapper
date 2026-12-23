@@ -236,3 +236,15 @@ dialog[aria-busy=true] .printOptions{pointer-events:none;opacity:.6}
 #climatePanel .zone>label{padding:8px 10px}
 #climatePanel .latitude{margin-bottom:6px}
 @media(max-width:390px){.scaleRow label{font-size:.8125rem}.scaleRow{gap:8px}}
+
+.airChoices{margin:10px 0 14px;border-block:1px solid var(--line)}
+.airChoices label{display:flex;align-items:center;gap:12px;padding:7px 2px;margin:0;cursor:pointer;color:var(--ink);font-weight:600;font-size:.91rem}
+.airChoices input[type=checkbox]{flex:none;width:17px;height:17px;margin:0;accent-color:var(--hot);cursor:pointer}
+.airChoices small,.airNote{display:block;font-weight:400;font-size:.77rem;color:var(--muted);line-height:1.35}
+.airNote{margin-top:12px}
+#atmospherePanel label:has(:disabled){opacity:.55}
+#atmospherePanel select{margin-bottom:0}
+@media(max-width:390px){.settingsTabs button{font-size:.77rem;padding-inline:1px}#atmospherePanel .scaleRow{gap:7px}#atmospherePanel select{padding-inline:5px}}
+
+.birdCredits a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.birdCredits a:hover,.birdCredits a:focus-visible{color:#ffd2a1}

@@ -1,6 +1,7 @@
 import {schemes} from './map-colors.js'
 import {drawGrid,drawScale} from './print-scale.js'
 import {line,oval,trace,stroke} from './map-pen.js'
+import {routeMasks} from './route-masks.js'
 import * as pen from './black-ink.js'
 import {clamp,rand,noise} from './world.js'
 
@@ -71,7 +72,7 @@ function coast(c,m,p){
   c.restore()
 }
 
-function mountain(c,m,p){
+function mountain(c,m,p,masks){
   const {size,rise,s,type,snow}=m,{ink,paper}=p
   const vent=type==='volcano'
   const r=i=>rand(s,i,305)
@@ -92,7 +93,9 @@ function mountain(c,m,p){
   fill.addColorStop(0,snow?p.snow:mix(paper,p.stone,.15))
   fill.addColorStop(.7,snow?mix(p.snow,paper,.42):paper)
   fill.addColorStop(1,paper+'00')
-  line(c,[...left,...side],null,0,fill)
+  const outline=[...left,...side]
+  masks.add(c,m,outline)
+  line(c,outline,null,0,fill)
   line(c,[...mid,...side],null,0,(snow?mix(p.snow,p.stone,.3):mix(paper,p.stone,.48))+'ce')
   line(c,left,ink,lw);line(c,side,ink,lw*1.25)
   line(c,mid,ink,lw*.73)
@@ -112,9 +115,9 @@ function mountain(c,m,p){
   }else if(snow)line(c,[...left.slice(6,8),x-w*.09,-h*.82,x,-h*.67,x+w*.09,-h*.81,...right[3]],ink+'c5',lw*.58)
 }
 
-function terrainMark(c,m,p,mono){
+function terrainMark(c,m,p,mono,masks){
   c.save();c.translate(m.x,m.y)
-  if(m.rise){mountain(c,m,p);c.restore();return}
+  if(m.rise){mountain(c,m,p,masks);c.restore();return}
   const {size,type,s}=m,{ink,paper}=p
   const forest=type==='grass'?p.grass:type==='bog'||type==='reeds'?p.marsh:p.forest
   const r=i=>rand(i,s,1703)
@@ -123,8 +126,21 @@ function terrainMark(c,m,p,mono){
   if(r(3)>.5)c.scale(-1,1)
   const pen=clamp(21/size,.54,1.45)
   const draw=(points,fill,w=1,color=ink)=>line(c,points,color,w*pen,fill)
+  const body=(points,fill,w)=>{
+    masks.add(c,m,points)
+    draw(points,fill,w)
+  }
   const arc=(x,y,w,h,fill)=>oval(c,x,y,w,h,fill,ink,pen)
   switch(type){
+    case 'seaIce':{
+      const edge=mono?ink:mix(p.river,ink,.31)
+      c.rotate((r(8)-.5)*1.65)
+      const x=6*r(2)-3,y=6*r(6)-3
+      draw([-10,y+2,-5,y-1,x,0,4,-1-r(9)*4,10,-2],null,.59,edge)
+      if(r(4)>.18)draw([x,0,x+1,3,3+5*r(10),5],null,.45,edge)
+      if(r(5)>.46)draw([-8,4,-5,3,-3,3],null,.44,edge)
+      break
+    }
     case 'snowdrift':{
       const y=-1.4-r(7)*1.8
       c.beginPath();c.moveTo(-11,0);c.bezierCurveTo(-6,y,1,y,9,y+.9)
@@ -163,38 +179,46 @@ function terrainMark(c,m,p,mono){
     }
     case 'oak':case 'thicket':{
       const a=1.8*r(6)
-      draw([-6,0,-1,-1,-1,-9,1,-8,1,0,4,0],paper)
-      c.beginPath()
-      c.moveTo(-6,-6);c.bezierCurveTo(-11,-8,-8,-14,-6,-14)
-      c.bezierCurveTo(-7,-18,-2,-20-a,1,-18-a)
-      c.bezierCurveTo(5,-21,8,-16,7,-13)
-      c.bezierCurveTo(12,-10,8,-4,4,-5)
-      c.quadraticCurveTo(1,-3,-2,-5);c.quadraticCurveTo(-5,-4,-6,-6)
+      body([-6,0,-1,-1,-1,-9,1,-8,1,0,4,0],paper)
+      const canopy=c=>{
+        c.moveTo(-6,-6);c.bezierCurveTo(-11,-8,-8,-14,-6,-14)
+        c.bezierCurveTo(-7,-18,-2,-20-a,1,-18-a)
+        c.bezierCurveTo(5,-21,8,-16,7,-13)
+        c.bezierCurveTo(12,-10,8,-4,4,-5)
+        c.quadraticCurveTo(1,-3,-2,-5);c.quadraticCurveTo(-5,-4,-6,-6)
+      }
+      masks.add(c,m,canopy)
+      c.beginPath();canopy(c)
       c.fillStyle=tint;c.fill();stroke(c,ink,pen)
       draw([-6,-11,-5,-14,-2,-16],null,1.5,pale)
       draw([1,-7,3,-9,4,-8,6,-11],null,.75)
       break
     }
     case 'pine':
-      draw([-4,0,0,-1,0,-10,1,0,4,0],paper)
-      draw([0,-21,-4,-13,-2,-14,-6,-8,-3,-9,-7,-4,-1,-5,0,-4,7,-4,3,-10,5,-9,2,-14,4,-13,0,-21],tint)
+      body([-4,0,0,-1,0,-10,1,0,4,0],paper)
+      body([0,-21,-4,-13,-2,-14,-6,-8,-3,-9,-7,-4,-1,-5,0,-4,7,-4,3,-10,5,-9,2,-14,4,-13,0,-21],tint)
       draw([0,-18,0,-13,2,-11,0,-12,0,-9,4,-6],null,.76)
       break
     case 'palms':case 'deadwood':
-      draw([-2,0,0,-9,-2,-15,1,-10,0,0],paper)
-      draw([-9,-10,-7,-15,-1,-14,-5,-19,-1,-17,0,-14,5,-19,3,-15,8,-15,10,-11,4,-13,1,-13,5,-9,0,-12,-3,-9,-2,-13,-6,-12,-9,-10],type==='palms'?tint:paper,.8)
+      body([-2,0,0,-9,-2,-15,1,-10,0,0],paper)
+      body([-9,-10,-7,-15,-1,-14,-5,-19,-1,-17,0,-14,5,-19,3,-15,8,-15,10,-11,4,-13,1,-13,5,-9,0,-12,-3,-9,-2,-13,-6,-12,-9,-10],type==='palms'?tint:paper,.8)
       break
-    case 'hill':case 'drifts':
-      c.beginPath();c.moveTo(-13,0);c.bezierCurveTo(-5,-1,-5,-10,2,-9);c.quadraticCurveTo(7,-9,13,-1)
+    case 'hill':case 'drifts':{
+      const hill=c=>{
+        c.moveTo(-13,0);c.bezierCurveTo(-5,-1,-5,-10,2,-9);c.quadraticCurveTo(7,-9,13,-1)
+      }
+      masks.add(c,m,hill)
+      c.beginPath();hill(c)
       c.fillStyle=m.snow?p.snow:mix(paper,type==='hill'?p.hill:p.sand,.33);c.fill();stroke(c,ink,pen)
       for(let j=0;j<5;j++)draw([j*1.7,-7+j*.75,j*1.9+2,-4+j*.58],null,.56)
       break
+    }
     case 'ridge':case 'ice':case 'rock':case 'boulders':
-      draw([-13,0,-7,-4,-5,-9,-3,-7,1,-14,6,-5,7,-7,11,-1],type==='ice'&&!mono?p.snow:paper)
+      body([-13,0,-7,-4,-5,-9,-3,-7,1,-14,6,-5,7,-7,11,-1],type==='ice'&&!mono?p.snow:paper)
       draw([1,-14,0,-8,3,-5,4,-1,6,0,2,-10],mix(paper,p.stone,.32),.65)
       break
     case 'mesa':case 'columns':
-      draw([-12,0,-9,-4,-8,-12,-5,-14,6,-13,7,-9,9,-3,12,-1],paper)
+      body([-12,0,-9,-4,-8,-12,-5,-14,6,-13,7,-9,9,-3,12,-1],paper)
       draw([-8,-12,-4,-10,7,-11,6,-4,7,-1,-5,-2,-7,-4,-6,-10],mix(paper,p.stone,.24),.7)
       for(let i=0;i<5;i++)draw([i,-10,i+.8,-4+r(i)*2],null,.5)
       break
@@ -228,7 +252,17 @@ function town(c,m,p){
     if(tower)draw([0,-h-11,0,-h-17,8,-h-15,0,-h-13],road,.7)
     c.restore()
   }
-  if(large){
+  if(type==='beacon'){
+    draw([-7,2,-4,-16,4,-16,7,2,-7,2],paper)
+    draw([-6,-7,6,-7,5,-11,-5,-11,-6,-7],road)
+    draw([-5,-16,-5,-22,5,-22,5,-16,-5,-16],paper)
+    draw([-7,-22,0,-28,7,-22,-7,-22],road)
+    for(const d of [-1,1])draw([7*d,-19,15*d,-20])
+  }else if(type==='watermill'){
+    house(-4,0,10)
+    oval(c,6,-3,6,6,ink);oval(c,6,-3,4,4,paper)
+    draw([1,-3,11,-3]);draw([6,-8,6,2])
+  }else if(large){
     house(0,-3,city||castle?17:11,true)
     house(-11,0,castle?14:8);house(10,1,castle?12:8)
     if(walled||castle||fort){
@@ -247,7 +281,7 @@ function town(c,m,p){
   c.restore()
 }
 
-function routes(c,m,p,mono){
+function routes(c,m,p,mono,masks){
   for(const flow of m.lava){
     c.beginPath();trace(c,flow);stroke(c,p.ink,6);stroke(c,mono?p.paper:p.lava,3)
   }
@@ -261,31 +295,49 @@ function routes(c,m,p,mono){
   c.clip('evenodd')
   const bands=mono?[[p.paper,2.4],[p.ink,0],[p.paper,-3.2]]:
     [[p.paper,1.8],[p.river,0],[mix(p.river,p.paper,.56),-2.5]]
+  const reaches=m.rivers.flatMap(({a,b,size})=>
+    masks.behind(a,b,size/2+1.2).map(part=>({...part,size})))
   for(const [color,extra] of bands){
-    for(const {a,b,size} of m.rivers){
+    for(const {a,b,size,cover} of reaches){
       if(extra<0&&size<(mono?5:4))continue
       const w=extra<0&&!mono?size*.34:size+extra
+      c.save();masks.clip(c,cover)
       line(c,[a.x,a.y,b.x,b.y],color,w)
+      c.restore()
     }
   }
   c.restore()
   for(const {points,kind,size} of m.roads){
-    c.beginPath();trace(c,points)
-    stroke(c,p.paper,size+2.3)
-    if(kind!=='stone')c.setLineDash(kind==='trail'?[1,5]:[size*1.62,size*1.25])
-    stroke(c,p.road,mono?size*.79:size)
-    c.setLineDash([])
-    if(kind==='stone')stroke(c,p.paper,size*.47)
+    const runs=masks.road(points,size/2+1.15)
+    const dash=kind==='trail'?[1,5]:[size*1.62,size*1.25]
+    function paint(color,w,dashed=false){
+      for(const run of runs){
+        c.save();masks.clip(c,run.cover)
+        c.beginPath();trace(c,run.points)
+        if(dashed){
+          c.setLineDash(dash)
+          c.lineDashOffset=run.distance
+        }
+        stroke(c,color,w)
+        c.restore()
+      }
+    }
+    paint(p.paper,size+2.3)
+    paint(p.road,mono?size*.79:size,kind!=='stone')
+    if(kind==='stone')paint(p.paper,size*.47)
   }
   for(const [a,b] of m.bridges){
     if(!a.visible||!b.visible)continue
-    const k=clamp(a.scale*.13,6,23)
-    c.save();c.translate(a.x,a.y);c.rotate(Math.atan2(b.y-a.y,b.x-a.x))
-    const d=Math.hypot(b.y-a.y,b.x-a.x)
-    line(c,[0,0,d,0],p.paper,k)
-    for(const y of [-k*.5,k*.5])line(c,[0,y,d,y],p.bridge,1.4)
-    for(let i=1;i<d;i+=Math.max(3,d/14))line(c,[i,-k*.5,i,k*.5],p.bridge,.7)
-    c.restore()
+    const k=clamp(a.scale*.13,6,23),d=Math.hypot(b.y-a.y,b.x-a.x)
+    for(const part of masks.behind(a,b,k*.5+1)){
+      c.save();masks.clip(c,part.cover)
+      c.translate(a.x,a.y);c.rotate(Math.atan2(b.y-a.y,b.x-a.x))
+      const start=Math.hypot(part.a.x-a.x,part.a.y-a.y),end=Math.hypot(part.b.x-a.x,part.b.y-a.y)
+      line(c,[start,0,end,0],p.paper,k)
+      for(const y of [-k*.5,k*.5])line(c,[start,y,end,y],p.bridge,1.4)
+      for(let i=1;i<end;i+=Math.max(3,d/14))if(i>=start)line(c,[i,-k*.5,i,k*.5],p.bridge,.7)
+      c.restore()
+    }
   }
 }
 
@@ -355,9 +407,10 @@ export function illustrate(canvas,m,p,{labels=true,frame=true,style='watercolor'
   for(const chain of m.ridges){
     c.beginPath();trace(c,chain);stroke(c,p.ink+'8a',1.6)
   }
+  const masks=routeMasks(m)
   for(const mark of m.marks){
-    if(mono&&pen.landform(c,mark,p))continue
-    terrainMark(c,mark,p,mono)
+    if(mono&&pen.landform(c,mark,p,masks))continue
+    terrainMark(c,mark,p,mono,masks)
   }
   for(const {shape,orchard} of m.fieldsOnMap){
     c.save();c.beginPath();trace(c,shape,true)
@@ -372,7 +425,7 @@ export function illustrate(canvas,m,p,{labels=true,frame=true,style='watercolor'
     c.restore()
   }
   if(grid)drawGrid(c,m,p,frame)
-  routes(c,m,p,mono)
+  routes(c,m,p,mono,masks)
   for(const place of m.places)town(c,place,p)
   if(frame)(mono?pen.border:border)(c,m,p)
   const bar=scale&&drawScale(c,m,p,frame)

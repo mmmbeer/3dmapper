@@ -1,0 +1,86 @@
+// A symbol stands upright at its map position. Only ink farther from the
+// viewer than that position should be cut out by the symbol's silhouette.
+export function routeMasks({width,height}){
+  const cell=64,cols=Math.ceil(width/cell),rows=Math.ceil(height/cell)
+  const bins=new Map()
+  function visit(left,top,right,bottom,fn){
+    const x0=Math.max(0,Math.floor(left/cell)),x1=Math.min(cols-1,Math.floor(right/cell))
+    const y0=Math.max(0,Math.floor(top/cell)),y1=Math.min(rows-1,Math.floor(bottom/cell))
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)fn(y*cols+x)
+  }
+  // Capture the artist's local transform, including any mirroring, while
+  // drawing the symbol. No pixel readback or second full-size canvas.
+  function add(c,{x,y,size,rise,front},outline){
+    if(front===undefined)return
+    const w=size*(rise?1.2:.95),h=(rise||size)*1.15
+    const mask={left:x-w,right:x+w,top:y-h,bottom:y,front,outline,transform:c.getTransform()}
+    visit(mask.left,mask.top,mask.right,mask.bottom,key=>{
+      if(!bins.has(key))bins.set(key,[])
+      bins.get(key).push(mask)
+    })
+  }
+  function behind(a,b,pad){
+    const left=Math.min(a.x,b.x)-pad,right=Math.max(a.x,b.x)+pad
+    const top=Math.min(a.y,b.y)-pad,bottom=Math.max(a.y,b.y)+pad
+    const masks=new Set()
+    visit(left,top,right,bottom,key=>{
+      for(const m of bins.get(key)??[]){
+        if(m.right<left||m.left>right||m.bottom<top||m.top>bottom)continue
+        if(m.front>Math.min(a.front,b.front))masks.add(m)
+      }
+    })
+    // A single sample interval can cross the plane of a symbol. Split
+    // there, converting world-space fractions to perspective screen space.
+    const cuts=[...new Set([...masks].map(m=>m.front).filter(d=>d<Math.max(a.front,b.front)))]
+    cuts.sort((u,v)=>(u-v)*Math.sign(b.front-a.front))
+    const parts=[]
+    let start=a
+    function part(end){
+      const depth=(start.front+end.front)/2
+      parts.push({a:start,b:end,cover:[...masks].filter(m=>m.front>depth)})
+      start=end
+    }
+    for(const front of cuts){
+      const t=(front-a.front)/(b.front-a.front)
+      const u=t*a.scale/((1-t)*b.scale+t*a.scale)
+      part({x:a.x+u*(b.x-a.x),y:a.y+u*(b.y-a.y),front,visible:true})
+    }
+    part(b)
+    return parts
+  }
+  function road(points,pad){
+    const runs=[]
+    let run,distance=0
+    for(let i=1;i<points.length;i++){
+      const p=points[i-1],q=points[i]
+      if(!p.visible||!q.visible){run=null;distance=0;continue}
+      for(const {a,b,cover} of behind(p,q,pad)){
+        if(!run||run.cover.length!==cover.length||cover.some(m=>!run.cover.includes(m))){
+          run={points:[a],cover,distance}
+          runs.push(run)
+        }
+        run.points.push(b)
+        distance+=Math.hypot(b.x-a.x,b.y-a.y)
+      }
+    }
+    return runs
+  }
+  function clip(c,masks){
+    // Intersect separate inverse clips. One even-odd path for all the
+    // symbols would expose routes wherever two mountains overlap.
+    for(const {outline,transform} of masks){
+      c.beginPath()
+      c.rect(0,0,width,height)
+      c.save()
+      c.setTransform(transform)
+      if(typeof outline==='function')outline(c)
+      else{
+        c.moveTo(outline[0],outline[1])
+        for(let i=2;i<outline.length;i+=2)c.lineTo(outline[i],outline[i+1])
+      }
+      c.restore()
+      c.clip('evenodd')
+    }
+  }
+  return {add,behind,road,clip}
+}

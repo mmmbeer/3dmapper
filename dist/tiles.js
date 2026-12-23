@@ -1,3 +1,4 @@
+import {iceId} from './biomes.js'
 import {landscapes} from './landscape-brushes.js'
 import {landscapeArt} from './landscape-tiles.js'
 // Miniature isometric samples for the brush palette.
@@ -38,6 +39,7 @@ const tiles=[
  ['#fff5de','#e1d7c8','#bcb3ae','#967766'],
  ['#c4b769','#ad9f59','#89793a','#805934']
 ]
+tiles[iceId]=['#c5f4ff','#91d9ef','#54b7d6','#307faa']
 function path(d,c){return '<path d="'+d+'" fill="'+c+'"/>'}
 function pine(x,y,h,ice=false){
   const [a,b,c,d]=ice?['#acd5e6','#6798b4','#e9f9ff','#92c6df']:['#22834b','#105841','#55aa46','#187349']
@@ -73,7 +75,10 @@ export function tile(i,feature=false,level=2){
   const palm=path('M55 43L63 17L66 18L60 44Z','#804627')+path('M63 18Q48 7 42 24L60 20Q47 22 51 34L63 21L76 33Q79 21 67 19L85 21Q82 10 63 16L70 6Q59 6 63 18','#197445')
   const lagoon=path('M21 39L32 31L56 29L77 38L55 49L39 47Z','#a2bc3e')+path('M27 39L40 33L53 33L65 39L50 45L39 44Z','#33c7df')
   const trees=path('M29 42V20H34V42ZM55 46V17H61V46Z','#75482c')+path('M12 24L22 12L42 15L47 27L31 33L17 31Z','#14754a')+path('M37 21L50 6L68 8L79 25L58 32L42 29Z','#2c9746')+path('M37 21L50 6L68 8L58 21Z','#70b644')
-  if(i===51)body+=bergArt(level)
+  if(i===iceId)body+=path('M11 37L50 19L72 29L47 35L31 32ZM44 42L59 38L85 38L53 53Z','#e3fbff')+
+    path('M27 28L45 35L39 40L58 48L34 41L40 36ZM42 36L64 31L59 27L69 31Z','#5fb9dc')+
+    path('M18 39L29 36L37 37L26 40ZM50 43L65 39L70 40L56 44Z','#ffffff')
+  else if(i===51)body+=bergArt(level)
   else if(brush)body+=landscapeArt(brush[0],level)
   else if(feature&&i===3)body+=peak(50,46,32)
   else if(feature&&i===2)body+=path('M24 41Q49 6 76 41L51 50Z','#bad55d')+path('M48 24Q65 26 76 41L51 50Z','#719732')

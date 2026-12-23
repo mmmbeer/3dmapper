@@ -79,7 +79,8 @@ function nib(c,x,y,u,v,a,b,width,ink){
   c.fillStyle=ink;c.fill()
 }
 
-function crag(c,{s,size,rise,type,snow},{ink,paper}){
+function crag(c,m,{ink,paper},masks){
+  const {s,size,rise,type,snow}=m
   const r=i=>rand(i,s,977)
   const h=rise*(.96+.15*r(1)),w=size*(.64+.25*r(2)),lean=w*(r(3)-.5)*.67
   const volcano=type==='volcano',lip=volcano?.19*w:0
@@ -94,8 +95,9 @@ function crag(c,{s,size,rise,type,snow},{ink,paper}){
     right.push([x+shoulder+variation*r(i+49),y])
     rib.push([x+w*t*t*base+variation*(r(i+72)-.7),y])
   }
-  const outline=[...left.slice().reverse(),...right]
-  line(c,outline.flat(),ink,pen*.8,paper)
+  const outline=[...left.slice().reverse(),...right].flat()
+  masks.add(c,m,outline)
+  line(c,outline,ink,pen*.8,paper)
   const lower=snow?4:1
   // The shadow side is built from fans of variable-length descending
   // ribs. Avoid a solid gray triangle beneath the pen work.
@@ -126,40 +128,53 @@ function crag(c,{s,size,rise,type,snow},{ink,paper}){
   }
 }
 
-function wood(c,{s,size,type},{ink,paper}){
+function wood(c,m,{ink,paper},masks){
+  const {s,size,type}=m
   const r=i=>rand(s,28,i)
   const k=size/20
   c.scale(k*(.83+.45*r(3)),k)
   const w=clamp(1.18/k,.7,1.8)
-  line(c,[-3,0,0,-.6,.5,-10,1.2,0,4,0],ink,w)
+  const trunk=[-3,0,0,-.6,.5,-10,1.2,0,4,0]
+  masks.add(c,m,trunk)
+  line(c,trunk,ink,w)
   if(type==='pine'){
     const lean=3*r(9)-1.5
-    line(c,[lean,-21,-4,-13,-2,-14,-5,-9,-3,-10,-7,-4,-2,-5,0,-4,6,-5,3,-10,5,-9,2,-15,4,-14,lean,-21],ink,w,paper)
+    const crown=[lean,-21,-4,-13,-2,-14,-5,-9,-3,-10,-7,-4,-2,-5,0,-4,6,-5,3,-10,5,-9,2,-15,4,-14,lean,-21]
+    masks.add(c,m,crown)
+    line(c,crown,ink,w,paper)
     line(c,[lean,-20,0,-9,-2,-6,5,-5,2,-10,4,-10,1,-14,3,-14],null,0,ink)
     return
   }
   // Asymmetric, overlapping scallops and a forked trunk.
   const a=r(7)*3
-  c.beginPath();c.moveTo(-5,-5)
-  c.bezierCurveTo(-11,-5,-10,-12,-7,-13)
-  c.bezierCurveTo(-8,-17,-4,-19-a,-1,-18)
-  c.bezierCurveTo(1,-21-a,7,-18,6,-14)
-  c.bezierCurveTo(11,-12,9,-6,6,-6)
-  c.quadraticCurveTo(5,-3,1,-5);c.quadraticCurveTo(-1,-3,-5,-5)
+  const canopy=c=>{
+    c.moveTo(-5,-5)
+    c.bezierCurveTo(-11,-5,-10,-12,-7,-13)
+    c.bezierCurveTo(-8,-17,-4,-19-a,-1,-18)
+    c.bezierCurveTo(1,-21-a,7,-18,6,-14)
+    c.bezierCurveTo(11,-12,9,-6,6,-6)
+    c.quadraticCurveTo(5,-3,1,-5);c.quadraticCurveTo(-1,-3,-5,-5)
+  }
+  masks.add(c,m,canopy)
+  c.beginPath();canopy(c)
   c.fillStyle=paper;c.fill();stroke(c,ink,w)
   line(c,[-4,-11,0,-6,3,-12],ink,w*.81)
   for(let j=0;j<4;j++)line(c,[3+j,-7-j*.88,4+j,-9-j*.87],ink,w*.7)
 }
 
-export function landform(c,m,p){
+export function landform(c,m,p,masks){
   if(!m.rise&&!['pine','oak','thicket','hill','drifts','ridge','grass'].includes(m.type))return false
   c.save();c.translate(m.x,m.y)
-  if(m.rise)crag(c,m,p)
-  else if(m.type==='ridge')crag(c,{...m,rise:m.size*.63},p)
+  if(m.rise)crag(c,m,p,masks)
+  else if(m.type==='ridge')crag(c,{...m,rise:m.size*.63},p,masks)
   else if(m.type==='hill'||m.type==='drifts'){
     const w=m.size*.63,h=m.size*(m.type==='hill'?.48:.3),x=(rand(7,m.s,19)-.5)*w*.46
-    c.beginPath();c.moveTo(-w,0);c.bezierCurveTo(x-w*.24,-h*.53,x-w*.22,-h,x,-h)
-    c.bezierCurveTo(x+w*.46,-h,w*.52,-h*.22,w,0)
+    const hill=c=>{
+      c.moveTo(-w,0);c.bezierCurveTo(x-w*.24,-h*.53,x-w*.22,-h,x,-h)
+      c.bezierCurveTo(x+w*.46,-h,w*.52,-h*.22,w,0)
+    }
+    masks.add(c,m,hill)
+    c.beginPath();hill(c)
     c.fillStyle=p.paper;c.fill()
     stroke(c,p.ink,clamp(w*.09,1.1,2.25))
     if(m.snow)line(c,[x-w*.39,-h*.63,x-w*.14,-h*.51,x,-h*.6,x+w*.23,-h*.46,x+w*.52,-h*.56],p.ink,.86)
@@ -172,7 +187,7 @@ export function landform(c,m,p){
       const u=m.size*.29
       line(c,[-u,0,-2,0,-u*.65,-u,0,0,u*.65,-u*.8,2,0,u,0],p.ink,.9)
     }
-  }else wood(c,m,p)
+  }else wood(c,m,p,masks)
   c.restore()
   return true
 }

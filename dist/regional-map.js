@@ -3,6 +3,7 @@
 import {hexLines,ruler} from './print-scale.js'
 import {Matrix4} from './lib/three.module.min.js'
 import {center,clamp,localSeed,rand,span} from './world.js'
+import {iceId} from './biomes.js'
 import {icebergs} from './icebergs.js'
 import {layers} from './layers.js'
 import {localRelief} from './feature-relief.js'
@@ -14,6 +15,10 @@ import {landscapeScale} from './scale.js'
 export function framing({cam,W,H}){
   const factor=1600/Math.max(W,H),width=W*factor,height=H*factor
   const m=new Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements
+  // Compare upright symbols and routes on the ground plane. Screen y
+  // and camera distance both change with elevation on a steep slope.
+  const north=Math.atan2(-cam.matrixWorld.elements[2],cam.matrixWorld.elements[0])
+  const forwardX=Math.sin(north),forwardZ=Math.cos(north)
   function project(x,z,h=0){
     const d=m[3]*x+m[7]*h+m[11]*z+m[15]
     // Keep distant portions of rings on the far side of the viewport
@@ -21,9 +26,8 @@ export function framing({cam,W,H}){
     const k=1/Math.max(cam.near,d)
     return {x:width*.5*(1+k*(m[0]*x+m[4]*h+m[8]*z+m[12])),
       y:height*.5*(1-k*(m[1]*x+m[5]*h+m[9]*z+m[13])),
-      scale:height*.5*cam.projectionMatrix.elements[5]*k,visible:d>=cam.near&&d<=cam.far}
+      front:x*forwardX+z*forwardZ,scale:height*.5*cam.projectionMatrix.elements[5]*k,visible:d>=cam.near&&d<=cam.far}
   }
-  const north=Math.atan2(-cam.matrixWorld.elements[2],cam.matrixWorld.elements[0])
   return {project,width,height,north}
 }
 
@@ -79,7 +83,7 @@ export function regionalMap(world,view){
   const {land}=view
   land.finishPending()
   const {project,width,height,north}=framing(view)
-  const {fields,vents,n,roads:strokes}=land.cartography(),step=span/n
+  const {fields,vents,n,roads:strokes,islets=[]}=land.cartography(),step=span/n
   const ground=(x,z)=>project(x,z,land.elevation(x,z))
   const sea=contours(n,fields.depthBelow,0,project,fields.base)
   const lakes=land.lakes.flatMap(l=>contours(n,fields.base,l.surface,project,l.surface,l.cells))
@@ -127,6 +131,15 @@ export function regionalMap(world,view){
     const rise=Math.max(size*(.7+.27*rand(s,7,seed)),base.y-top.y+size*.15)
     mark(type,{...top,y:top.y+rise-size*.12},size,s,{rise,snow:snowy||h>1.72})
   }
+  // Small islets can fall between wash samples. Center a small wash and
+  // one scale-limited symbol inside the projected shoreline.
+  for(const {x,z,radius,width,cap} of islets){
+    if(!cap||land.elevation(x,z)<=0)continue
+    const p=ground(x,z),r=p.scale*radius,size=p.scale*width
+    if(!within(p,r))continue
+    wash.push({...p,shade:cap==='snow'?'snow':'glacier',r:1.65*r})
+    if(size>=6)mark(cap==='snow'?'snowdrift':'seaIce',p,Math.min(size,68),Math.floor(1e6*rand(x*64,z*64,seed)))
+  }
   for(const b of icebergs(world,land.elevation,land.plan.ports)){
     const p=project(b.x,b.z)
     mark('iceberg',p,clamp(p.scale*b.size*1.65,5,170),b.s,{shape:b.shape})
@@ -153,6 +166,12 @@ export function regionalMap(world,view){
       const p=project(x,z)
       if(within(p,2*p.scale))water.push({...p,id,s:salt})
       if(!f.volcano)continue
+    }
+    if(id===iceId){
+      const a=rand(q,r,s+67)*Math.PI*2,d=.12+.24*rand(r,q,s+41)
+      const p=ground(x+d*Math.cos(a),z+d*Math.sin(a))
+      mark('seaIce',p,clamp(p.scale*(.53+.52*rand(q,r,s+17)),7,150),salt)
+      continue
     }
     const snow=id===5||id===30
     const summit=(x,z,size,s)=>peak(x,z,size,s,'peak',undefined,snow)
@@ -240,6 +259,7 @@ export function regionalMap(world,view){
   function place(p,type,walled=false){
     if(within(p,100))places.push({...p,type,walled,size:clamp(p.scale*.67,19,82)})
   }
+  for(const {p,kind} of land.atmosphereLandmarks?.()??[])place(point(p),kind)
   for(const l of land.plan.landmarks??[])place(point(l.p),l.role)
   for(const {p,item,reason} of land.plan.rural)if(!reason&&['Farm','Windmill'].includes(item[2]))place(point(p),item[2])
   for(const [x,z,type,walled] of world.villages)place(ground(x,z),type??'Village',walled)

@@ -1,3 +1,4 @@
+import {validAtmosphere} from './atmosphere-settings.js'
 import {validLabel,labelLimit} from './banners.js'
 import {validScale} from './scale.js'
 import {fillShelf,validShelf} from './shelf.js'
@@ -185,6 +186,7 @@ export function generate(seed=931,mode='example',gridSize='standard'){
   return fillShelf(splitGenerated(world),true)
 }
 export function validate(w){
+  if(w?.atmosphere!==undefined&&!validAtmosphere(w.atmosphere))throw Error('Invalid atmosphere settings')
   if(!w||w.version!==1||typeof w.name!=='string'||w.name.length>50||!Number.isSafeInteger(w.seed)||!w.cells||!Array.isArray(w.paths)||w.paths.length>2500)throw Error()
   if(w.labels!==undefined&&(!Array.isArray(w.labels)||w.labels.length>labelLimit||!w.labels.every(validLabel)))throw Error()
   if(w.gridSize!==undefined&&(typeof w.gridSize!=='string'||!Object.hasOwn(grids,w.gridSize)))throw Error()

@@ -1,3 +1,4 @@
+import {iceId} from './biomes.js'
 import {clamp,noise} from './world.js'
 import {layers} from './layers.js'
 
@@ -54,4 +55,4 @@ export function jungleAt(w,x,z,warm,forest,marsh){
 export const treeline=(y,patch)=>ease((2.08-y+.22*patch)/.65)
 export const highland=(y,patch)=>ease((y-.77-.26*patch)/.52)
 export const dryGround=id=>id===4||id===9||id===14||id===27||id===29||id===33
-export const frozenGround=id=>id===5||id===10||id===12||id===30
+export const frozenGround=id=>id===5||id===10||id===12||id===30||id===iceId

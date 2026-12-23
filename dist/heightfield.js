@@ -1,3 +1,4 @@
+import {capIslet,palette,woodlandTint} from './ground-colors.js'
 import {glacierSurface} from './glacier.js'
 import {patchRelief,localRelief,ventShape} from './feature-relief.js'
 import {reliefBrushes,landscapeSample,applyLandscape} from './landscape-terrain.js'
@@ -5,29 +6,19 @@ import {featureScale} from './peak-levels.js'
 import {featureJoins,joinSurface} from './feature-joins.js'
 import {forestField} from './forest.js'
 import {segmentAt,patchStrength} from './segments.js'
-import {snowCover,climateAt,jungleAt,dryGround,frozenGround,treeline,highland} from './climate.js'
+import {ease,snowCover,climateAt,jungleAt,dryGround,frozenGround,treeline,highland} from './climate.js'
 import {landform} from './layers.js'
 import * as T from './lib/three.module.min.js'
 import {brush,center,key,span,root,noise,rand,localSeed,mix,clamp} from './world.js'
 import {landscapeScale} from './scale.js'
 import {terrainGrade,summitRise,summitPlan,rangeBins,rangeHeight,peakHeight} from './ranges.js'
 import {coastPlan,coastBins,binAt} from './coast.js'
-import {surfaces,isWater,lotFloor,wetland as isWetland} from './biomes.js'
+import {surfaces,iceId,isWater,lotFloor,wetland as isWetland} from './biomes.js'
 export const resolution=320
 const N=resolution, stride=N+1, step=span/N
 const bankReach=2.2
 const C=h=>new T.Color(h)
-const palette=surfaces.map(b=>C(b.tint))
-const scrub=C('#c59b50'),woodland=C('#92983f'),swamp=C('#418563'),steppe=C('#c7bb64')
-function woodlandTint(id){
-  if(dryGround(id))return scrub
-  if(frozenGround(id))return palette[10]
-  if(id===21)return woodland
-  if(isWetland(id))return swamp
-  if(id===25)return palette[25]
-  if(id===11)return palette[11]
-  return palette[1]
-}
+const steppe=C('#c7bb64')
 const granite=C('#a18d79'),shale=C('#61616d')
 const basalt=C('#54515b'),cinder=C('#852e22')
 const abyss=C('#103469'),reef=C('#22b7ae'),oasis=C('#35bdd0'),bank=C('#9ac556'),slate=C('#686a78')
@@ -73,7 +64,7 @@ export function heightfield(pos,color){
     const shapeLocal=localRelief(f,x,z,seed,step,dx,dz,amplitude)
     const summits=summitPlan(world,k,q,r,detailScale,step)
     return cells[idx(q,r)]={x,z,b,vent,summits,paints:reliefBrushes(f,x,z,seed,baseId,step),shapeLocal,groves:f?.groves,gaps:f?.gaps,baseId,cleared:f?.forest===false,variant:world.variants?.[k]?seed:null,...terrainGrade(shape,baseId),
-      temperate:baseId>=23&&![26,27,29,30,33].includes(baseId),
+      temperate:baseId>=23&&![26,27,29,30,33,iceId].includes(baseId),
       lowland:!water&&shape.relief<.25&&b!==15&&b!==16&&!f?.volcano,
       water,depthScale,c,dry,rim,island,scale,local:f?.relief,soil,shade,cold:frozenGround(baseId),
       dx,dz,peak:amplitude}
@@ -86,7 +77,7 @@ export function heightfield(pos,color){
     const u=x+.48*m+.17*rough,v=z+.47*(noise(.66*x,.66*z,seed+16)-.5)+.17*detail
     const r=Math.round(v/1.5)
     let depthChange=0,h=0,rr=0,g=0,b=0,sum=0,summitDetail=0,peaks=0,stone=0,relief=0,land=0
-    let lavaWeight=0,dunes=0,mesa=0,gullies=0,glacier=0,powder=0,temperate=0
+    let lavaWeight=0,dunes=0,mesa=0,gullies=0,pack=0,glacier=0,powder=0,temperate=0
     let lowland=0,waterDist2=bankReach**2
     let local=0,narrow=0,wide=0,crest=0,rugged=0,wall=0
     const forest=woods.density(x,z)
@@ -130,6 +121,7 @@ export function heightfield(pos,color){
         if(cell.baseId===29)dunes+=f
         if(cell.baseId===28)mesa+=f
         if(cell.baseId===27)gullies+=f
+        if(cell.baseId===iceId)pack+=f
         if(cell.baseId===30)glacier+=f
         if(cell.baseId===5)powder+=f
         if(cell.temperate)temperate+=f
@@ -245,11 +237,14 @@ export function heightfield(pos,color){
       strata=gullies/sum*(.5+.5*Math.sin(h*27+3*m))
     }
     const drift=land?powder/land:0,frozen=land?glacier/land:0
-    glacial[k]=Math.round(255*frozen);snowfield[k]=Math.round(255*drift)
+    // Combine neighboring ice before tapering the edge so no water
+    // channels open between tiles. Share the glacier's optical layer.
+    const sheet=pack?ease((pack/sum-.14)/.4):0
+    glacial[k]=Math.round(255*Math.max(frozen,sheet));snowfield[k]=Math.round(255*drift)
     const iceSheet=glacier&&glacierSurface(x,z,m,rough,seed)
     if(iceSheet)h+=glacier/sum*iceSheet.rise
     arid[k]=desert/sum
-    treeCover[k]=clamp(forest+woodChange)
+    treeCover[k]=clamp(forest+woodChange)*(1-sheet)
     // Coastlines reduce density without changing the soil's climate.
     const dry=land?desert/land:0,ice=land?cold/land:0
     const swampWeight=Math.max(land?wetland/land:0,painted?.wetland??0),open=land?grass/land:0
@@ -264,7 +259,7 @@ export function heightfield(pos,color){
     if(pool)h=mix(h,-.085,pool**3)
     // Reshape only the shared face. Preserve the summit, vegetation and
     // neighboring valley. Use the strongest face where two edges meet.
-    let face=0,rise=0,contribution=0,bedrock=0,summit=0,summitRock=false
+    let face=0,rise=0,contribution=0,bedrock=0,summit=0,islet
     const coastBin=bins.get(bin)
     if(coastBin)for(const part of coastBin.items){
       const dx=x-part.x,dz=z-part.z
@@ -277,7 +272,7 @@ export function heightfield(pos,color){
         // between the irregular emergent peaks.
         h=Math.max(h,-.08-.28*Math.max(0,d-1))
         const top=part.top*(1-d**(part.rocky?1.8:1.35))
-        if(top>summit){summit=top;summitRock=part.rocky}
+        if(top>summit){summit=top;islet=part}
         continue
       }
       const along=dx*part.dx+dz*part.dz+.11*rough+.06*detail
@@ -329,6 +324,7 @@ export function heightfield(pos,color){
         h=mix(feature.rim,crest,clamp((vent-outer)*8))
       }
     }
+    if(sheet)h=mix(h,surfaces[iceId].level+.008*rough+.004*detail,sheet)
     const patch=land&&h>.5?noise(x*1.8,z*1.8,seed+831)-.5:0
     const altitude=h+Math.max(0,h-.69)*detailScale.snowLift*clamp(stone*4)*(vent<.8?0:1)
     const high=highland(altitude,patch),growth=treeline(altitude,patch)
@@ -337,7 +333,7 @@ export function heightfield(pos,color){
     rainCover[k]=jungle
     // Let the hot seams fade before reaching a neighboring summit.
     // Keep the full mask when a peak is painted on the lava field itself.
-    const crust=clamp(lavaWeight/sum)*(1-(painted?.pool??0))*(1-.68*(painted?.drift??0))
+    const crust=clamp(lavaWeight/sum)*(1-sheet)*(1-(painted?.pool??0))*(1-.68*(painted?.drift??0))
     const exposed=clamp((h-1)*1.4)*clamp(1.65-2*crust)
     lava[k]=Math.round(255*crust*(1-exposed))
     let light=1+m*.26+rough*.09+detail*.055
@@ -387,13 +383,15 @@ export function heightfield(pos,color){
       if(strata)col.lerp(granite,strata*.5)
       if(frozen)col.lerp(palette[30],frozen*(.23+.31*iceSheet.fissure))
       if(cliffs)col.lerp(slate,clamp(cliffs/sum*4)).lerp(palette[8],clamp((h-1.27)*6)*.7)
-      if(summit>0)col.copy(summitRock?rock:palette[17])
-      const stoneCoast=Math.max(bedrock,clamp((cliffs+shore)*3/sum),summitRock?1:0)
-      shoreRock[k]=Math.round(255*stoneCoast)
+      if(islet)col.copy(islet.rocky?rock:palette[17])
+      const stoneCoast=Math.max(bedrock,clamp((cliffs+shore)*3/sum),islet?.rocky?1:0)
+      shoreRock[k]=Math.round(255*Math.max(stoneCoast,sheet))
       col.lerp(slate,face*.68)
       const beachHeight=h/(1-.4*bankWeight)
       col.lerp(sand,clamp((.267-beachHeight)*9)*(1-stoneCoast)*(1-pool)*(1-.96*swampWeight)*(1-clamp(drift+frozen)))
       col.lerp(slate,stoneCoast*clamp((.44-h)*4)).lerp(foam,clamp(1-h*23))
+      if(sheet)col.lerp(palette[iceId],clamp(1.4*sheet)).lerp(snow,sheet*(.23+.35*m+.1*rough))
+      if(islet?.cap)capIslet(col,islet,summit,fields,k)
       if(feature)vent*=.44/feature.vent.radius
       if(vent<1.1){
         // Let snow and local stone break through the ash on the shoulders.

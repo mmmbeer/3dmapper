@@ -1,8 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {groups,brushNames,iceId,isWater,siteFloor} from './dist/biomes.js'
 import {brush,key,generate,validate} from './dist/world.js'
 import {editCell,paintCell,rerollFeature} from './dist/layers.js'
 import {icebergs,bergCounts,bergKinds} from './dist/icebergs.js'
+import {roadNetwork,roadPlanner} from './dist/roads.js'
+import {tilesAlong} from './dist/paving.js'
+import {placement} from './dist/placement.js'
+import {sampleGrid} from './dist/generation-core.js'
+import {resolution} from './dist/heightfield.js'
 import {groundField} from './dist/mesh-generation.js'
 import {setup} from './worker-fixture.mjs'
 import {PerspectiveCamera} from './dist/lib/three.module.min.js'
@@ -90,11 +96,13 @@ test('Worker and both export styles distinguish flat snow, snowy relief, glacier
   paint(w,cell,30,'Land')
   paint(w,'-1,0',2,'Features')
   paint(w,'1,0',3,'Features')
+  paint(w,'-2,1',iceId,'Coast')
   paint(w,'0,2',51,'Coast',{kind:1,count:3})
   await run(()=>land.rebuild(w))
   const m=plate()
   assert(m.wash.some(p=>p.shade==='glacier'))
   assert(m.marks.some(p=>p.type==='glacier'))
+  assert.equal(m.marks.filter(p=>p.type==='seaIce').length,1)
   assert(m.marks.some(p=>p.type==='hill'&&p.snow))
   assert(m.marks.some(p=>p.type==='peak'&&p.snow))
   assert.equal(m.marks.filter(p=>p.type==='iceberg'&&p.shape===1).length,3)
@@ -143,4 +151,110 @@ test('Ice uses the ocean clock, depth and exposure without rewriting instance tr
   for(let i=0;i<4;i++)paint(world,(i-2)+',0',51,'Coast',undefined,true)
   await run(()=>land.rebuild(world))
   assert.equal(meshes().length,0)
+})
+
+test('Coast Ice replaces floating ice, saves as solid ground and erases back to open water',()=>{
+  const w=generate(705,'blank')
+  assert(groups.Coast.includes(iceId)&&!groups.Features.includes(iceId))
+  assert.equal(brushNames[iceId],'Ice')
+  assert(!isWater(iceId))
+  paint(w,cell,51,'Coast')
+  paint(w,cell,iceId,'Coast')
+  assert(!w.features[cell])
+  assert.equal(w.cells['1,0'],19)
+  for(const id of [1,22,41,51])assert(editCell(w,cell,id,false,'Features').reason)
+  const loaded=validate(JSON.parse(JSON.stringify(w)))
+  assert.equal(loaded.cells[cell],iceId)
+  paint(loaded,cell,7,'Erase')
+  assert.deepEqual(loaded.cells,{})
+  paint(w,cell,18,'Coast')
+  paint(w,cell,51,'Coast')
+  assert.equal(w.cells[cell],18)
+  validate(w)
+})
+
+test('Sea ice stays low, unbroken and frozen across joins and incremental coast edits',()=>{
+  const g=groundField(),w=generate(42,'blank'),mid=(g.base.length-1)/2
+  paint(w,cell,iceId,'Coast')
+  g.update(w)
+  assert(Math.max(...g.base)<siteFloor)
+  assert(g.base[mid]>.05&&g.depthBelow[mid]<0)
+  assert.equal(g.frost[mid],255)
+  assert.equal(g.glacial[mid],255)
+  assert.equal(g.treeCover[mid],0)
+  for(const [k,id] of [['-1,0',30],['1,0',iceId],['2,0',5]]){
+    paint(w,k,id,id===iceId?'Coast':'Land')
+    g.update(w,[k.split(',').map(Number)])
+  }
+  for(let k=mid;k<=mid+9;k++){
+    assert(g.base[k]>.05&&g.base[k]<siteFloor)
+    assert(g.dryColors[3*k+2]>g.dryColors[3*k])
+  }
+  const clean=groundField()
+  clean.update(w)
+  assert.deepEqual(g.base,clean.base)
+  assert.deepEqual(g.glacial,clean.glacial)
+  paint(w,cell,7,'Coast')
+  g.update(w,[[0,0]])
+  assert(g.depthBelow[mid]>0&&g.base[mid]===0)
+  assert(g.base[mid+9]>.05)
+})
+
+test('An ice crossing carries snow-covered roads until a water channel reopens',()=>{
+  const w=generate(42,'blank'),g=groundField()
+  for(let i=-2;i<=2;i++)w.cells[i+',0']=Math.abs(i)===2?5:iceId
+  g.update(w)
+  const field={getY:k=>g.base[k]}
+  const elevation=(x,z)=>sampleGrid(x,z,field,resolution),onRiver=()=>false
+  const cross=()=>roadPlanner(w,elevation).route([-3,0],[3,0],'stone')
+  const points=cross()
+  assert(points)
+  const road=roadNetwork([{kind:'stone',type:'Road',width:.25,linear:true,points}]).strokes[0]
+  const paving=tilesAlong(road,w,elevation,onRiver,[])
+  assert(paving.length&&paving.every(t=>t.kind==='snow'))
+  assert(placement(w,{elevation,onRiver},[0,0],'Village',false).reason)
+  paint(w,cell,7,'Coast')
+  g.update(w,[[0,0]])
+  assert.equal(cross(),null)
+})
+
+test('Generated islands inherit snow or ice across shore edits and both map styles',async t=>{
+  const {land,run}=setup(t),cam=new PerspectiveCamera(32,1.6,.2,350)
+  cam.position.set(1,6,6);cam.lookAt(1,0,-.5);cam.updateMatrixWorld()
+  const w=generate(123,'blank')
+  w.cells={'0,0':0,'-1,0':0,'-2,0':0}
+  await run(()=>land.rebuild(w))
+  const tips=()=>land.cartography().islets.filter(part=>part.source===cell)
+  const original=tips()
+  assert.equal(original.length,2)
+  const colors=()=>land.cartography().fields.dryColors.slice()
+  const before=colors()
+  for(const [id,backing,cap] of [[5,0,'snow'],[iceId,0,'ice'],[30,2,'ice'],[5,2,'snow'],[10,2,'snow'],[0,0,undefined]]){
+    w.cells[cell]=id;w.cells['-1,0']=backing
+    await run(()=>land.rebuild(w,[[0,0],[-1,0]]))
+    const parts=tips(),{fields,n}=land.cartography()
+    assert.deepEqual(parts.map(p=>[p.x,p.z]),original.map(p=>[p.x,p.z]))
+    assert(parts.every(p=>p.cap===cap&&p.rocky===!!backing))
+    if(!cap)continue
+    const m=regionalMap(w,{land,cam,W:1200,H:750})
+    for(const {x,z,radius,width} of parts){
+      const i=Math.round(n*(x/64+.5)),j=Math.round(n*(z/64+.5))
+      let count=0
+      for(let a=i-3;a<=i+3;a++)for(let b=j-3;b<=j+3;b++){
+        const k=b*(n+1)+a
+        if(!fields.base[k]||Math.hypot((a/n-.5)*64-x,(b/n-.5)*64-z)>radius*1.1)continue
+        const [r,g,blue]=fields.dryColors.subarray(3*k,3*k+3)
+        assert(blue>g&&g>r)
+        assert.equal(fields.frost[k],255)
+        assert.equal(fields.snowfield[k],cap==='snow'?255:0)
+        assert.equal(fields.glacial[k],cap==='ice'?255:0)
+        count++
+      }
+      assert(count>=3)
+      const mark=m.marks.find(p=>p.type===(cap==='snow'?'snowdrift':'seaIce')&&Math.abs(p.size-p.scale*width)<.001)
+      assert(mark)
+      assert(m.wash.some(p=>p.x===mark.x&&p.y===mark.y&&p.shade===(cap==='snow'?'snow':'glacier')))
+    }
+  }
+  assert.deepEqual(colors(),before)
 })

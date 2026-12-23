@@ -1,5 +1,22 @@
 # Hexgrove performance review
 
+## Atmosphere during editing
+
+The viewport cancels the pending placement survey and hides both atmosphere batches on pointer down. It also skips the survey during camera changes, terrain generation and hidden tabs. After 230 ms of inactivity, it checks the current terrain and camera. The survey yields between groups of locations and uses the map seed for stable placements. Only visible effects enter the animation loop. They share the existing cached landscape, motion clock and GPU fence. One reusable mesh holds moving geometry and a second holds the beacons and mill buildings.
+
+Birds default to Match activity. Subtle, Standard and Lively allow up to 3, 5 and 8 flying or resting birds per view. Low quality uses 2, 3 and 4. Minimal keeps the previous one-bird limit. Rainforest hover can still add two parrots once every 45 seconds. At peak activity the birds use at most 2,350 triangles in the shared 5,120-triangle motion buffer. They need no extra draw call, animation mixer or texture load.
+
+The idle survey reads existing rainforest tree transforms and tracks the highest crown per hex. Once the camera settles, the renderer favors birds near the focus, then adds other species in open areas of the view. It keeps the facet order for each resting bird until the camera direction changes.
+
+Run `node --test atmosphere.test.mjs` for placement, settings, animation and cancellation checks. Run `node benchmark-atmosphere.mjs` separately with the site scenery pack available. The benchmark alternates Off and Subtle in balanced sets. Both groups have the same idle interval. Each burst paints 14 tiles on Emerald Reach and discards the first three samples. The output gives the sample count, median and 95th percentile in that order. Time measurements exclude real canvas readback, storage and GPU rendering.
+
+| Setting | Measured edits | Median time to worker completion | Worker jobs per edit |
+| --- | ---: | ---: | ---: |
+| Off | 176 | 46.0 ms | 1 |
+| Subtle | 176 | 50.0 ms | 1 |
+
+The 95th percentile was 158.9 ms with activity off and 133.7 ms on Subtle. These measurements describe a single run on a shared host. The benchmark fails if the atmosphere updates or either batch remains visible during a brush stroke. Earlier runs with unequal idle intervals had more variable tail latencies.
+
 ## Terrain edits beside a city
 
 The worker records which cells, features, variants and terrain samples the street planner uses before it plans farms. A canopy edit can now trigger a new farm layout while retaining the streets. Reuse also depends on matching road and river geometry, bridge positions, settlement inputs and route pixels. A new surface still checks the fine road elevations against the previous surface. Changed streets, parcels, stops, piers and route coverage invalidate nearby vegetation. The worker discards the pending cache on a superseding route request.
