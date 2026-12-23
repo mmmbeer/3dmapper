@@ -107,6 +107,8 @@ export function gradeRoads(color,network,height,wet,villages,n,memo){
   const cache=new Map()
   // Bound retained weights on large imports. Keep only the last pass.
   const retained=memo&&count<=400000?(memo.tiles=new Map()):null
+  // Preserve the signed soil tint for repainting an unchanged grade.
+  if(memo)memo.tints=retained?new Float64Array(count):undefined
   const reusable=retained&&memo.n===n&&memo.div===div?previous:null
   if(memo){memo.n=n;memo.div=div;memo.hits=0}
   let offset=0,face=0
@@ -156,13 +158,9 @@ export function gradeRoads(color,network,height,wet,villages,n,memo){
       xyz[p]=x;xyz[p+1]=y;xyz[p+2]=z
       // Expose soil on the embankment and weathered rock in the backslope.
       const tint=ease(clamp(-bed/.06))*clamp(Math.abs(y-base)*6)*.62
-      const shade=y>base?[.36,.226,.116]:[.245,.208,.174]
-      for(let c=0;c<3;c++){
-        const a=3*k+c,b=a+stride*3
-        const raw=u+v<=1?color[a]*(1-u-v)+color[a+3]*u+color[b]*v:
-          color[a+3]*(1-v)+color[b]*(1-u)+color[b+3]*(u+v-1)
-        rgb[p+c]=mix(raw,shade[c],tint)
-      }
+      const signed=y>base?tint:-tint
+      if(memo?.tints)memo.tints[offset]=signed
+      paintGrade(rgb,p,color,k,stride,u,v,signed)
       if(i<div&&j<div){
         index[face++]=offset;index[face++]=offset+side;index[face++]=offset+1
         index[face++]=offset+side;index[face++]=offset+side+1;index[face++]=offset+1
@@ -171,6 +169,30 @@ export function gradeRoads(color,network,height,wet,villages,n,memo){
     }
   }
   return {cache,xyz,div,n,index,rgb,clearance}
+}
+
+const fill=[.36,.226,.116],cut=[.245,.208,.174]
+function paintGrade(rgb,p,color,k,stride,u,v,signed){
+  const shade=signed>0?fill:cut
+  for(let c=0;c<3;c++){
+    const a=3*k+c,b=a+stride*3
+    const raw=u+v<=1?color[a]*(1-u-v)+color[a+3]*u+color[b]*v:
+      color[a+3]*(1-v)+color[b]*(1-u)+color[b+3]*(u+v-1)
+    rgb[p+c]=mix(raw,shade[c],Math.abs(signed))
+  }
+}
+
+// The main thread holds the geometry and index. Only send new colors
+// when every height, mask and profile input still matches.
+export function recolorRoads({n,cache,div},color,tints){
+  const rgb=new Float32Array(tints.length*3)
+  for(const [id,start] of cache){
+    const k=id+Math.floor(id/n)
+    let offset=start
+    for(let j=0;j<=div;j++)for(let i=0;i<=div;i++,offset++)
+      paintGrade(rgb,3*offset,color,k,n+1,i/div,j/div,tints[offset])
+  }
+  return rgb
 }
 
 export function attachRoads(scene,geometry,material,data){
@@ -204,7 +226,12 @@ export function attachRoads(scene,geometry,material,data){
     }
     geometry.index.needsUpdate=true
   }
-  return {sample,dispose,clearance,patch}
+  function recolor(rgb){
+    const attribute=refined.attributes.color
+    attribute.array.set(rgb)
+    attribute.needsUpdate=true
+  }
+  return {sample,dispose,clearance,patch,recolor}
 }
 
 export function roadSampler({cache,xyz,div,n}){

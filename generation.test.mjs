@@ -394,19 +394,26 @@ test('Land and canopy changes beside a city match clean generation with availabl
   const {readFileSync,existsSync}=await import('node:fs')
   const file=new URL('./dist/landscape.bin',import.meta.url)
   const models=existsSync(file)?unpackModels(new Uint8Array(readFileSync(file)).buffer):null
-  const {land,run}=setup(t),w=generate()
+  const {land,run,sent,updates}=setup(t),w=generate()
   if(models)land.setModels(models)
   await run(()=>land.rebuild(w))
   for(const [id,layer] of [[23,'Land'],[1,'Features']]){
-    const before=land.plan
+    const before=land.plan,jobs=sent.length,road=land.snapshot().surface
     assert(paintCell(w,'2,0',editCell(w,'2,0',id,false,layer)))
     await run(()=>{land.brushGround(w);land.paths(w.paths)})
+    assert.equal(sent.length-jobs,1,'unchanged route pixels stay in the worker')
+    assert(updates.at(-1).vertices<16384)
+    if(layer==='Features')assert.equal(land.snapshot().surface,road)
     assert.notEqual(land.plan,before)
     const clean=terrain(new Scene())
     if(models)clean.setModels(models)
     clean.rebuild(w)
     assert.deepEqual(land.plan,clean.plan)
     assert.deepEqual(land.snapshot().surface.patch.xyz,clean.snapshot().surface.patch.xyz)
+    const rgb=scene=>scene.mesh.parent.getObjectByName('Graded roadbeds').geometry.attributes.color.array
+    assert.deepEqual(rgb(land),rgb(clean))
+    for(const name of ['position','color','normal','floorDrop','floorSand'])
+      assert.deepEqual(land.mesh.geometry.attributes[name].array,clean.mesh.geometry.attributes[name].array)
     assert.deepEqual(instances(land),instances(clean))
   }
 })

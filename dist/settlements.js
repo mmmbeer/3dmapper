@@ -61,7 +61,7 @@ export function planPlaces(w,net,height,occupied,river,water={}){
 // Fields and landmark positions depend on the streets. Streets do not
 // depend on those layers, so retain the clean district plan between edits.
 export function planDistricts(w,net,height,occupied,river,water){
-  if(w.features&&(w.villages.length||water.focus)){
+  if(!water.noCraters&&w.features&&(w.villages.length||water.focus)){
     const ground=height
     height=(x,z)=>onCrater(w,x,z)?0:ground(x,z)
   }
@@ -73,7 +73,7 @@ export function planDistricts(w,net,height,occupied,river,water){
   const plan={districts,fields:[],farms:[],tracks:[],lots:[],walls:[],gates:[],boundaries:[],lanes:[],plazas:[],stops:[],landmarks:[],ports:[]}
   const {lots,walls,gates,lanes,plazas,ports}=plan
   const dry=p=>Math.max(...p.map(Math.abs))<31.8&&height(...p)>lotFloor
-  for(const site of water.focus?[water.focus]:w.villages){
+  for(const site of water.focus?[water.focus]:water.sites?.(w.villages,plan)??w.villages){
     const startLots=lots.length,startLanes=lanes.length,startPorts=ports.length
     const [x,z,type='Village',fortified=false]=site,origin=[x,z],radius=radiusOf(site)
     if(!site[5]&&(!dry(origin)||height(...origin)<siteFloor))continue
@@ -91,7 +91,7 @@ export function planDistricts(w,net,height,occupied,river,water){
       // surviving streets and lots are inputs. Old walls are discarded.
       const cores=site[6]?.cores
       const inherited=cores?.length?planPlaces({...w,villages:cores},net,height,occupied,river,{
-        ...water,focus:null,context:[],noStops:true,noFarms:true
+        ...water,sites:null,focus:null,context:[],noStops:true,noFarms:true
       }):{districts:[],plazas:[],lots:[]}
       paintedDistrict(site,w,net,height,occupied,river,plan,roll,rank,local,inherited,water,previous)
       continue

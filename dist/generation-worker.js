@@ -1,5 +1,5 @@
 import {changedRoutes} from './route-atlas.js'
-import {groundPatch} from './ground-patch.js'
+import {groundPatch,meshChanges} from './ground-patch.js'
 import {useScale} from './scale.js'
 import {reusableLayout} from './layout-inputs.js'
 import {vegetationCache} from './vegetation-cache.js'
@@ -11,7 +11,7 @@ import {routeCache} from './route-cache.js'
 import {finishPlaces} from './settlements.js'
 import {groundCache} from './worker-ground.js'
 import {meshCache} from './mesh-cache.js'
-import {districtLayout,scatter} from './worker-surface.js'
+import {districtLayout,scatter as scatterSurface} from './worker-surface.js'
 
 // Keep a single map in the worker. Only a ground edit resets drainage.
 // Reuse the same surface for place edits and previews.
@@ -21,8 +21,11 @@ const solve=routeCache()
 const shape=meshCache()
 const waves=waveCache(waveExposure)
 let ground,n,world,basin,routes,layout,mesh,plan,preview,trees
-let pendingLayout
+let pendingLayout,pond
 let revision=0,items,serial=0,previousWaves
+function scatter(models){
+  return scatterSurface(world,ground,n,mesh,layout,plan,models,trees,terrain.forest)
+}
 function routesFor(data){
   pendingLayout=null
   const old={world,ground,basin,routes,layout,mesh}
@@ -37,6 +40,11 @@ function routesFor(data){
       self.postMessage({progress},[progress.indices.buffer,progress.values.buffer])
     }
   }
+  // Painted ponds affect the wet test independently of elevation.
+  // Keep a committed copy because brush previews mutate ground in place.
+  let samePonds=!!pond&&!!terrain.changed
+  if(samePonds)for(const k of terrain.changed)if(pond[k]!==ground.pond[k]){samePonds=false;break}
+  if(!samePonds)pond=ground.pond.slice()
   const solved=solve(world,ground,n,terrain.changed,data)
   basin=solved.basin
   routes=solved.routes
@@ -55,18 +63,22 @@ function routesFor(data){
   if(data.full&&!routes.channels.length&&!routes.water?.lakes.size&&!world.villages.some(v=>v[6]?.valley||v[6]?.level)){
     output.mesh={...mesh,heights:ground.base,natural:ground.base,colors:ground.dryColors}
   }
-  // Only reuse a layout the renderer actually accepted. A cancelled job
-  // can advance the worker while the editor still shows the previous map.
-  if(data.full&&plan&&data.revision===revision&&
-    reusableLayout(old,{world,ground,basin,routes,mesh},terrain.changed)){
-    if(continuous&&sameWaves){
-      output.shore=output.exposure=undefined
-      output.keepWaves=true
-    }
-    if(continuous&&shaped.local&&shaped.local.size<16384&&!ground.vents.length){
-      output.ground=groundPatch(ground,shaped.local)
+  const accepted=continuous&&data.full&&plan&&data.revision===revision
+  if(accepted&&sameWaves){
+    output.shore=output.exposure=undefined
+    output.keepWaves=true
+  }
+  if(accepted&&terrain.changed&&terrain.changed.size<16384&&!ground.vents.length&&!old.ground.vents.length){
+    const indices=shaped.local??meshChanges(terrain.changed,old.mesh,mesh)
+    if(indices){
+      output.ground=groundPatch(ground,indices,shaped.local?null:mesh)
       output.mesh={bridges:mesh.bridges,strokes:mesh.strokes}
     }
+  }
+  // Only reuse a layout the renderer actually accepted. A cancelled job
+  // can advance the worker while the editor still shows the previous map.
+  if(samePonds&&data.full&&plan&&data.revision===revision&&
+    reusableLayout(old,{world,ground,basin,routes,mesh},terrain.changed)){
     trees.invalidate(terrain.plants,n,old.mesh,mesh,shaped.local)
     // Road sampling closures retain the lattice from the original layout.
     // Refill it before new previews or planting outside the graded strips.
@@ -76,21 +88,29 @@ function routesFor(data){
       layout.delta.update(layout.now)
     }
     layout.inputs[4].ocean=layout.ocean(basin)
-    return {...output,revision,items,reused:true,scenery:scatter(world,ground,n,mesh,layout,plan,data.models,trees)}
+    return {...output,revision,items,reused:true,scenery:scatter(data.models)}
   }
   // A local change may require new streets or farms without affecting
   // distant forests. Carry the cache only to the matching surface pass.
-  if(continuous&&data.full&&data.base===true&&plan&&data.revision===revision&&terrain.plants&&
+  if(samePonds&&accepted&&data.base===true&&terrain.plants&&
     !ground.vents.length&&!old.ground.vents.length&&!routes.water?.lakes.size&&!old.routes.water?.lakes.size&&
     old.routes.network===routes.network&&old.world.seed===world.seed&&
     JSON.stringify(old.world.villages)===JSON.stringify(world.villages)&&
     JSON.stringify(old.mesh.bridges)===JSON.stringify(mesh.bridges)){
     trees.invalidate(terrain.plants,n,old.mesh,mesh,shaped.local)
-    const keepDistricts=layout.reads.matches(old.world,world,old.basin.sea,basin.sea,old.mesh,mesh,layout.districtInputs)&&
-      (old.routes.channels===routes.channels||JSON.stringify(old.routes.channels)===JSON.stringify(routes.channels))&&
-      JSON.stringify(old.mesh.strokes)===JSON.stringify(mesh.strokes)
+    // The atlas contains only the road graph, clipped strokes, rivers
+    // and lakes. A changed district can use identical placement pixels.
+    const sameMask=(old.routes.channels===routes.channels||JSON.stringify(old.routes.channels)===JSON.stringify(routes.channels))&&
+      (old.mesh.strokes===mesh.strokes||JSON.stringify(old.mesh.strokes)===JSON.stringify(mesh.strokes))
+    const keepDistricts=sameMask&&layout.reads.matches(old.world,world,old.basin.sea,basin.sea,old.mesh,mesh,layout.districtInputs)
     pendingLayout={trees,patch:layout.patch,pixels:layout.pixels,
       districts:keepDistricts?layout.districts:undefined,districtInputs:keepDistricts?layout.districtInputs:undefined}
+    if(sameMask){
+      pendingLayout.sites={entries:layout.entries,world:old.world,sea:old.basin.sea,mesh:old.mesh,patch:layout.patch}
+      const surface={pixels:layout.pixels,now:layout.now}
+      const places=placesFor({surface,rural:world.rural,moves:world.moves,models:data.models})
+      return {...output,...places,replanned:true}
+    }
   }
   layout=plan=trees=null
   return output
@@ -116,8 +136,8 @@ function placesFor(data){
   const ids=new Map((world.rural??[]).map((f,i)=>[f,i]))
   items=plan.rural.map(f=>ids.get(f.item))
   const {patch,flows,now}=layout
-  const surface=data.surface?{patch,flows,now}:undefined
-  return {revision,plan,items,surface,scenery:scatter(world,ground,n,mesh,layout,plan,data.models,trees)}
+  const surface=!data.surface?undefined:layout.keepGrade?{keepGrade:true,rgb:layout.rgb}:{patch,flows,now}
+  return {revision,plan,items,surface,scenery:scatter(data.models)}
 }
 
 function send(result){
@@ -129,6 +149,7 @@ function send(result){
   // Keep the patch coordinates here for picking and placement queries.
   const patch=result.surface?.patch
   if(patch)transfer.push(patch.rgb.buffer,patch.index.buffer)
+  if(result.surface?.rgb)transfer.push(result.surface.rgb.buffer)
   self.postMessage(result,transfer)
 }
 
@@ -142,6 +163,6 @@ self.onmessage=({data})=>{
     return self.postMessage(preview(data.request,data.now))
   }
   if(data.type==='routes')return send(routesFor(data))
-  if(data.type==='scenery')return send({scenery:scatter(world,ground,n,mesh,layout,plan,data.models,trees)})
+  if(data.type==='scenery')return send({scenery:scatter(data.models)})
   send(placesFor(data))
 }

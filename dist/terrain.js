@@ -93,7 +93,7 @@ export function terrain(scene,events){
   }
   const mesh=new T.Mesh(geometry,mat)
   const bed=seabed(mesh,fields,N)
-  const reefs=reefLayer(scene,bed.depth,(x,z)=>waves.distance(x,z))
+  const reefs=reefLayer(scene,bed.depth,(x,z)=>waves.distance(x,z),N)
   mesh.receiveShadow=mesh.castShadow=true
   scene.add(mesh)
   const waves=waterSurface(scene,geometry,depthBelow,tex,N,fields.shoreRock,fields.shoreDepth,fields.pond)
@@ -263,9 +263,9 @@ export function terrain(scene,events){
     if(list===world.paths&&client.routes(state,data=>{
       events?.terrainReady?.()
       if(data.ground){
-        if(data.ground.indices)restorePatch(data.ground,fields,pos,color,natural)
-        adopt(world,data.ground)
-        soils.refresh()
+        if(data.ground.indices)restorePatch(data.ground,fields,pos,color,natural,wet,protectedBank)
+        adopt(world,data.ground,true)
+        soils.refresh(data.ground.indices)
         vents=data.ground.vents
         coast=data.ground.coast
         awaitingGround=false
@@ -273,16 +273,19 @@ export function terrain(scene,events){
       const result=restoreRoutes(data,world,vents,base,N,basin,fieldWater)
       basin=result.basin
       if(data.sea)basin.waves={exposure:data.exposure,shore:data.shore,keep:data.keepWaves}
-      applyRoutes(result,data.mesh,data.reused)
-      if(data.reused){
+      applyRoutes(result,data.mesh,data.reused||data.surface?.keepGrade,data.replanned,data.ground?.indices)
+      if(data.reused||data.surface?.keepGrade){
+        if(data.surface?.rgb)surface.recolor(data.surface.rgb)
         if(vents.length)attachLava(flows)
         waves.refresh(basin.sea,water?.lakes,basin.waves)
         if(!currentReads?.matches())refreshCurrents()
         if(!pavingReads?.matches(world))refreshPaving()
-        lastTown=undefined
-        plan.rural.forEach((f,i)=>{f.item=world.rural[data.items[i]]})
-        scenery(data.scenery)
-      }else client.places(world,finishLayout,mask)
+      }
+      if(!data.reused&&!data.replanned)return client.places(world,finishLayout,mask)
+      lastTown=undefined
+      ;(data.plan??plan).rural.forEach((f,i)=>{f.item=world.rural[data.items[i]]})
+      if(data.replanned)paint.begin(true)
+      finishLayout(data)
     }))return
     client.invalidate()
     if(awaitingGround)ground(world)
@@ -295,7 +298,7 @@ export function terrain(scene,events){
     attachSurface({patch})
     layout()
   }
-  function applyRoutes(result,data,reused=false){
+  function applyRoutes(result,data,reused=false,replanned=false,indices){
     clearLava()
     if(!reused)clearSurface()
     network=result.network
@@ -310,11 +313,11 @@ export function terrain(scene,events){
       color.array.set(data.colors)
     }
     color.needsUpdate=pos.needsUpdate=true
-    bed.refresh(world)
+    bed.refresh(world,indices)
     planner=null
     bridges=data.bridges
     clipped={...network,strokes:data.strokes}
-    if(reused)return
+    if(reused||replanned)return
     paintRoutes()
     mask=routeMask(ctx,atlas.width,scale,clipped,channels,water?.lakes,fieldWater)
     paint.capture(mask)
@@ -347,9 +350,9 @@ export function terrain(scene,events){
     if(water?.lakes.size)drawLakes(ctx,fieldWater,water.lakes)
   }
   function finishLayout(result){
-    if(result.surface)attachSurface(result.surface)
-    layout(result.plan)
-    scenery(result.scenery)
+    if(result.surface&&!result.surface.keepGrade)attachSurface(result.surface)
+    if(result.plan)layout(result.plan)
+    scenery(result.scenery,result.keepWaves&&!vents.length&&!water?.lakes.size?result.ground?.indices:undefined)
   }
   function layout(result){
     lastTown=undefined
@@ -384,11 +387,11 @@ export function terrain(scene,events){
     return (x,z)=>elevation(x,z,field)
   }
   const cover=coverSamplers(fields,sampleField)
-  function scenery(data){
+  function scenery(data,indices){
     if(client.pending||!plan)return
     objects.children.forEach(m=>m.dispose?.());objects.clear()
     data??=buildScenery(world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.clearance,sampleField(wet),cover)
-    reefs.refresh(world,nearPath,plan.ports)
+    reefs.refresh(world,nearPath,plan.ports,indices)
     const mills=displayScenery(objects,models,data,waves.ice)
     const plume=smoke(objects,vents,elevation)
     motion={

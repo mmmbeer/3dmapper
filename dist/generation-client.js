@@ -4,12 +4,13 @@ import {startGeneration} from './generation-queue.js'
 // resources or model files cross the boundary.
 export function generationClient(events,fallback){
   let pending=false,groundReady=false,placesReady=false,stage,models
-  let queue,revision,serial
-  queue=events&&startGeneration(error=>{
+  let queue,revision,serial,restart=false
+  function failed(error){
     queue=undefined
     console.warn('Using synchronous generation',error)
     finish()
-  })
+  }
+  queue=events&&startGeneration(failed)
   function status(value){
     if(value===pending)return
     pending=value
@@ -23,12 +24,24 @@ export function generationClient(events,fallback){
   }
   function finish(){
     if(!pending)return
+    // An immediate export or population command takes over synchronously.
+    // Stop the obsolete computation and its timeout. A genuine worker
+    // failure has already cleared queue and must not trigger a retry.
+    if(queue){
+      queue.stop()
+      queue=undefined
+      restart=true
+    }
     invalidate()
     fallback(stage)
     events.ready()
   }
   function routes({world,ground,full,n,basin,field,progress},accept){
     placesReady=false
+    if(restart){
+      restart=false
+      queue=startGeneration(failed)
+    }
     if(!queue)return false
     status(true)
     stage='routes'
@@ -40,7 +53,7 @@ export function generationClient(events,fallback){
     }
     queue.run(data,result=>{
       groundReady=true
-      if(result.reused)return complete(result,data.models,accept)
+      if(result.reused||result.replanned)return complete(result,data.models,accept)
       revision=undefined
       serial=result.serial
       accept(result)
@@ -88,7 +101,7 @@ export function generationClient(events,fallback){
   }
   function brush(world,accept){
     invalidate(true)
-    if(accept)queue.run({type:'brush',world},accept)
+    if(accept)queue?.run({type:'brush',world},accept)
   }
   function preview(request,accept){
     // A speculative result may replace another preview, never an edit.
@@ -99,5 +112,5 @@ export function generationClient(events,fallback){
   // The next route edit needs the new bed colors. The current layout,
   // previews and placement queries depend only on dry ground.
   function changedDepth(){groundReady=false;serial=undefined}
-  return {brush,preview,routes,places,setModels,finish,invalidate,changedDepth,get available(){return !!queue},get pending(){return pending}}
+  return {brush,preview,routes,places,setModels,finish,invalidate,changedDepth,get available(){return !!queue||restart},get pending(){return pending}}
 }

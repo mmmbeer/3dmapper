@@ -428,6 +428,9 @@ export function heightfield(pos,color){
     // one to move. That changes land and needs the regular rebuild.
     if(bedOnly&&JSON.stringify(coast?.islets)!==JSON.stringify(nextCoast.islets))return false
     world=w;seed=w.seed
+    // Local depth needs the current indexes. A worker failure needs a full rebuild.
+    if(!bins&&bedOnly){bins=coastBins(coast);ranges=rangeBins(w)}
+    else if(!bins)changes=undefined
     const previous=bins,previousRanges=ranges
     if(!bedOnly||!cells.length){
       woods=forestField(w)
@@ -485,15 +488,13 @@ export function heightfield(pos,color){
     return {coast,vents:cells.filter(cell=>cell?.vent).map(cell=>cell.vent)}
   }
   const fields={base,depthBelow,pond,drifts,shoreDepth,shoreRock,dryColors,arid,treeCover,rainCover,frost,marsh,savanna,lava,glacial,snowfield}
-  // Do not recompute the worker's vertices. Keep the original spatial
-  // dependencies so the first incremental edit can remove an old ridge.
-  function adopt(w,data){
+  // Only a worker needs the old spatial indexes for incremental generation.
+  function adopt(w,data,renderOnly=false){
     if(!data.indices)for(const [name,array] of Object.entries(fields))array.set(data[name])
-    cells=[]
-    coast=data.coast
+    cells=[];coast=data.coast;woods=undefined
     detailScale=landscapeScale(w)
-    ranges=rangeBins(w)
-    bins=coastBins(coast)
+    ranges=renderOnly?null:rangeBins(w)
+    bins=renderOnly?null:coastBins(coast)
   }
-  return {update,adopt,probe,fields,...fields}
+  return {update,adopt,probe,fields,...fields,get forest(){return woods}}
 }

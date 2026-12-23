@@ -38,6 +38,7 @@ export function vegetationCache(){
       mark((k%n+.5)*step-32,(Math.floor(k/n)+.5)*step-32,1.5+step)
     }
     const before=old.patch,after=next.patch
+    if(before===after&&!box)return
     if(before)for(const k of before.cache.keys())if(!after?.cache.has(k))markTile(k,before.n)
     if(after)for(const [k,start] of after.cache){
       const prior=before?.cache.get(k)

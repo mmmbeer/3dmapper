@@ -191,3 +191,65 @@ test('Retained street inputs survive a canopy edit and still detect a reroll or 
   hill[32*65+32]=1
   assert(!matches(another,trees,retained,hill))
 })
+
+test('District reuse carries forward missed samples, local road grades and earlier ports',async()=>{
+  const {districtCache}=await import('./dist/district-cache.js')
+  const {layoutInputs}=await import('./dist/layout-inputs.js')
+  const n=64,sites=[[0,0],[8,0],[16,0]],sea=new Uint8Array(65**2)
+  const tile=32*n+40
+  let prior
+  function run(height,grade,variant){
+    const entries=[],visited=[],world={variants:{a:variant}},reads=layoutInputs(n)
+    const mesh={heights:new Float32Array(65**2)}
+    mesh.heights[32*65+48]=height
+    const patch={cache:new Map([[tile,0]]),xyz:new Float32Array(12),div:1}
+    patch.xyz[1]=grade
+    const cache=districtCache(n,reads,entries,prior,world,mesh,sea,patch)
+    reads.record(cache)
+    const tracked=reads.track(world),plan={lots:[],ports:[]}
+    for(const [x,z] of cache.sites(sites,plan)){
+      visited.push(x)
+      cache.sample(x,z)
+      if(!x&&tracked.variants.a)plan.ports.push({base:[1,0]})
+      if(x!==16||height)plan.lots.push(x)
+    }
+    prior={entries,world,mesh,sea,patch}
+    return {visited,plan}
+  }
+  assert.deepEqual(run(0,0,0).visited,[0,8,16])
+  assert.deepEqual(run(0,0,0).visited,[])
+  assert.deepEqual(run(0,1,0).visited,[8])
+  const next=run(1,1,0)
+  assert.deepEqual(next.visited,[16])
+  assert.deepEqual(next.plan.lots,[0,8,16])
+  assert.deepEqual(run(1,1,1).visited,[0,8,16])
+  assert.deepEqual(run(1,1,1).visited,[])
+})
+
+test('Sparse soil updates cover adjacent dune normals and leave unchanged textures alone',async()=>{
+  const {soilMap}=await import('./dist/ground-material.js')
+  const {BufferAttribute}=await import('./dist/lib/three.module.min.js')
+  const n=8,count=81
+  const fields=Object.fromEntries(['marsh','glacial','snowfield','lava','drifts','arid','frost','treeCover','base']
+    .map(name=>[name,new Float32Array(count)]))
+  function build(){
+    const normals=new BufferAttribute(new Float32Array(3*count),3)
+    const soil=soilMap(fields,n,normals)
+    soil.refresh()
+    return {...soil,normals}
+  }
+  fields.drifts[40]=255
+  const partial=build()
+  const versions=[partial.map.version,partial.crust.version]
+  fields.base[41]=1
+  partial.refresh([41])
+  assert.deepEqual([partial.map.version,partial.crust.version],versions)
+  assert.deepEqual(partial.normals.array,build().normals.array)
+  fields.treeCover[40]=.68
+  fields.drifts[40]=0
+  partial.refresh([40])
+  const clean=build()
+  assert.deepEqual(partial.normals.array,clean.normals.array)
+  assert.deepEqual(partial.map.image.data,clean.map.image.data)
+  assert.deepEqual(partial.crust.image.data,clean.crust.image.data)
+})

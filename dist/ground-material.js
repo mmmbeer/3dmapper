@@ -57,11 +57,15 @@ export function soilMap(fields,n,normals){
   const minerals=new Uint8Array((n+1)**2*4)
   const crust=new T.DataTexture(minerals,n+1,n+1)
   crust.minFilter=crust.magFilter=T.LinearFilter
-  function refresh(){
-    crust.needsUpdate=true
+  function refresh(indices){
     const s=n+1,step=128/n
-    let rounded=false
-    for(let k=0;k<fields.marsh.length;k++){
+    let rounded=false,soilChanged=!indices,rockChanged=!indices
+    function update(k){
+      const i=4*k
+      if(!rockChanged&&(minerals[i]!==fields.lava[k]||minerals[i+1]!==fields.glacial[k]||
+        minerals[i+2]!==fields.snowfield[k]||minerals[i+3]!==fields.drifts[k]))rockChanged=true
+      if(!soilChanged&&(pixels[i]!==fields.marsh[k]||pixels[i+1]!==Math.round(255*fields.arid[k])||
+        pixels[i+2]!==fields.frost[k]||pixels[i+3]!==Math.round(255*fields.treeCover[k])))soilChanged=true
       minerals[4*k]=fields.lava[k]
       minerals[4*k+1]=fields.glacial[k]
       minerals[4*k+2]=fields.snowfield[k]
@@ -82,8 +86,19 @@ export function soilMap(fields,n,normals){
       pixels[4*k+2]=fields.frost[k]
       pixels[4*k+3]=Math.round(255*fields.treeCover[k])
     }
+    if(indices){
+      // Smoothed dune normals use the four neighboring heights.
+      for(const k of indices){
+        update(k)
+        if(fields.drifts[k-1])update(k-1)
+        if(fields.drifts[k+1])update(k+1)
+        if(fields.drifts[k-s])update(k-s)
+        if(fields.drifts[k+s])update(k+s)
+      }
+    }else for(let k=0;k<fields.marsh.length;k++)update(k)
     if(rounded)normals.needsUpdate=true
-    map.needsUpdate=true
+    if(rockChanged)crust.needsUpdate=true
+    if(soilChanged)map.needsUpdate=true
   }
   return {map,crust,refresh}
 }

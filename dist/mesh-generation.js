@@ -83,9 +83,13 @@ export function shapeMesh(world,{base,dryColors,arid,pond},{channels,network,wat
         // Includes every potential cut and inlet, even on dry soil
         // where a later desert edit could introduce a new floodplain.
         if(footprint)footprint[k]=1
+        // Only arid soil uses the continuous falloff. Other vertices
+        // need a single squared-distance test for the protected bank.
+        const squared=((i-u)**2+(j-v)**2)*step*step
+        if(squared<(p.width*.7+.19)**2)protectedBank[k]=1
+        if(!arid[k])continue
         const distance=Math.hypot(i-u,j-v)*step
-        if(distance<p.width*.7+.19)protectedBank[k]=1
-        if(!arid[k]||distance>reach)continue
+        if(distance>reach)continue
         const f=floodWeight(p,distance,base[k],arid[k],noise(i*.37,j*.37,world.seed+412)-.5)
         if(f<=wet[k])continue
         wet[k]=f

@@ -12,7 +12,7 @@ export function seabed(mesh,fields,n){
   const drop=new T.BufferAttribute(new Float32Array(position.count),1)
   const sand=new T.BufferAttribute(new Float32Array(position.count),1)
   const rough=new Float32Array(position.count)
-  let lastSeed
+  let lastSeed,sculpted=false
   mesh.geometry.setAttribute('floorDrop',drop)
   mesh.geometry.setAttribute('floorSand',sand)
   // Refined roadbeds use the same material with no submerged vertices.
@@ -24,7 +24,21 @@ export function seabed(mesh,fields,n){
   }
   mesh.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
   mesh.customDepthMaterial.onBeforeCompile=displace
-  function refresh(w){
+  function refresh(w,indices){
+    // A sculpted patch may be removed or layered over another one.
+    // Rebuild from raw depths whenever either map has underwater relief.
+    const before=sculpted
+    sculpted=Object.values(w.features??{}).some(f=>f.bed)
+    if(indices&&!before&&!sculpted&&lastSeed===w.seed){
+      let changed=false
+      for(const i of indices){
+        const prior=drop.array[i]
+        update(i)
+        if(prior!==drop.array[i])changed=true
+      }
+      if(changed)drop.needsUpdate=true
+      return
+    }
     sand.array.fill(0)
     if(w.seed!==lastSeed){
       lastSeed=w.seed
@@ -34,16 +48,17 @@ export function seabed(mesh,fields,n){
         rough[i]=.115*bend+.044*(noise(x*1.75+bend,z*2.1,w.seed+6202)-.5)
       }
     }
-    for(let i=0;i<position.count;i++){
-      const d=depthBelow[i]
-      if(d<=0||pond[i]||position.getY(i)>0){drop.array[i]=0;continue}
-      // Give shallow reefs room to grow. Ease back to the flat ocean at
-      // the print boundary so an oversize export has no visible step.
-      const edge=32-Math.max(Math.abs(position.getX(i)),Math.abs(position.getZ(i)))
-      drop.array[i]=Math.min(.88,d+(.145+rough[i])*clamp(d/.135))*clamp(edge/1.2)
-    }
-    sculptBed(w,n,drop.array,sand.array)
+    for(let i=0;i<position.count;i++)update(i)
+    if(sculpted)sculptBed(w,n,drop.array,sand.array)
     drop.needsUpdate=sand.needsUpdate=true
+  }
+  function update(i){
+    const d=depthBelow[i]
+    if(d<=0||pond[i]||position.getY(i)>0){drop.array[i]=0;return}
+    // Give shallow reefs room to grow. Ease back to the flat ocean at
+    // the print boundary so an oversize export has no visible step.
+    const edge=32-Math.max(Math.abs(position.getX(i)),Math.abs(position.getZ(i)))
+    drop.array[i]=Math.min(.88,d+(.145+rough[i])*clamp(d/.135))*clamp(edge/1.2)
   }
   const field={getY:i=>position.getY(i)>0?-position.getY(i):drop.array[i]}
   function shade(shader){
