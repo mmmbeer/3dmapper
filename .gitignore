@@ -34,3 +34,6 @@ __pycache__/
 
 # Optional coral scans
 /dist/coral-scans.js
+
+# Optional whale geometry
+/dist/whale-model.js

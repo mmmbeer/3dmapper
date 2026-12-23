@@ -21,27 +21,22 @@ function insects(g,s,t,count){
   }
 }
 
-function drift(g,s,t,wind,count){
+function leaves(g,s,t,wind,count){
   if(!wind)return
-  const f=g.frame(s.p,s.y,.45),leaves=s.kind==='leaves',snow=s.kind==='snow'
+  const f=g.frame(s.p,s.y,.45)
   for(let i=0;i<count*2;i++){
     const u=(t*.23*wind+i*.618+s.seed)%1,r=i*3.7+t*2
     const x=u-.5,z=.26*Math.sin(i*21)+.05*Math.sin(r)
-    const y=.065+(leaves?.42*(1-u):.09+.055*Math.sin(r))
+    const y=.065+.42*(1-u)
     const alpha=Math.sin(u*Math.PI)
-    if(leaves){
-      const b=Math.cos(r)*.032
-      g.quad(f(x-.04,y,z),f(x,y+.015,z+b),f(x+.04,y,z),f(x,y-.015,z-b),i%2?0xe4b740:0x8ca839,alpha)
-    }else{
-      const span=snow?.055:.21
-      g.tri(f(x-span,y,z),f(x,y+.012,z+.018),f(x+.085,y-.004,z),snow?0xffffff:0xffe8aa,alpha*.72)
-    }
+    const b=Math.cos(r)*.032
+    g.quad(f(x-.04,y,z),f(x,y+.015,z+b),f(x+.04,y,z),f(x,y-.015,z-b),i%2?0xe4b740:0x8ca839,alpha)
   }
 }
 export function wildlife(g,s,t,wind,count){
   switch(s.kind){
     case 'birds':case 'flock':return flight(g,s,t)
-    case 'leaves':case 'snow':case 'sand':return drift(g,s,t,wind,count)
+    case 'leaves':return leaves(g,s,t,wind,count)
     case 'butterfly':case 'fireflies':case 'wisps':return insects(g,s,t,count)
   }
 }

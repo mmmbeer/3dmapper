@@ -6,7 +6,7 @@ const choices={
   quality:['Animation quality','Automatic','Low','High']
 }
 const switches={
-  wildlife:['Wildlife','Birds, reef fish, butterflies, fireflies and wisps'],
+  wildlife:['Wildlife','Birds, whales, reef fish, butterflies, fireflies and wisps'],
   settlements:['Settlements','Boats, mills, beacons, smoke and flags'],
   weather:['Environment','Leaves, sand and snow'],
   hover:['Cursor reactions','Occasionally startle a pair of rainforest birds']

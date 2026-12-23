@@ -2,9 +2,12 @@ import * as T from './lib/three.module.min.js'
 import {defaults} from './atmosphere-settings.js'
 import {siteSurvey} from './atmosphere-sites.js'
 import {structure,villageMotion} from './atmosphere-village.js'
+import {whale} from './whale.js'
+import {whaleTriangles} from './optional-whale.js'
 import {swim} from './reef-fish.js'
+import {gust} from './atmosphere-wind.js'
 import {wildlife} from './atmosphere-wildlife.js'
-import {stream} from './atmosphere-mesh.js'
+import {stream,motionTriangles} from './atmosphere-mesh.js'
 import {hex,key} from './world.js'
 import {localSegment} from './segments.js'
 
@@ -58,6 +61,7 @@ export function visibleSites(sites,cam,H,options,low){
   const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
   const ball=new T.Sphere(),used={},active=[],flocks=new Map()
   const projected=new T.Vector3()
+  let nearest,focusDistance=Infinity
   const birds=[],level=options.activity-1
   const birdLimit=options.birds===1?1:(low?[2,3,4]:[3,5,8])[level]
   for(const s of sites){
@@ -68,6 +72,13 @@ export function visibleSites(sites,cam,H,options,low){
     ball.radius=reach
     if(!frustum.intersectsSphere(ball))continue
     const pixels=H*cam.projectionMatrix.elements[5]/(2*ball.center.distanceTo(cam.position))
+    if(kind==='whale'){
+      if(!options.wildlife||!options.activity||pixels<(low?22:14))continue
+      const {x,y}=projected.copy(ball.center).project(cam)
+      const focus=x*x+y*y
+      if(focus<focusDistance){nearest=s;focusDistance=focus}
+      continue
+    }
     if(kind==='reefFish'&&(!options.wildlife||!options.activity||pixels<(low?63:40)))continue
     if(tiny.has(kind)&&pixels<(low?52:29))continue
     if(options.wind===1&&['sand','leaves','snow'].includes(kind))continue
@@ -85,8 +96,11 @@ export function visibleSites(sites,cam,H,options,low){
     }
     if(kind==='smoke'&&active.some(a=>a.kind==='smoke'&&Math.hypot(p[0]-a.p[0],p[1]-a.p[1])<.32))continue
     used[kind]=(used[kind]??0)+1
-    active.push(s)
+    // Keep small grains antialiased when zoomed out. Store the projection
+    // on the visible copy only, leaving the cached survey camera-independent.
+    active.push(kind==='sand'||kind==='snow'?{...s,pixels}:s)
   }
+  if(nearest)active.push(nearest)
   if(birds.length)selectBirds(birds,active,birdLimit,options.birds===1?1:low?4:8,cam)
   return {active,flocks}
 }
@@ -96,6 +110,8 @@ export function drawActivity(g,active,t,o,low){
   const wind=[.8+.25*Math.sin(t*.29),0,.64,1.6][o.wind]
   for(const s of active){
     if(s.kind==='reefFish')swim(g.underwater??g,s,t,low?4:o.activity+4)
+    else if(s.kind==='whale')whale(g,s,t)
+    else if(s.kind==='snow'||s.kind==='sand')gust(g,s,t,o,count)
     else if(village.has(s.kind))villageMotion(g,s,t,wind)
     else wildlife(g,s,t,wind,count)
   }
@@ -121,8 +137,9 @@ export function atmosphere(scene,session,land,cam){
   }
   function streams(){
     if(moving)return
-    moving=stream('Wildlife and village motion')
+    moving=stream('Wildlife and village motion',true,motionTriangles+whaleTriangles+320)
     moving.camera=cam
+    moving.elevation=land.elevation
     fixed=stream('Harbor beacons and watermills',false)
     scene.add(moving.mesh,fixed.mesh)
   }
@@ -167,10 +184,10 @@ export function atmosphere(scene,session,land,cam){
       flocks=visible.flocks
       if(!active.length&&!flocks.size)return
       streams()
-      if(!reduced&&!moving.underwater&&active.some(s=>s.kind==='reefFish')){
-        // Seven schools of seven 14-triangle fish. Draw before surface
+      if(!reduced&&!moving.underwater&&active.some(s=>s.kind==='reefFish'||s.kind==='whale')){
+        // Seven schools of seven fish and one whale. Draw before surface
         // reflections, testing against the cached coral and bed depth.
-        const water=stream('Reef fish',true,7*7*14)
+        const water=stream('Reef fish',true,7*7*14+whaleTriangles)
         water.mesh.renderOrder=-2
         moving.underwater=water
         scene.add(water.mesh)

@@ -5,8 +5,8 @@ import {landform} from './layers.js'
 
 const zones=[
   ['equator','Equator','Rainforest and reefs',0],
-  ['north','Arctic north','Tundra',4],
-  ['south','Arctic south','Tundra',4]
+  ['north','Arctic north','Tundra and kelp',4],
+  ['south','Arctic south','Tundra and kelp',4]
 ]
 const $=id=>document.getElementById(id)
 const slider=(name,label,min,max,value)=>`<label class="latitude" for="${name}">${label}<output for="${name}"></output>

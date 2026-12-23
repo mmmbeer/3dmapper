@@ -1,3 +1,5 @@
+import {drawWhale} from "./optional-whale.js"
+import {whaleSites} from './whale-sites.js'
 import {schoolRoute} from './reef-fish.js'
 import {penguins} from './penguins.js'
 import {treetops,groundBird,habitat} from './bird-sites.js'
@@ -173,6 +175,7 @@ export function* siteSurvey(w,land){
     const school=schoolRoute(w,k,colonies,reefs.depth,reefs.occupied)
     if(school)add('reefFish',school.p,school.y,school)
   }
+  if((drawWhale||typeof location==="undefined")&&options.wildlife&&reefs?.distance&&ctx.ocean)yield* whaleSites(w,ctx,reefs,add)
   const birds=options.wildlife&&options.birds
   const tops=birds?yield* treetops(ctx.objects):null
   let n=0
@@ -201,8 +204,8 @@ export function* siteSurvey(w,land){
     }
     if(y<.03||land.onRiver(...p))continue
     if(options.weather){
-      if(cold)add('snow',p,y)
-      else if([4,29].includes(id)||f.landscape?.drifts)add('sand',p,y)
+      if(cold)add('snow',p,y,{reach:.88})
+      else if([4,29].includes(id)||f.landscape?.drifts)add('sand',p,y,{reach:.88})
       else if(forest)add('leaves',p,y)
     }
     if(!options.wildlife||cold)continue
