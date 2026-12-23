@@ -352,7 +352,7 @@ export function terrain(scene,events){
   function finishLayout(result){
     if(result.surface&&!result.surface.keepGrade)attachSurface(result.surface)
     if(result.plan)layout(result.plan)
-    scenery(result.scenery,result.keepWaves&&!vents.length&&!water?.lakes.size?result.ground?.indices:undefined)
+    scenery(result.scenery,result.keepWaves&&!vents.length&&(result.reused||result.replanned)?result.ground?.indices:undefined)
   }
   function layout(result){
     lastTown=undefined

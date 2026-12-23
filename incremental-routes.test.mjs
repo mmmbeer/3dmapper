@@ -359,3 +359,22 @@ test('Canopy recoloring preserves river cuts but changing arid banks recomputes 
     assert.deepEqual(result.mesh,shapeMesh(world,ground,routes,n))
   }
 })
+
+test('Lake mask reuse checks the wet cells, contour depths and all six shoreline neighbors',async()=>{
+  const {sameLakeMask}=await import('./dist/layout-inputs.js')
+  const k=at(0,0),pool={id:2,cells:[k,k+1],surface:.4,depth:.15}
+  const routes=(lake)=>({field:{stride},water:{lakes:new Set(lake?[lake]:[])}})
+  const old=routes(pool),renumbered=routes({...pool,id:4})
+  const far=new Set([at(5,0)])
+  assert(sameLakeMask(old,renumbered,far,false))
+  for(const offset of [0,-stride,1-stride,-1,1,stride-1,stride]){
+    const rim=new Set([k+offset])
+    assert(!sameLakeMask(old,renumbered,rim,false))
+    assert(sameLakeMask(old,renumbered,rim,true))
+  }
+  for(const change of [{surface:.42},{depth:.17},{cells:[k,k+2]}])
+    assert(!sameLakeMask(old,routes({...pool,...change}),far,true))
+  assert(!sameLakeMask(old,routes(),far,false))
+  assert(!sameLakeMask(routes(),old,far,false))
+  assert(!sameLakeMask(old,old,null,false))
+})

@@ -1,9 +1,11 @@
 // Usage: node benchmark-paired.mjs /path/to/baseline
 // Append --towns for the seven-town farm planning comparison.
+// Append --lake for seven towns on a map with a river-fed lake.
 // Start a separate worker and independent scene for each version. Reverse
 // the order every two actions to balance paint and erase across both slots.
 import {pathToFileURL} from 'node:url'
 import {readFileSync,existsSync} from 'node:fs'
+import {lakeTowns} from './lake-towns.mjs'
 import assert from 'node:assert/strict'
 
 const end=[]
@@ -11,13 +13,14 @@ async function start(root,scenario){
   const load=name=>import(new URL(name,root))
   const {setup}=await load('worker-fixture.mjs')
   const {editCell,paintCell}=await load('dist/layers.js')
-  const {generate,brush,key}=await load('dist/world.js')
+  const {generate,brush,key,center}=await load('dist/world.js')
   const {unpackModels}=await load('dist/models.js')
   const file=new URL('dist/landscape.bin',root)
   const models=existsSync(file)?unpackModels(new Uint8Array(readFileSync(file)).buffer):null
   const {land,run,sent,updates}=setup({after:f=>end.push(f)})
   if(models)land.setModels(models)
-  const w=generate(931,['Woodland','Blank','Towns'].includes(scenario)?'blank':'example')
+  const w=generate(931,['Woodland','Blank','Towns','Lake'].includes(scenario)?'blank':'example')
+  if(scenario==='Lake')lakeTowns(land,w,brush,key,center)
   if(scenario==='Towns'){
     for(const p of brush(0,0,7))w.cells[key(...p)]=0
     w.villages=[[0,0,'Town',false]]
@@ -29,9 +32,10 @@ async function start(root,scenario){
     paintCell(w,k,editCell(w,k,1,false,'Features'))
   }
   await run(()=>land.rebuild(w))
+  if(scenario==='Lake')assert(land.lakes.length&&land.plan.districts.length===7)
   async function editBrush(category,i){
     const remove=i%2===1
-    let k=scenario==='Towns'?'1,0':'2,0',edit
+    let k=scenario==='Lake'?'12,0':scenario==='Towns'?'1,0':'2,0',edit
     if(category==='Woodland'){
       k=key(i%7-3,Math.floor(i/7))
       edit=editCell(w,k,1,true,'Features',i%7)
@@ -53,17 +57,21 @@ function median(data,key){
 }
 
 assert(process.argv[2],'Provide the path to a baseline checkout')
-for(const scenario of process.argv.includes('--towns')?['Towns']:['City','Remote','Woodland','Blank']){
+for(const scenario of process.argv.includes('--lake')?['Lake']:process.argv.includes('--towns')?['Towns']:['City','Remote','Woodland','Blank']){
   try{
     const runs=[await start(pathToFileURL(process.argv[2]+'/'),scenario),await start(new URL('.',import.meta.url),scenario)]
-    for(const name of scenario==='City'||scenario==='Towns'?['Land','Features']:[scenario]){
+    for(const name of ['City','Towns','Lake'].includes(scenario)?['Land','Features']:[scenario]){
       const data=[[],[]]
       for(let i=0;i<(scenario==='City'?20:14);i++){
         for(const id of i%4<2?[0,1]:[1,0]){
           const result=await runs[id].editBrush(name,i)
           if(i>=4)data[id].push(result)
         }
-        if(scenario==='Towns')assert.deepEqual(runs[1].land.plan,runs[0].land.plan)
+        if(scenario==='Lake'){
+          assert.deepEqual(runs[1].land.lakes,runs[0].land.lakes)
+          assert.deepEqual(runs[1].land.channels,runs[0].land.channels)
+        }
+        if(scenario==='Towns'||scenario==='Lake')assert.deepEqual(runs[1].land.plan,runs[0].land.plan)
       }
       const [before,after]=data.map(rows=>Object.fromEntries(['ms','jobs','vertices'].map(k=>[k,median(rows,k)])))
       console.log(JSON.stringify({name,count:data[0].length,before,after}))

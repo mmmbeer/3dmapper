@@ -1,5 +1,20 @@
 # Hexgrove performance review
 
+## Editing settlements on maps with river-fed lakes
+
+A lake used to disable district and farm reuse even on a separate island. The worker now compares lake levels, depths and submerged cells in drawing order. It also checks the six neighboring vertices around each submerged vertex when elevations change. A new pool number alone has no effect on the painted shoreline.
+
+If the lake, road and river masks still match, the worker uses its existing pixels and rechecks the affected districts. The renderer can also keep distant underwater scenery when wave, placement and terrain inputs still match. A changed shoreline triggers a fresh mask. Elevation edits still run the watershed calculation so an altered spillway can redirect or drain a lake.
+
+Run `node benchmark-paired.mjs /path/to/v116 --lake` on Node 24 with matching scenery packs. The map has seven towns on one island and a river-fed lake on another. Both versions edit the same hex by the central town. The benchmark alternates workers and discards four warmups per brush and version. It checks the lakes, river channels and settlement plans after each edit. All 28 comparisons matched version 116, including warmups.
+
+| Brush | Measured edits per version | Median before | Median after | Worker requests per edit |
+| --- | ---: | ---: | ---: | ---: |
+| Switch steppe and grassland | 10 | 502.9 ms | 186.1 ms | 2 to 1 |
+| Add or remove forest | 10 | 389.5 ms | 157.8 ms | 2 to 1 |
+
+Timings run from brush submission to the editor's ready callback. The benchmark uses a synthetic route canvas and excludes browser readback, GPU rendering and storage. Run `node --test generation.test.mjs incremental-routes.test.mjs` to compare local edits, lake removal and undo with a clean rebuild.
+
 ## Farm planning and river edits
 
 The worker now reuses fields, tracks and farm buildings across district changes. It checks terrain samples, road grades, access lanes, ports, walls, nearby lots, previous fields and cottages in placement order. A changed input invalidates the affected district. A reused district contributes its terrain reads to the next edit. The cache retains one set of results with a two-million-byte budget for estimated comparison data.
