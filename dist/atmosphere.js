@@ -20,9 +20,9 @@ const clock=()=>performance.now()/1000
 
 // Select once when the view settles. Start near the focus, then spread
 // the remaining birds across the screen and favor different species.
-function selectBirds(candidates,active,limit){
+function selectBirds(candidates,active,limit,slots,cam){
   const species=new Set()
-  for(let i=0;i<limit;i++){
+  for(let i=0;i<limit&&slots>0;i++){
     let best,score=-Infinity
     for(const c of candidates){
       if(c.gap<.018)continue
@@ -31,7 +31,19 @@ function selectBirds(candidates,active,limit){
       if(value>score){best=c;score=value}
     }
     if(!best)break
-    active.push(best.site)
+    // A group shares one location, but each body counts against the
+    // existing mesh budget. Keep room for a second location when possible.
+    const site=best.site
+    slots--
+    const extra=Math.min(site.companions?.length??0,slots-(i===0?1:0))
+    if(extra>0){
+      const members=[site,...site.companions.slice(0,extra)]
+      const m=cam.matrixWorld.elements
+      const depth=b=>b.p[0]*m[8]+b.y*m[9]+b.p[1]*m[10]
+      members.sort((a,b)=>depth(a)-depth(b))
+      active.push({...site,members})
+      slots-=extra
+    }else active.push(site)
     species.add(best.site.species)
     for(const c of candidates){
       const dx=best.site.p[0]-c.site.p[0],dz=best.site.p[1]-c.site.p[1]
@@ -75,7 +87,7 @@ export function visibleSites(sites,cam,H,options,low){
     used[kind]=(used[kind]??0)+1
     active.push(s)
   }
-  if(birds.length)selectBirds(birds,active,birdLimit)
+  if(birds.length)selectBirds(birds,active,birdLimit,options.birds===1?1:low?4:8,cam)
   return {active,flocks}
 }
 

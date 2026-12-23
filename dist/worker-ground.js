@@ -53,5 +53,5 @@ export function groundCache(){
     else for(let k=0;k<count;k++)pack(k)
     return {indices,values,coast}
   }
-  return {commit,brush,patch,get changed(){return changed},get plants(){return plants}}
+  return {commit,brush,patch,get forest(){return field.forest},get changed(){return changed},get plants(){return plants}}
 }

@@ -1,4 +1,5 @@
 import {schoolRoute} from './reef-fish.js'
+import {penguins} from './penguins.js'
 import {treetops,groundBird,habitat} from './bird-sites.js'
 import {iceId} from './biomes.js'
 import {center,hex,key,rand,mix,inGrid} from './world.js'
@@ -190,7 +191,8 @@ export function* siteSurvey(w,land){
       if(fly)add('birds',p,Math.max(airspace(p,.64,h)+.54,(top?.y??0)+.19),{species:fly,reach:.52})
       if(idle==='restParrot'){
         if(top)add('birds',top.p,top.y,{species:idle,rest:true,reach:.13})
-      }else if(idle&&(seed<.35||idle==='penguin'))groundBird(land,ctx,add,idle,p,seed)
+      }else if(idle==='penguin')penguins(land,ctx,add,p,seed,options.birds>1)
+      else if(idle&&seed<.35)groundBird(land,ctx,add,idle,p,seed)
     }
     if(birds&&options.hover&&forest&&rain&&!cold){
       const index=anchors.findIndex((_,i)=>forest&(1<<i))

@@ -104,9 +104,15 @@ export function displayScenery(group,models,{parts,mills},ice){
   return windmills(group,mills)
 }
 
-export function buildScenery(w,height,trail,bridges,branches,network,channels,plan,models,coast,roadClearance=[],wetAt=()=>0,cover,cache){
+export function buildScenery(w,height,trail,bridges,branches,network,channels,plan,models,coast,roadClearance=[],wetAt=()=>0,cover,cache,forest){
   const batch=instanceBatch(),{place,parts}=batch
-  const {reserved,allowed,zones}=clearance(w,plan,trail,roadClearance)
+  // The worker keeps a plan only while its route mask, settlements,
+  // road cuts and placement closures are current.
+  if(cache&&cache.plan!==plan){
+    cache.plan=plan
+    cache.clearance=clearance(w,plan,trail,roadClearance)
+  }
+  const {reserved,allowed,zones}=cache?.clearance??clearance(w,plan,trail,roadClearance)
   for(const b of icebergs(w,height,plan.ports)){
     place('berg'+b.shape,0xffffff,b.x,0,b.z,b.size,b.h,b.size*b.width,b.angle)
   }
@@ -118,7 +124,7 @@ export function buildScenery(w,height,trail,bridges,branches,network,channels,pl
     const base=height(x,z)
     place(name,tint,x,base+(y-base)*size,z,sx*size,sy*size,sz*size,...angles)
   }
-  vegetation({visit:cache?.begin(models,batch,zones),w,height,trail,models,place:scenery,reserved,allowed,wetAt,cover,channels,coast,network})
+  vegetation({forest,visit:cache?.begin(models,batch,zones),w,height,trail,models,place:scenery,reserved,allowed,wetAt,cover,channels,coast,network})
   placeBridges(bridges,height,place,models)
   signposts(network.junctions,bridges,height,place,models,trail,reserved)
   reeds(branches,w,height,reserved,trail,models,scenery)

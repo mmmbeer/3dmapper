@@ -13,7 +13,7 @@ const pines=['#1c6950','#28794a','#165d4a','#358a4e','#196954','#509944']
 const oak=['#88bb36','#bace45','#6ba93c','#669f2d','#e5ad39']
 const stones=['#858682','#a7a399','#73767c','#646970']
 
-export function vegetation({visit,w,height,trail,models,place,reserved,allowed,wetAt,cover,channels,coast,network}){
+export function vegetation({forest,visit,w,height,trail,models,place,reserved,allowed,wetAt,cover,channels,coast,network}){
   const {density,spacing}=landscapeScale(w)
   const attempts=n=>Math.round(n*density)
   const sample=habitat(w,cover,wetAt)
@@ -120,7 +120,7 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
   }
 
   riverPalms()
-  forestField(w).visit(stand,visit)
+  ;(forest??forestField(w)).visit(stand,visit)
   scatterCells()
   shoreline()
 

@@ -1,5 +1,6 @@
 import {birds as models} from './optional-birds.js'
 import {gem} from './atmosphere-mesh.js'
+import {waddle} from './penguins.js'
 import {clamp} from './world.js'
 
 const tau=2*Math.PI
@@ -20,13 +21,13 @@ const posed=[]
 // The motion layer shares terrain depth without writing to it. For upright
 // birds, sort the facets back to front once for each new camera direction.
 const orders=new WeakMap(),depth=new Float64Array(256)
-function perchOrder(model,site,cam){
+function perchOrder(model,site,cam,heading){
   if(!cam)return
   const {faces,points}=model,m=cam.matrixWorld.elements
   const x=m[8],y=m[9],z=m[10],cached=orders.get(site)
-  if(cached?.x===x&&cached.y===y&&cached.z===z)return cached.order
+  if(cached?.x===x&&cached.y===y&&cached.z===z&&Math.abs(cached.heading-heading)<.12)return cached.order
   const order=cached?.order??[]
-  orders.set(site,{x,y,z,order})
+  orders.set(site,{x,y,z,heading,order})
   for(let i=0;i<points.length/3;i++){
     const v=posed[i]
     depth[i]=x*v[0]+y*v[1]+z*v[2]
@@ -81,16 +82,18 @@ function perch(g,site,t){
   const model=models[species]
   const [size,shoulder,width,angle]=resting[species]
   const phase=seed*tau
-  const f=g.frame(p,y-.003,phase,size)
+  const walk=species==='penguin'&&site.route?waddle(site,t):null
+  const heading=walk?.heading??phase,rock=walk?.rock??0
+  const f=g.frame(walk?.p??p,(walk?.y??y)-.003,heading,size)
   // Two short stretches separated by long pauses. Keep the feet planted.
   const pulse=Math.max(0,Math.cos(t*.68+phase))**6
   const swing=angle*pulse*(.55+.45*Math.sin(t*6+phase))
   const sway=.024*Math.sin(t*1.6+phase)
   if(!model){
     const color=species==='restParrot'?0x218562:species==='restGull'?0xfffbec:0x382825
-    gem(g,f,0,.39,0,.26,.39,.24,color)
-    gem(g,f,.14+sway,.8,0,.19,.2,.18,color)
-    return gem(g,f,.36+sway,.78,0,.14,.06,.06,0xe4a238)
+    gem(g,f,0,.39,.035*rock,.26,.39,.24,color)
+    gem(g,f,.14+sway,.8,.073*rock,.19,.2,.18,color)
+    return gem(g,f,.36+sway,.78,.073*rock,.14,.06,.06,0xe4a238)
   }
   const {points}=model
   for(let i=0;i<points.length;i+=3){
@@ -98,7 +101,11 @@ function perch(g,site,t){
     const side=Math.sign(z),arm=Math.max(0,shoulder-h)
     const wing=clamp((Math.abs(z)-width)*19)*clamp((h-.13)*9)*clamp(arm*8)
     const shift=arm*wing*swing
-    posed[i/3]=f(x+sway*h*h,h+shift*swing*.5,z+side*shift)
+    // Shift weight over the planted foot and lift the opposite foot.
+    const foot=walk?clamp(1-h*8)*clamp((x+.12)*16):0
+    const lift=.05*foot*Math.max(0,-side*rock)
+    const step=.064*foot*side*(walk?.stride??0)
+    posed[i/3]=f(x+sway*h*h+step,h+shift*swing*.5+lift+.016*h*rock*rock,z+side*shift+.091*h*rock)
   }
   paint(g,model,1,perchOrder(model,site,g.camera))
 }
@@ -114,6 +121,10 @@ export function flight(g,s,t){
       airborne(g,'parrot',[x+Math.cos(a)*k,z+Math.sin(a)*k],s.y+.96*Math.sqrt(u),
         a,age,phase+i*1.8,.09*Math.sin(5*u+i),clamp((1-u)*4))
     }
+    return
+  }
+  if(s.members){
+    for(const member of s.members)perch(g,member,t)
     return
   }
   if(resting[s.species])return perch(g,s,t)

@@ -1,5 +1,33 @@
 # Hexgrove performance review
 
+## Editing near cities and rivers
+
+A CPU profile of the Emerald Reach benchmark showed that both land and canopy edits ran the street planner, graded roads, copied entire terrain arrays and read back the route canvas. In the canopy case, none of the 103,041 finished elevation samples changed. The worker now keeps the existing road and river mask when its inputs match and finishes planning in the same request. It tracks each settlement's terrain and road samples, including rejected sites. A changed port also invalidates later placements that could conflict with it.
+
+When a grade remains valid, the renderer keeps its geometry and receives updated soil colors. A local brush sends the dry and finished vertex values it touched, including any river or town changes outside the brush. A skipped worker commit, large change or lava flow still requires a complete transfer. Forest placement shares its spatial index with ground generation. Unchanged plans keep their clearance data.
+
+Run `node benchmark-paired.mjs /path/to/baseline` with the site source and model pack in both checkouts. This comparison used version 110 (`8dfcc6f`) and Node 24. Each version has a separate worker and scene. The runner reverses execution order every two actions and excludes four warmups per brush and version. Medians measure submission through the ready callback. The fixture includes worker messages and scene updates. It excludes GPU drawing, actual browser canvas readback and storage. Host load varied substantially, so use job counts and vertex counts as the more reproducible checks.
+
+| Action | Samples per version | Before | Updated | Worker requests | Terrain vertices sent |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Alternate steppe and grassland beside the city | 16 | 832.8 ms | 532.8 ms | 2 to 1 | 103,041 to 841 |
+| Add and remove forest beside the city | 16 | 426.1 ms | 140.2 ms | 2 to 1 | 103,041 to 841 |
+| Paint grassland away from settlements | 10 | 90.8 ms | 56.9 ms | 1 | 1,296 |
+| Erase a segment in a 331-hex forest | 10 | 67.3 ms | 40.9 ms | 1 | 812 |
+| Add land to a blank map | 10 | 25.7 ms | 21.6 ms | 1 | 1,296 |
+
+The paired run preceded two follow-up changes. Remote edits now preserve underwater scenery when its terrain, waves, access and placement inputs remain valid. An immediate export stops a superseded worker and its timeout before synchronous completion. The timing table assigns no additional savings to these changes.
+
+### Remaining costs by estimated impact
+
+This order reflects the measured editing workload and how often each operation runs. A map dominated by lakes or underwater relief can change the order.
+
+1. **Farm layouts and changed streets.** A new district layout still starts a new farm cache. Even when only one village changes, the countryside planner checks fields for all districts. Carrying farm results forward requires checking access, grades, edges and nearby plots in placement order.
+2. **River and lake changes.** An active river-fed lake still requires a watershed solve. A changed river footprint or a leveled town can still trigger full mesh generation in the worker even when the final transfer is small. A local solver must preserve downstream outlets, overflow and bank widths.
+3. **Scenery and transfer volume.** Cached forest stands still enter a new instance batch. The renderer replaces the surface scenery meshes. The worker also sends the road graph and channels with route replies. Large forests and intricate routes amplify both costs.
+4. **Underwater relief.** Sculpted seafloors still rebuild the depth and sand arrays. A brush inside the habitat footprint can regenerate all colonies and kelp. Independent updates must account for overlapping relief, adjacent reef borders and harbor clearances.
+5. **Rapid strokes and immediate exports.** The queue coalesces waiting requests, but a running stroke generally finishes before its replacement starts. An immediate export can still block the main thread while completing an edit. Avoiding this requires waiting asynchronously for the committed revision or introducing cancellation points in long solves.
+
 ## Atmosphere during editing
 
 The viewport cancels the pending placement survey and hides both atmosphere batches on pointer down. It also skips the survey during camera changes, terrain generation and hidden tabs. After 230 ms of inactivity, it checks the current terrain and camera. The survey yields between groups of locations and uses the map seed for stable placements. Only visible effects enter the animation loop. They share the existing cached landscape, motion clock and GPU fence. One reusable mesh holds moving geometry and a second holds the beacons and mill buildings.

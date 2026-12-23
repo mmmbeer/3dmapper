@@ -218,3 +218,24 @@ test('Reef fish use a bounded wildlife pass below the waves and disappear with t
   await run(()=>land.rebuild(w))
   assert.deepEqual(survey(),[])
 })
+
+test('Remote edits keep the reef batch while local depths, ports and variants invalidate it',async()=>{
+  const {reefLayer}=await import('./dist/reef-layer.js')
+  const {Scene}=await import('./dist/lib/three.module.min.js')
+  const w=generate(19,'blank'),n=320
+  w.cells['0,0']=20
+  const reefs=reefLayer(new Scene(),()=>.29,()=>.52,n)
+  function refresh(k,ports=[]){
+    reefs.refresh(w,()=>false,ports,k===undefined?undefined:new Uint32Array([k]))
+    return reefs.habitat
+  }
+  const first=refresh()
+  assert(first.colonies.size)
+  assert.equal(refresh(0),first)
+  const local=refresh(160*321+160)
+  assert.notEqual(local,first)
+  reroll(w,'0,0')
+  const rerolled=refresh(0)
+  assert.notEqual(rerolled,local)
+  assert.notEqual(refresh(0,[{base:[0,0],boat:[.22,0]}]),rerolled)
+})

@@ -2,6 +2,7 @@ import {bedScenery,seafloorSites} from './bed-scenery.js'
 import {skyTint} from './sunlight.js'
 import * as T from './lib/three.module.min.js'
 import {instanceBatch} from './instances.js'
+import {center,localSeed} from './world.js'
 import {hasReef,reefColonies} from './reef-sites.js'
 import {corals} from './optional-corals.js'
 
@@ -71,13 +72,35 @@ const rock=new T.DodecahedronGeometry(1)
 const rockMaterial=new T.MeshPhongMaterial({flatShading:true,specular:0})
 let shapes
 
-export function reefLayer(scene,depth,distance){
+// A reef samples its own hex, the radius of a coral head and the
+// enclosing terrain triangle. Include that margin for neighboring land.
+function habitatFootprint(cells,n){
+  const used=new Uint8Array((n+1)**2)
+  for(const k of cells){
+    const [x,z]=center(...k.split(',').map(Number))
+    const col=(x+32)*n/64,row=(z+32)*n/64,r=Math.ceil(1.5*n/64)+1
+    const lo=Math.max(0,Math.floor(col-r)),hi=Math.min(n,Math.ceil(col+r))
+    for(let j=Math.max(0,Math.floor(row-r));j<=Math.min(n,row+r);j++)
+      used.fill(1,j*(n+1)+lo,j*(n+1)+hi+1)
+  }
+  return used
+}
+
+export function reefLayer(scene,depth,distance,n){
   const flora=bedScenery(scene)
   const group=new T.Group()
   group.name='Submerged reefs'
   scene.add(group)
-  let habitat
-  function refresh(w,blocked,ports=[]){
+  let habitat,footprint,previous
+  function refresh(w,blocked,ports=[],indices){
+    const reefs=Object.keys(w.cells).filter(k=>hasReef(w,k))
+    const bed=Object.keys(w.features??{}).filter(k=>w.features[k].bed)
+    const signature=JSON.stringify([w.seed,w.hexMiles,w.sceneryPercent,ports,
+      reefs.map(k=>[k,localSeed(w,k)]),bed.map(k=>[k,localSeed(w,k),w.features[k]])])
+    // The caller supplies indices only for unchanged water and routes.
+    if(indices&&signature===previous&&footprint&&!indices.some(i=>footprint[i]))return
+    if(n&&signature!==previous)footprint=habitatFootprint([...reefs,...bed],n)
+    previous=signature
     for(const mesh of group.children)mesh.dispose()
     group.clear()
     const batch=instanceBatch()
@@ -87,8 +110,7 @@ export function reefLayer(scene,depth,distance){
     const floor=seafloorSites(w,depth,occupied)
     flora.refresh(floor)
     habitat={depth,occupied,colonies:new Map(),floor}
-    for(const k of Object.keys(w.cells)){
-      if(!hasReef(w,k))continue
+    for(const k of reefs){
       const objects=floor.get(k)
       const clear=objects?(x,z,r)=>occupied(x,z,r)||objects.some(p=>(x-p.x)**2+(z-p.z)**2<(r+p.radius)**2):occupied
       const sites=reefColonies(w,k,depth,clear,distance)

@@ -1,9 +1,10 @@
+import {districtCache} from './district-cache.js'
 import {layoutInputs} from './layout-inputs.js'
 import {coverSamplers} from './climate.js'
 import * as T from './lib/three.module.min.js'
 import {sampleGrid,pondSampler} from './generation-core.js'
 import {lattice} from './mesh-generation.js'
-import {gradeRoads,roadSampler} from './roadbed.js'
+import {gradeRoads,roadSampler,recolorRoads} from './roadbed.js'
 import {maskSampler} from './route-mask.js'
 import {onBridge} from './bridges.js'
 import {lavaKey,markLava,routeLava} from './volcanic-terrain.js'
@@ -22,14 +23,18 @@ export function districtLayout(world,ground,n,basin,routes,mesh,{pixels,now},gra
   const reads=layoutInputs(n)
   const raw=(x,z)=>{reads.sample(x,z);return sampleGrid(x,z,pos,n)}
   const inPond=pondSampler(ground,n)
-  const lake=(x,z)=>water?.wet(x,z)||inPond(x,z)
+  const lakes=water?.lakes.size?water:null
+  const lake=(x,z)=>lakes?.wet(x,z)||inPond(x,z)
   const river=(x,z)=>lake(x,z)||mask.river(x,z)
-  const patch=gradeRoads(colors,{strokes},raw,river,world.villages,n,grades)
+  const keepGrade=!!prior?.districts&&(!prior.patch||!!grades.tints)
+  const patch=keepGrade?prior.patch:gradeRoads(colors,{strokes},raw,river,world.villages,n,grades)
+  const rgb=keepGrade&&patch?recolorRoads(patch,colors,grades.tints):undefined
   const fine=patch&&roadSampler(patch)
-  const height=(x,z)=>fine?.(x,z)??raw(x,z)
+  let recorder
+  const height=(x,z)=>{recorder?.sample(x,z);return fine?.(x,z)??raw(x,z)}
   const lava=new Set()
   const occupied=(x,z)=>lake(x,z)||mask.near(x,z)||lava.has(lavaKey(x,z))||onBridge(bridges,x,z,.08)
-  const ocean=source=>(x,z)=>{reads.sample(x,z);return source.ocean(x,z)}
+  const ocean=source=>(x,z)=>{reads.sample(x,z);recorder?.sample(x,z);return source.ocean(x,z)}
   const flows=routeLava(ground.vents,height,occupied,river,ocean(basin),world.villages)
   let delta
   if(flows.length){
@@ -38,14 +43,22 @@ export function districtLayout(world,ground,n,basin,routes,mesh,{pixels,now},gra
     delta.update(now)
     markLava(lava,flows)
   }
-  const coast={farms:farmCache(),channels,lake,inPond,ocean:ocean(basin),blocked:(x,z)=>onBridge(bridges,x,z,.12)}
+  const coast={noCraters:!ground.vents.length,farms:farmCache(),channels,lake,inPond,ocean:ocean(basin),blocked:(x,z)=>onBridge(bridges,x,z,.12)}
   const inputs=[network,height,occupied,river,coast]
+  const entries=prior?.districts?prior.sites.entries:[]
+  if(!prior?.districts&&world.villages.length>1&&!ground.vents.length&&!lakes){
+    recorder=districtCache(n,reads,entries,prior?.sites,world,mesh,basin.sea,patch)
+    reads.record(recorder)
+    coast.sites=recorder.sites
+  }
   const districts=prior?.districts??planDistricts(reads.track(world),...inputs)
+  coast.sites=recorder=undefined
+  reads.record(undefined)
   const districtInputs=reads.checkpoint(prior?.districtInputs)
-  return {pixels,reads,districtInputs,heights,ocean,inputs,districts,patch,flows,now,delta,pos,growing:delta?.growing}
+  return {pixels,reads,entries,districtInputs,keepGrade,rgb,heights,ocean,inputs,districts,patch,flows,now,delta,pos,growing:delta?.growing}
 }
 
-export function scatter(world,ground,n,mesh,layout,plan,models,cache){
+export function scatter(world,ground,n,mesh,layout,plan,models,cache,forest){
   const {inputs:[network,height,trail,river,{channels}],patch}=layout
   const sample=data=>{
     const field={getY:i=>data[i]}
@@ -53,5 +66,5 @@ export function scatter(world,ground,n,mesh,layout,plan,models,cache){
   }
   const cover=coverSamplers(ground,sample)
   return buildScenery(world,height,trail,mesh.bridges,channels.filter(c=>c.delta),network,
-    channels,plan,models,ground.coast,patch?.clearance,sample(mesh.wet),cover,cache)
+    channels,plan,models,ground.coast,patch?.clearance,sample(mesh.wet),cover,cache,forest)
 }

@@ -3,7 +3,15 @@
 export function layoutInputs(n){
   const stride=n+1,step=64/n,used=new Uint8Array(stride*stride)
   const keys={cells:new Set(),features:new Set(),variants:new Set()}
-  let active=true
+  let active=true,recorder
+  function record(value){recorder=value}
+  function replay(entry){
+    for(const name in keys)for(const k of entry.keys[name])keys[name].add(k)
+    for(const id of entry.tiles){
+      const k=id+Math.floor(id/n)
+      used[k]=used[k+1]=used[k+stride]=used[k+stride+1]=1
+    }
+  }
   function sample(x,z){
     if(!active)return
     const k=Math.floor((x+32)/step)+stride*Math.floor((z+32)/step)
@@ -12,7 +20,7 @@ export function layoutInputs(n){
   function track(w){
     active=true
     const layer=name=>new Proxy(w[name]??{},{
-      get(target,key){keys[name].add(key);return target[key]}
+      get(target,key){keys[name].add(key);recorder?.key(name,key);return target[key]}
     })
     return {...w,cells:layer('cells'),features:layer('features'),variants:layer('variants')}
   }
@@ -48,7 +56,7 @@ export function layoutInputs(n){
     }
     return true
   }
-  return {sample,track,finish,matches,checkpoint,vertex(k){if(active)used[k]=1}}
+  return {sample,track,record,replay,finish,matches,checkpoint,vertex(k){if(active)used[k]=1}}
 }
 
 const same=(x,y)=>x===y||JSON.stringify(x)===JSON.stringify(y)
