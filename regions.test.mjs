@@ -15,7 +15,7 @@ test('All land brushes and shores have route costs and repeatable terrain',()=>{
   const brushes=new Set([...landBrushes,...groups.Coast,...groups.Features])
   assert.deepEqual(surfaces.map((_,id)=>id).filter(id=>!brushes.has(id)),[])
   for(const [id,surface] of surfaces.entries()){
-    if(id===22){assert.equal(surface,undefined);continue}
+    if(id===22||id>=35&&id<=51){assert.equal(surface,undefined);continue}
     assert(!tile(id).includes('undefined'))
     assert(Number.isFinite(surface.cost))
     const w=generate(1,'blank')

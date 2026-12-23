@@ -16,3 +16,27 @@ The reader targets the static, single-mesh Fairway exports listed here. It sampl
 ## Road surfaces and castle gate
 
 Export the GLBs for the five Fairway IDs listed in `dist/path-models.js`. Run `node tools/scenery/paths.mjs /path/to/paths/*.glb` from the repository root to rebuild the normalized geometry in `dist/paving-kit.js`. The build requires the complete set of four surfaces and the Knights castle gate. It rejects missing or duplicate models before writing the pack. The renderer supplies terrain lighting and bends each tile to meet the roadbed.
+
+## Birds
+
+The following models come from Poly Pizza under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Hexgrove simplifies the geometry, adjusts the poses, bakes the material colors and adds wing animation. The editor displays attribution and the original links in Help under Bird model credits.
+
+| Artist | Model | Pose |
+| --- | --- | --- |
+| Poly by Google | [Bird](https://poly.pizza/m/8Ph79kHbt9s) | Flying |
+| Poly by Google | [Parrot](https://poly.pizza/m/dpl7B31PqWX) | Flying |
+| Poly by Google | [Flying gull](https://poly.pizza/m/eMNhHDZakYp) | Flying |
+| Poly by Google | [Flying seagull](https://poly.pizza/m/6Tpj_vcWP3f) | Flying |
+| Robert Mirabelle | [Eagle](https://poly.pizza/m/1Z5L1v0bfu7) | Flying |
+| Poly by Google | [Parrot](https://poly.pizza/m/dfNjMLtO0pd) | Resting |
+| Poly by Google | [Seagull](https://poly.pizza/m/0WRzrtCIIRp) | Resting |
+| Poly by Google | [Eagle](https://poly.pizza/m/d7CSLvsHULY) | Resting |
+| Poly by Google | [Penguin](https://poly.pizza/m/fBXvsC6pe_V) | Standing |
+
+Save each GLB outside the project using the Poly Pizza model ID as its filename, such as `8Ph79kHbt9s.glb`. Run this command from the project root with Blender 4.3.2.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 --python tools/scenery/birds.py -- /path/to/birds
+```
+
+The bake writes indexed triangles, colors and source IDs to `dist/bird-models.js`. The app animates these models in `dist/bird-flight.js` without loading rigs or external textures.

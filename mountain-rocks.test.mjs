@@ -50,3 +50,20 @@ test('Grassland, sand, submerged ground and gentle island beaches stay clear of 
     assert(rocks(w,()=>.1,models,{islets:rocky}).length>0)
   }
 })
+
+test('Frozen offshore islands stay bare on ice and keep only snow-covered trees on soft snow',async()=>{
+  const {coastPlan}=await import('./dist/coast.js')
+  const {iceId}=await import('./dist/biomes.js')
+  const clear=()=>false
+  for(const id of [5,iceId,30])for(const models of [true,false]){
+    const w=generate(123,'blank')
+    w.cells={'0,0':id,'-1,0':id,'-2,0':id}
+    const coast=coastPlan(w),names=[]
+    assert.equal(coast.islets.length,2)
+    vegetation({w,models,coast,height:()=>.16,trail:clear,reserved:clear,wetAt:()=>0,channels:[],
+      allowed:(x,z)=>coast.islets.some(p=>p.x===x&&p.z===z),network:{nearest:clear},
+      place:(name,tint,x,y,z)=>{if(coast.islets.some(p=>p.x===x&&p.z===z))names.push(name)}})
+    if(id===5)assert.deepEqual(names,models?['snow','snow']:['trunk','pine','pine','pine','trunk','pine','pine','pine'])
+    else assert.deepEqual(names,[])
+  }
+})

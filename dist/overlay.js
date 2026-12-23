@@ -182,6 +182,7 @@ export function createOverlay(session,mode,view,canvas,pen){
     const p=view.hit(x,y)
     if(!p){clear();badge([x,y],'','Outside the map');return}
     const drag=session.drag
+    if(!drag)view.atmosphereHover?.(p)
     const id=++hoverId
     if(!mode.regionMode()&&view.land.preview){
       const request=hoverRequest(p)

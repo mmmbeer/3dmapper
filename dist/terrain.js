@@ -476,6 +476,7 @@ export function terrain(scene,events){
     uploadRoutes:paint.upload,paintDepth,settlementGround,brushGround,preview,get background(){return client.available},refreshPlaces,advance,finishPending:client.finish,get pending(){return client.pending},
     get growing(){return !!delta?.growing},
     setPavingScale,detail:(cam,h)=>tiles?.update(cam,h),previewRegion,previewRural,
+    get atmosphereSites(){return {nearPath,models,lake,ocean:hydrology().ocean,cover,objects:objects.children}},
     get motion(){return motion},get flows(){return flows},
     previewSite,onRiver,movable,get plan(){return plan},hasIslet,setModels,roads,canBuild,suggestSites,
     get bridges(){return bridges},get network(){return network},
@@ -483,7 +484,7 @@ export function terrain(scene,events){
     get lakes(){return [...(water?.lakes??[])]},get channels(){return channels},
     // Read the committed terrain once for the illustrated export. Keep the
     // full-resolution grids here and retain only projected marks in the dialog.
-    cartography:()=>({fields,vents,n:N,roads:clipped.strokes}),
+    cartography:()=>({fields,vents,n:N,roads:clipped.strokes,islets:coast?.islets}),
     snapshot:()=>Object.assign(pos.clone(),{surface}),
     mesh,grid,elevation,ground,paths,scenery,rebuild,replay
   }

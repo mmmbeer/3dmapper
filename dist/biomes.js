@@ -39,6 +39,10 @@ const profiles=[
  ['Salt flats','#e6dbcc',.32,.23,0],
  ['Scrubland','#a99f52',.42,.26,9,.06]
 ]
+// 35 through 51 are overlay tools. Ice is solid, so it participates in
+// coastline and route planning without becoming navigable open water.
+export const iceId=52
+profiles[iceId]=['Ice','#91d8ef',.062,.68,0]
 export const surfaces=profiles.map(([name,tint,level,cost,count,relief=0])=>({name,tint,level,cost,count,relief}))
 export const biomes=surfaces.map(s=>s.name)
 export const terrainFamilies={
@@ -50,12 +54,12 @@ export const terrainFamilies={
   'Cold regions':[12,5,30]
 }
 export const landBrushes=Object.values(terrainFamilies).flat()
-export const groups={Land:landBrushes.filter(i=>![1,8,9,10].includes(i)),Features:[1,2,3,22,14,51,...landscapeIds],Coast:[7,18,19,20,17,51]}
+export const groups={Land:landBrushes.filter(i=>![1,8,9,10].includes(i)),Features:[1,2,3,22,14,51,...landscapeIds],Coast:[7,18,19,20,17,iceId,51]}
 export const brushNames=[...biomes]
 brushNames[22]='Volcano'
 brushNames[51]='Icebergs'
 for(const id of landscapeIds)brushNames[id]=landscapes[id][1]
-export const barren=id=>[27,29,30,31,32,33].includes(id)
+export const barren=id=>[27,29,30,31,32,33,iceId].includes(id)
 export const wetland=id=>id===6||id===13||id===26
 export const isWater=id=>id===7||id>=18&&id<=20
 // The beach tint extends inland. Use elevation above still water for

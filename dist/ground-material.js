@@ -118,7 +118,11 @@ export const landColor=`
     // World-space fissures join across strokes and fade into cooled edges.
     vec4 minerals=texture2D(lavaSoil,((p/64.+.5)*soilSize+.5)/(soilSize+1.));
     float basalt=minerals.r;
-    float glacier=smoothstep(.12,.89,minerals.g)*onLand*(1.-trail.a);
+    float frozen=smoothstep(.12,.89,minerals.g)*(1.-trail.a);
+    float sheet=frozen*smoothstep(.012,.05,land.y)*(1.-smoothstep(.075,.14,land.y));
+    onLand=max(onLand,sheet);
+    float glacier=frozen*onLand;
+    float aa=min(.16,length(fwidth(p))*2.7);
     float powder=smoothstep(.12,.9,minerals.b)*onLand;
     soil=mix(soil,diffuseColor.rgb*(1.+.17*shade+.09*specks),powder);
     // Composite a translucent ice layer over the shaded ground. Keeping
@@ -130,8 +134,14 @@ export const landColor=`
       vec3 ice=mix(vec3(.48,.84,.94),vec3(.09,.54,.78),depth);
       vec3 bed=mix(soil,diffuseColor.rgb*(1.+.19*shade),.78*glacier);
       soil=mix(bed,ice,iceAlpha);
+      // Short, fine stress lines on the low sheet. Fade at map zoom.
+      if(sheet>.01){
+        vec2 q=p+wide.rg*.24+patchwork.rg*.04;
+        float split=abs(fract(dot(q,vec2(.38,-.67))+.33*abs(fract(dot(q,vec2(.84,.21)))-.5))-.5);
+        float hair=(1.-smoothstep(.001,.009+aa*.25,split))*(.022/(.022+aa));
+        soil=mix(soil,vec3(.88,.99,1.),hair*smoothstep(.36,.6,patchwork.g)*sheet*.73);
+      }
     }
-    float aa=min(.16,length(fwidth(p))*2.7);
     if(basalt>.025){
       float rockMask=smoothstep(.12,.66,basalt+.18*shade)*onLand*(1.-trail.a);
       // Mostly cooled basalt. Only short stretches of a fracture retain

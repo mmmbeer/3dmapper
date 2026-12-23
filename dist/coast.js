@@ -4,7 +4,7 @@ import {islands} from './islands.js'
 // Use the six shared edges to estimate relief and the local seaward normal.
 // Only open water can host automatically generated islets.
 import {bound,center,clamp,key,noise,rand,root} from './world.js'
-import {isWater,surfaces} from './biomes.js'
+import {iceId,isWater,surfaces} from './biomes.js'
 
 const dirs=[[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]].map(([q,r])=>{
   const [x,z]=center(q,r)
@@ -49,7 +49,7 @@ function openSea(cells){
 // Sample neighboring water cells independently. A companion sits around
 // the coast from the first islet, never farther out along the same ray.
 function shoreIslets(cells,seed,tip,sea){
-  const {q,r,x,z,angle,rocky}=tip
+  const {q,r,x,z,angle,rocky,cap}=tip
   const roll=i=>rand(q,r,seed+330+i)
   const candidates=dirs.map((d,i)=>({
     d,i,score:d.x*Math.cos(angle)+d.z*Math.sin(angle)+.74*roll(i)
@@ -73,7 +73,7 @@ function shoreIslets(cells,seed,tip,sea){
     })
     if(overlaps)continue
     result.push({x:u,z:v,angle:Math.atan2(d.z,d.x)+Math.PI/2+roll(40+i)-.5,
-      radius,width:radius*(.57+.31*roll(50+i)),rocky,
+      radius,width:radius*(.57+.31*roll(50+i)),rocky,cap,
       top:(rocky?.7:.49)*radius*(.88+.32*roll(60+i)),source:key(q,r)})
     if(result.length===count)break
   }
@@ -126,7 +126,11 @@ export function coastPlan(world){
     if(length<.95)continue
     const score=(water-3)*.2+(upland?.29:0)+(backing?.11:0)+rand(q,r,seed+317)*.65
     if(score<.68)continue
-    tips.push({q,r,x,z,score,angle:Math.atan2(nz,nx),rocky:upland||backing>0})
+    // Read the original terrain before a hill, mountain or forest changes
+    // its landform. The cap is part of each islet's terrain cache key.
+    const base=world.cells[k]
+    const cap=base===5||base===10?'snow':base===iceId||base===30?'ice':undefined
+    tips.push({q,r,x,z,score,cap,angle:Math.atan2(nz,nx),rocky:upland||backing>0})
   }
   // Order by local suitability, independent of paint/save order.
   const chosen=[]

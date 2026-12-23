@@ -7,7 +7,7 @@ import {landscapes,validLandscape,editLandscape} from './landscape-brushes.js'
 import {applyHeight,validHeights} from './peak-levels.js'
 import {isLand,refreshShelf} from './shelf.js'
 import {masks,segmentFields,validSegments,changeSegment,localSegment,woods} from './segments.js'
-import {groups, isWater} from './biomes.js'
+import {groups,iceId,isWater} from './biomes.js'
 
 // Old maps store combined brushes. Decode them only when edited so simply
 // opening a file preserves its original elevations, colors and undo history.
@@ -39,6 +39,7 @@ export function validFeatures(base,f){
     f={...f}
     delete f.erupted
   }
+  if(base===iceId)return false
   if(groups.Coast.includes(base))return f.volcano===true&&Object.keys(f).length===1
   if(!groups.Land.includes(base)||!validSegments(base,f))return false
   return Object.keys(f).length>0&&Object.entries(f).every(([name,v])=>
@@ -77,6 +78,7 @@ export function editCell(w,k,id,remove=false,category,index,level=0,flowLimit=0,
     const same=old.icebergs?.kind===berg.kind&&old.icebergs?.count===berg.count
     return {base,f:remove?{}:{...old,icebergs:{...berg}},same:!remove&&same,waterFeature:true}
   }
+  if(w.cells[k]===iceId&&category!=='Land'&&groups.Features.includes(id))return {reason:'Choose solid ground away from sea ice'}
   if(Object.hasOwn(landscapes,id)){
     const [base,old]=layers(w,k)
     if(!groups.Land.includes(base))return {reason:'Paint land first'}

@@ -1,3 +1,4 @@
+import {atmosphere} from './atmosphere.js'
 import {loading} from './map-loading.js'
 import {$} from './editor-dom.js'
 import * as T from './lib/three.module.min.js'
@@ -48,8 +49,10 @@ export function viewport(session,canvas,overlay,pen,clear){
   const mobile=matchMedia('(max-width:770px),(max-height:555px)')
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
   const wind=windLayer(renderer,scene,cam)
+  const air=atmosphere(scene,session,land,cam)
+  land.atmosphereLandmarks=air.landmarks
   const gl=renderer.getContext()
-  let windTimer,shoreTimer,frame
+  let windTimer,shoreTimer,frame,resumeAir
   // Do not queue animation behind an unfinished GPU frame. Camera,
   // painting and export renders always take priority and never wait.
   function stopAnimation(){
@@ -75,13 +78,20 @@ export function viewport(session,canvas,overlay,pen,clear){
     renderer.render(scene,cam)
     session.labels?.draw()
     const motion=land.motion
-    if(motion?.visible(cam)){
-      const animate=!reducedMotion.matches&&!document.hidden
-      if(animate)wind.capture()
-      wind.draw(motion,animate?performance.now()/1000:0,false)
-      function schedule(){
-        frame=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
-        windTimer=setTimeout(tick,42)
+    air.suspend()
+    resumeAir=null
+    if(motion&&!document.hidden){
+      const animate=!reducedMotion.matches,base=motion.visible(cam)
+      let captured=false
+      function draw(restore){
+        const time=animate?performance.now()/1000:0
+        const running=air.update(time)
+        if(!captured&&(animate||base&&session.map.atmosphere?.activity!==0&&!session.drag&&!land.pending)){wind.capture();captured=true}
+        wind.draw(motion,time,restore)
+        if(animate&&(base||running)){
+          frame=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+          windTimer=setTimeout(tick,base?42:air.interval)
+        }
       }
       function tick(){
         if(queued!==null||motion!==land.motion||document.hidden||reducedMotion.matches)return stopAnimation()
@@ -90,15 +100,24 @@ export function viewport(session,canvas,overlay,pen,clear){
           return
         }
         stopAnimation()
-        if(gl.isContextLost())return
-        wind.draw(motion,performance.now()/1000,true)
-        schedule()
+        if(!gl.isContextLost())draw(true)
       }
-      if(animate)schedule()
+      if(base)draw(false)
+      resumeAir=()=>air.prepare(H,mobile.matches,!animate,()=>{
+        if(!frame&&queued===null&&motion===land.motion&&!gl.isContextLost())draw(captured)
+      })
+      if(!session.drag&&!land.pending)resumeAir()
     }
     if(loading.active&&!land.pending)loading.finish()
   }
-  document.addEventListener('visibilitychange',()=>document.hidden?stopAnimation():redraw())
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){stopAnimation();air.suspend()}else redraw()
+  })
+  // A held brush or camera gesture can outlive the most recent render.
+  canvas.addEventListener('pointerdown',()=>air.suspend())
+  canvas.addEventListener('lostpointercapture',()=>{
+    queueMicrotask(()=>{if(!session.drag&&!land.pending&&queued===null)resumeAir?.()})
+  })
   reducedMotion.addEventListener('change',()=>redraw())
   // Reuse the normal WebGL buffer in tiles. A large PNG never requests
   // a matching multisampled GPU buffer or resizes the editor canvas.
@@ -112,6 +131,7 @@ export function viewport(session,canvas,overlay,pen,clear){
       land.grid.value=grid?1:0
       land.uploadRoutes(renderer)
       land.detail(frame,h)
+      air.print()
       tile.layers.enable(1)
       const tw=canvas.width,th=canvas.height
       if(!tw||!th||gl.isContextLost())throw Error('Renderer unavailable')
@@ -210,5 +230,5 @@ export function viewport(session,canvas,overlay,pen,clear){
       camera()
     }else {clear();redraw()}
   }
-  return {loading,land,cam,printImage,redraw,render,reset,resize,changeZoom,pan,rotate,hit,mobile,north,pinchView,wheel,get W(){return W},get H(){return H}}
+  return {atmosphereHover:air.hover,loading,land,cam,printImage,redraw,render,reset,resize,changeZoom,pan,rotate,hit,mobile,north,pinchView,wheel,get W(){return W},get H(){return H}}
 }

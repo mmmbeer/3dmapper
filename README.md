@@ -40,6 +40,8 @@ Paint adjacent mountains in **Terrain → Features** to create branching ridges.
 
 ## Coastlines
 
+Choose **Coast → Ice** to paint frozen water. Small islands near ice or snow inherit the surrounding cover.
+
 Choose **Coast → Icebergs** or **Features → Water & wetlands → Icebergs**. Choose a shape and 1, 3 or 8 per hex. Crowded shores may fit fewer. Click again to rearrange them or use **Remove** to clear the ice while keeping the water depth.
 
 Paint hills or mountains next to water. Gradual slopes form rocky shores. Steep drops can form cliffs. Extend a ridge into open water to create a headland. Some headlands produce a chain of two to five small islands.
@@ -56,13 +58,17 @@ Open **Places → Towns** and select **Castle** or **Fort**. Click on dry ground
 
 Grass, marsh, gravel and road wear use procedural textures. The editor generates road surfaces and fortifications even without the optional model pack. Marsh pools are visual details and do not change river flow.
 
+## Atmosphere
+
+Open **Map settings → Atmosphere** to adjust wildlife, settlement activity, wind and weather. Birds use procedural shapes by default. To use detailed birds, [build the optional bird pack](tools/scenery/README.md#birds) and open the editor with `?models=1`.
+
 ## Scenery
 
 The editor uses procedural scenery by default. The private 3D assets and compiled model pack are excluded from Git. The [scenery tools](tools/scenery/README.md) describe how to rebuild the optional pack with authorized access to the source assets. To load a local pack, put it in `dist/landscape.bin` and open [the editor with detailed scenery](http://localhost:8000/?models=1).
 
 ## Test
 
-Run `node --test` from the repository root with Node.js 24. Tests that require the private pack skip automatically when that file is absent.
+Run `node --test` from the repository root with Node.js 24. Tests that require optional models skip automatically when the corresponding pack is absent.
 
 ## License
 

@@ -1,5 +1,21 @@
+import {birds} from './optional-birds.js'
+import {atmospherePanel,bindAtmosphere,readAtmosphere} from './atmosphere-settings.js'
+import {historyChange} from './history-change.js'
 import {regionalExport,imageExport} from './regional-export.js'
 import {defaultMiles} from './scale.js'
+function birdCredits(){
+  if(!birds.bird)return ''
+  const link=(url,title)=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${title}</a>`
+  const model=(name,title)=>link('https://poly.pizza/m/'+birds[name].id,title)
+  return `<details class="birdCredits"><summary>Bird model credits</summary>
+    <p>Adapted from Poly Pizza under ${link('https://creativecommons.org/licenses/by/3.0/','CC BY 3.0')}. We simplified the meshes, adjusted poses and colors, and added animation.</p>
+    <p><strong>Poly by Google</strong><br>
+      ${model('bird','Bird')}, ${model('parrot','Parrot (flying)')}, ${model('gull','Flying gull')},
+      ${model('seagull','Flying seagull')}, ${model('restGull','Seagull (resting)')},
+      ${model('restParrot','Parrot (resting)')}, ${model('restEagle','Eagle (resting)')} and ${model('penguin','Penguin')}</p>
+    <p><strong>Robert Mirabelle</strong><br>${model('eagle','Eagle (flying)')}</p>
+  </details>`
+}
 function scaleField(map){
   const choices=Object.entries(grids).map(([key,[cols,rows,name]])=>{
     const selected=key===(map.gridSize??'standard')
@@ -17,12 +33,15 @@ function settingsTabs(map,first='',last=''){
   return `<div class="switcher tabs settingsTabs" role="tablist" aria-label="Map settings">
     <button type="button" role="tab" aria-selected="true" id="mapTab" aria-controls="mapPanel">Map</button>
     <button type="button" role="tab" aria-selected="false" id="climateTab" aria-controls="climatePanel" tabindex="-1">Climate</button>
+    <button type="button" role="tab" aria-selected="false" id="atmosphereTab" aria-controls="atmospherePanel" tabindex="-1">Atmosphere</button>
   </div>
   <div role="tabpanel" id="mapPanel" aria-labelledby="mapTab">${first}${scaleField(map)}${last}</div>
-  <div role="tabpanel" id="climatePanel" aria-labelledby="climateTab" hidden>${climatePanel(map.climate)}</div>`
+  <div role="tabpanel" id="climatePanel" aria-labelledby="climateTab" hidden>${climatePanel(map.climate)}</div>
+  <div role="tabpanel" id="atmospherePanel" aria-labelledby="atmosphereTab" hidden>${atmospherePanel(map.atmosphere)}</div>`
 }
 function bindSettings(getMap,climate=false){
-  const tabs=[$('mapTab'),$('climateTab')]
+  const tabs=[$('mapTab'),$('climateTab'),$('atmosphereTab')]
+  bindAtmosphere()
   function show(selected,focus=true){
     for(const tab of tabs){
       const active=tab===selected
@@ -37,7 +56,7 @@ function bindSettings(getMap,climate=false){
     tab.onkeydown=e=>{
       if(!['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return
       e.preventDefault()
-      show(e.key==='Home'?tabs[0]:e.key==='End'?tabs[1]:tabs.find(t=>t!==tab))
+      show(e.key==='Home'?tabs[0]:e.key==='End'?tabs.at(-1):tabs[(tabs.indexOf(tab)+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length])
     }
   }
   $('mapPanel').addEventListener('invalid',()=>show(tabs[0],false),true)
@@ -45,6 +64,7 @@ function bindSettings(getMap,climate=false){
   return bindClimate(getMap)
 }
 function readScale(map){
+  readAtmosphere(map)
   const size=$('sceneryPercent').valueAsNumber
   if(size===100)delete map.sceneryPercent
   else map.sceneryPercent=size
@@ -78,14 +98,14 @@ export function bindFiles(session,view,store,canvas,select){
   }
   function openSettings(climate=false){
     modal('Map settings',settingsTabs(session.map),'Apply settings',()=>{
-      const before=store.snapshot(),climate=readClimate()
+      const before=store.snapshot(),climate=readClimate(),previous={...session.map}
       const resized=(session.map.gridSize??'standard')!==$('gridSize').value
       if(resized&&!setGrid(session.map,$('gridSize').value))return false
       readScale(session.map)
       if(climate)session.map.climate=climate
       else delete session.map.climate
       const current=store.snapshot()
-      if(before!==current){store.restore(session.map);store.commit(before,current);if(resized)view.reset()}
+      if(before!==current){store.restore(session.map,false,historyChange(previous,session.map));store.commit(before,current);if(resized)view.reset()}
     })
     bindSettings(()=>session.map,climate)
   }
@@ -152,8 +172,10 @@ export function bindFiles(session,view,store,canvas,select){
       ['layers','Landscape features','Combine features on land. Click again with the same brush and setting to rearrange that feature. Choose Remove to clear only that layer.'],
       ['segment','Local detail','Paint a segment for a small landform or a whole hex for a larger one. Hover or hold a tile to choose its size, density, height or depth.'],
       ['mountain','Peak height','Hover over Mountains or press and hold to compare heights. Choose a height and paint a new or existing mountain. Natural restores the generated height. Paint Snow for flat snowfields, then add hills or mountains for snowy slopes.'],
+      ['waves','Ice','Choose Ice in Coast to paint flat frozen water. Join hexes to form an ice sheet. Paint Water to reopen a channel.'],
       ['waves','Icebergs','In Coast or Features, select Icebergs and choose a shape and quantity. Paint over water. Repeat to rearrange or use Remove to clear the ice.'],
       ['mountain','Lava flows','Hover over Volcano or press and hold to set the maximum number of downhill flows.'],
+      ['layers','Atmosphere','Open Map settings to change activity and wind. Match activity shows up to 3 birds on Subtle, 5 on Standard and 8 on Lively. Low animation quality limits these to 2, 3 and 4. Choose Minimal for one bird. Zoom in to see resting birds, including penguins on snow and ice. Hover over rainforest to startle a pair of parrots. Choose Off under Birds to hide them.'],
       ['layers','Climate','Set the equator and polar zones in rows from the map center.']
     ])}
     ${section('Roads and rivers',[
@@ -183,6 +205,7 @@ export function bindFiles(session,view,store,canvas,select){
       ['save','Local save','This browser keeps your latest map. Use the map name menu to open a file.'],
       ['download','Export','Choose Editable map for JSON, Map image for a 3D view or Hand-drawn map for a regional illustration. In the preview, choose black ink or a watercolor scheme. Select a feature under Edit color, then pick a swatch or enter a hex value. Original swatches stay available alongside colors you add. Set the PNG width and height in pixels. Top down keeps the map rotation. Fit to dimensions frames all land, including distant islands. Use both together or reset the view. Both PNG exports offer a hex grid and a distance scale measured at the center of the view.']
     ])}
+    ${birdCredits()}
     `,'Done')
     decorate()
   }

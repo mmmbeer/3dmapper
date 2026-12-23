@@ -28,3 +28,6 @@ __pycache__/
 
 # Generated road and gate meshes
 /dist/paving-kit.js
+
+# Generated bird geometry
+/dist/bird-models.js

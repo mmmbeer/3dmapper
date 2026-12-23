@@ -388,7 +388,10 @@ export function vegetation({visit,w,height,trail,models,place,reserved,allowed,w
         }else place('crag',choose(stones),u,foot+h*.38,v,size*.55,h*.63,size*.44,a)
       }
     }
-    for(const {x,z,radius,angle,rocky,family,source} of [...(coast?.islets??[]),...(coast?.painted??[])]){
+    for(const {x,z,radius,angle,rocky,family,source,cap} of [...(coast?.islets??[]),...(coast?.painted??[])]){
+      // Bare ice and snow-covered crags already have a sculpted surface.
+      // Keep the snow-dusted conifers on gentler snowy shores.
+      if(cap==='ice'||cap==='snow'&&rocky)continue
       const y=height(x,z)
       if(y<.06||!allowed(x,z))continue
       seed=rand(Math.round(x*64),Math.round(z*64),w.seed+409)*2**31|0;serial=0
