@@ -9,9 +9,10 @@ const switches={
   wildlife:['Wildlife','Birds, whales, reef fish, butterflies, fireflies and wisps'],
   settlements:['Settlements','Boats, mills, beacons, smoke and flags'],
   weather:['Environment','Leaves, sand and snow'],
+  clouds:['Distant clouds','Cover distant seas in the editor and map exports. Clouds clear near land and edits.'],
   hover:['Cursor reactions','Occasionally startle a pair of rainforest birds']
 }
-export const defaults=Object.freeze({activity:1,birds:2,wind:0,quality:0,wildlife:true,settlements:true,weather:true,hover:true})
+export const defaults=Object.freeze({activity:1,birds:2,wind:0,quality:0,wildlife:true,settlements:true,weather:true,clouds:true,hover:true})
 export function validAtmosphere(value){
   // Accept the retired dragon frequency in existing map files and history.
   return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.entries(value).every(([key,v])=>

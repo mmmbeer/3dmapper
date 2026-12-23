@@ -1,3 +1,4 @@
+import {drawClouds} from './cloud-ink.js'
 import {woodland,hillShape,profile} from './symbol-forms.js'
 import {mix,groundCut,outcrop,understory,stoneColors} from './landscape-symbols.js'
 import {atlasCoast,water,landscapeWash} from './atlas-ground.js'
@@ -439,6 +440,7 @@ export function illustrate(canvas,m,p,{labels=true,frame=true,style='watercolor'
 // The preview and the region picker share draw order, masks and placement.
 export function artwork(c,m,p,{labels,frame,style,grid,scale},mono,atlas,probe){
   const layout=shoreLayout(m)
+  drawClouds(c,m,p,mono,probe,frame)
   for(const mark of m.marks)if(mark.type==='iceberg')terrainMark(c,mark,probe?.stamp(mark)??p,mono)
   c.save()
   clipLand(c,m)

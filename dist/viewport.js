@@ -1,3 +1,4 @@
+import {cloudLayer} from './cloud-layer.js'
 import {skyClock} from './sky-clock.js'
 import {graphics} from './graphics.js'
 import {atmosphere} from './atmosphere.js'
@@ -43,6 +44,7 @@ export function viewport(session,canvas,overlay,pen,clear){
   const mobile=matchMedia('(max-width:770px),(max-height:555px)')
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
   const wind=windLayer(renderer,scene,cam)
+  const clouds=cloudLayer(scene,land)
   const air=atmosphere(scene,session,land,cam)
   land.atmosphereLandmarks=air.landmarks
   const gl=renderer.getContext()
@@ -85,15 +87,19 @@ export function viewport(session,canvas,overlay,pen,clear){
     resumeAir=null
     if(motion&&!document.hidden){
       const animate=!reducedMotion.matches,base=motion.visible(cam)
+      const cloudy=clouds.prepare(session.map,cam,motion,performance.now()/1000,!animate)
       let captured=false
       function draw(restore){
         const time=animate?performance.now()/1000:0
-        const running=air.update(time)
+        const arriving=clouds.update(time)
+        const running=air.update(time)||arriving
         if(!captured&&(animate||sky.cycling||base&&session.map.atmosphere?.activity!==0&&!session.drag&&!land.pending)){wind.capture();captured=true}
         wind.draw(motion,time,restore)
-        if((animate&&(base||running))||sky.cycling){
+        if((animate&&(base||running||clouds.rolling))||sky.cycling){
           frame=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
-          const delay=animate&&(base||running)?(base?quality.interval:air.interval):Math.max(40,sky.due-performance.now())
+          // A settled bank changes only slightly over several seconds.
+          const interval=base?quality.interval:running?air.interval:240
+          const delay=Math.min(animate?interval:Infinity,sky.cycling?Math.max(40,sky.due-performance.now()):Infinity)
           windTimer=setTimeout(tick,delay)
         }
       }
@@ -115,7 +121,7 @@ export function viewport(session,canvas,overlay,pen,clear){
         }
         draw(!relight)
       }
-      if(base||sky.cycling)draw(false)
+      if(base||cloudy||sky.cycling)draw(false)
       resumeAir=()=>air.prepare(H,mobile.matches,!animate,()=>{
         if(!frame&&queued===null&&motion===land.motion&&!gl.isContextLost())draw(captured)
       })
@@ -145,6 +151,7 @@ export function viewport(session,canvas,overlay,pen,clear){
       land.uploadRoutes(renderer)
       land.detail(frame,h)
       air.print()
+      clouds.prepare(session.map,frame,land.motion,0,false,true)
       tile.layers.enable(1)
       const tw=canvas.width,th=canvas.height
       if(!tw||!th||gl.isContextLost())throw Error('Renderer unavailable')

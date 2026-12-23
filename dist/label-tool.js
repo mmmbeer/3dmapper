@@ -51,6 +51,7 @@ export function labelTool(session,mode,view,store){
       const before=store.snapshot()
       session.map.labels=session.map.labels.filter(l=>l!==item)
       if(!session.map.labels.length)delete session.map.labels
+      view.redraw()
       store.commit(before)
     }
     choose(null)
@@ -201,7 +202,8 @@ export function labelTool(session,mode,view,store){
       if(selection)selection.text=text
       else{
         selection={...draft,x:at.x,z:at.z,text}
-        ;(session.map.labels??=[]).push(selection)
+        session.map.labels=[...(session.map.labels??[]),selection]
+        view.redraw()
       }
       store.commit(before)
     }
@@ -269,7 +271,12 @@ export function labelTool(session,mode,view,store){
     if(!cancel){
       if(item&&!moved)start(item)
       else if(!to)toast('Choose a point inside the map.')
-      else if(item){Object.assign(item,to);store.commit(before)}
+      else if(item){
+        Object.assign(item,to)
+        session.map.labels=session.map.labels.slice()
+        store.commit(before)
+        view.redraw()
+      }
       else if(session.map.labels?.length>=labelLimit)toast('Label limit reached.')
       else{choose(null);start(to)}
     }

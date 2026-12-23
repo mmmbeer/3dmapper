@@ -24,6 +24,8 @@ export function historyChange(previous,next){
   if(!equal(previous.rural,next.rural)||!equal(previous.moves,next.moves))return {layer:'places'}
   if(previous.rural)next.rural=previous.rural
   const change={layer:'metadata'}
+  // Painting the existing depth by hand changes only its automatic flag.
+  if(!equal(previous.labels,next.labels)||!equal(previous.autoWater,next.autoWater))change.clouds=true
   if(!equal(previous.sun,next.sun))change.sun=true
   if(!equal(previous.atmosphere,next.atmosphere))change.atmosphere=true
   return change

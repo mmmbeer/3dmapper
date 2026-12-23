@@ -1,3 +1,4 @@
+import {cloudMarks} from './cloud-ink.js'
 import {hasReef,reefColonies} from './reef-sites.js'
 import {seaCorners} from './export-view.js'
 import {cutPlane} from './landscape-symbols.js'
@@ -330,7 +331,7 @@ export function regionalMap(world,view){
     }
     return cells
   }
-  return {width,height,north,
+  return {width,height,north,clouds:cloudMarks(world,project,width,height),
     get elevationBands(){return bands??=survey()},
     get hexes(){return tiles??=hexes()},
     get grid(){return hexLines(project,width,height,corners)},
