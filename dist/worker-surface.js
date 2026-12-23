@@ -43,17 +43,18 @@ export function districtLayout(world,ground,n,basin,routes,mesh,{pixels,now},gra
     delta.update(now)
     markLava(lava,flows)
   }
-  const coast={noCraters:!ground.vents.length,farms:farmCache(),channels,lake,inPond,ocean:ocean(basin),blocked:(x,z)=>onBridge(bridges,x,z,.12)}
+  const coast={noCraters:!ground.vents.length,channels,lake,inPond,ocean:ocean(basin),blocked:(x,z)=>onBridge(bridges,x,z,.12)}
   const inputs=[network,height,occupied,river,coast]
   const entries=prior?.districts?prior.sites.entries:[]
-  if(!prior?.districts&&world.villages.length>1&&!ground.vents.length&&!lakes){
+  if(world.villages.length>1&&!ground.vents.length&&!lakes){
     recorder=districtCache(n,reads,entries,prior?.sites,world,mesh,basin.sea,patch)
     reads.record(recorder)
     coast.sites=recorder.sites
   }
   const districts=prior?.districts??planDistricts(reads.track(world),...inputs)
-  coast.sites=recorder=undefined
-  reads.record(undefined)
+  coast.sites=undefined
+  coast.farms=farmCache(recorder,prior?.sites?.farms)
+  recorder?.release()
   const districtInputs=reads.checkpoint(prior?.districtInputs)
   return {pixels,reads,entries,districtInputs,keepGrade,rgb,heights,ocean,inputs,districts,patch,flows,now,delta,pos,growing:delta?.growing}
 }

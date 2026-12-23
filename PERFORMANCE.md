@@ -1,5 +1,39 @@
 # Hexgrove performance review
 
+## Farm planning and river edits
+
+The worker now reuses fields, tracks and farm buildings across district changes. It checks terrain samples, road grades, access lanes, ports, walls, nearby lots, previous fields and cottages in placement order. A changed input invalidates the affected district. A reused district contributes its terrain reads to the next edit. The cache retains one set of results with a two-million-byte budget for estimated comparison data.
+
+A canopy edit can leave the entire height grid and ocean mask unchanged. In that case the worker keeps the watershed and rechecks inputs to the river and lake solver, including marsh capacity. A change to elevation on a map with active lakes still triggers the complete flood. Mesh updates outside lake rims, bridge landings and leveled town footprints can use local patches. A color change over a channel preserves its cut when the bed, ponds and bank tint inputs allow it.
+
+The worker omits unchanged roads, channels and flood data only when the renderer has accepted the matching terrain and layout. The next complete reply restores missing data after a superseded edit. Undo and redo attach the retained graph to the current editable paths.
+
+Run `node --test generation.test.mjs incremental-routes.test.mjs` to check the cache against clean generation. The tests cover a lake spillway opening, canopy edits and undo near an active lake, a graded town, a bridge, changing riverbank soil and skipped worker results.
+
+### Paired timings
+
+Run `node benchmark-paired.mjs /path/to/baseline` on Node 24. Add `--towns` to edit the central settlement in a ring of six other towns. That comparison checks every plan against the baseline after stopping the timer. Use the same scenery pack in both checkouts.
+
+The baseline is version 115 (`2d23a95`). The table shows median milliseconds from brush submission to the editor's ready callback after four warmups per version. The workers run in alternating order with a synthetic route canvas. Timings exclude browser readback, GPU drawing and storage. The benchmark ran separately from the test suite. Small differences can reflect host load.
+
+| Edit | Samples per version | Before (ms) | After (ms) |
+| --- | ---: | ---: | ---: |
+| Emerald Reach, switch steppe and grassland by the city | 16 | 206.5 | 204.9 |
+| Emerald Reach, add or remove forest by the city | 16 | 72.6 | 63.0 |
+| Emerald Reach, add grassland far from settlements | 10 | 47.5 | 45.0 |
+| Erase a forest segment inside a large woodland | 10 | 29.5 | 29.5 |
+| Add grassland on a blank map | 10 | 29.6 | 31.2 |
+| Seven towns, switch steppe and grassland by the central town | 10 | 428.3 | 188.2 |
+| Seven towns, add or remove forest by the central town | 10 | 262.0 | 130.0 |
+
+The largest savings were on the seven-town map. The resulting plans matched version 115 for every edit, including warmups. The narrower city scenario showed a smaller change. Blank-map edits took 1.6 ms longer in this run. An earlier comparison overlapped the full test suite and produced noisy timings, including slower city edits.
+
+### Remaining work
+
+- Changes to active lake elevations still require a full watershed solve. Changes to the road mask, bridge layout or village definitions can still force complete district planning.
+- The renderer still replaces scenery batches. Large forests and detailed underwater habitats can dominate the cost of local edits.
+- The queue coalesces pending strokes. A running job can delay the next one, and an immediate export can require synchronous completion.
+
 ## Editing near cities and rivers
 
 A CPU profile of the Emerald Reach benchmark showed that both land and canopy edits ran the street planner, graded roads, copied entire terrain arrays and read back the route canvas. In the canopy case, none of the 103,041 finished elevation samples changed. The worker now keeps the existing road and river mask when its inputs match and finishes planning in the same request. It tracks each settlement's terrain and road samples, including rejected sites. A changed port also invalidates later placements that could conflict with it.
@@ -17,16 +51,6 @@ Run `node benchmark-paired.mjs /path/to/baseline` with the site source and model
 | Add land to a blank map | 10 | 25.7 ms | 21.6 ms | 1 | 1,296 |
 
 The paired run preceded two follow-up changes. Remote edits now preserve underwater scenery when its terrain, waves, access and placement inputs remain valid. An immediate export stops a superseded worker and its timeout before synchronous completion. The timing table assigns no additional savings to these changes.
-
-### Remaining costs by estimated impact
-
-This order reflects the measured editing workload and how often each operation runs. A map dominated by lakes or underwater relief can change the order.
-
-1. **Farm layouts and changed streets.** A new district layout still starts a new farm cache. Even when only one village changes, the countryside planner checks fields for all districts. Carrying farm results forward requires checking access, grades, edges and nearby plots in placement order.
-2. **River and lake changes.** An active river-fed lake still requires a watershed solve. A changed river footprint or a leveled town can still trigger full mesh generation in the worker even when the final transfer is small. A local solver must preserve downstream outlets, overflow and bank widths.
-3. **Scenery and transfer volume.** Cached forest stands still enter a new instance batch. The renderer replaces the surface scenery meshes. The worker also sends the road graph and channels with route replies. Large forests and intricate routes amplify both costs.
-4. **Underwater relief.** Sculpted seafloors still rebuild the depth and sand arrays. A brush inside the habitat footprint can regenerate all colonies and kelp. Independent updates must account for overlapping relief, adjacent reef borders and harbor clearances.
-5. **Rapid strokes and immediate exports.** The queue coalesces waiting requests, but a running stroke generally finishes before its replacement starts. An immediate export can still block the main thread while completing an edit. Avoiding this requires waiting asynchronously for the committed revision or introducing cancellation points in long solves.
 
 ## Atmosphere during editing
 

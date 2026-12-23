@@ -27,15 +27,23 @@ export function groundField(){
     new T.BufferAttribute(new Float32Array(count*3),3))
 }
 
-export function townGrade(site,world,natural,protectedBank,n,carve,level){
+export function townGrade(site,world,natural,protectedBank,n,carve,level,footprint){
   const step=64/n,field={getY:i=>natural[i]}
-  return valleyPatch(site,world,(x,z)=>sampleGrid(x,z,field,n),
+  // Include rejected sites and all four interpolation corners. A new
+  // height or pond can bring an otherwise empty valley back into use.
+  return valleyPatch(site,world,(x,z)=>{
+    if(footprint){
+      const k=Math.floor((x+32)/step)+(n+1)*Math.floor((z+32)/step)
+      footprint[k]=footprint[k+1]=footprint[k+n+1]=footprint[k+n+2]=1
+    }
+    return sampleGrid(x,z,field,n)
+  },
     (x,z)=>protectedBank[Math.round((z+32)/step)*(n+1)+Math.round((x+32)/step)],step,carve,level)
 }
 
 // All height and color inputs are read-only. This pass can run identically
 // on a worker or during an immediate synchronous export.
-export function shapeMesh(world,{base,dryColors,arid,pond},{channels,network,water},N,footprint){
+export function shapeMesh(world,{base,dryColors,arid,pond},{channels,network,water},N,footprint,tinted){
   const stride=N+1,step=64/N
   const heights=base.slice(),pos=lattice(heights,N)
   const color=new T.BufferAttribute(dryColors.slice(),3),col=C(0)
@@ -62,6 +70,7 @@ export function shapeMesh(world,{base,dryColors,arid,pond},{channels,network,wat
     // the water texture and greens the exposed edges of desert lakes.
     if(water?.lakes.size)for(let k=0;k<pos.count;k++){
       if(!protectedBank[k])continue
+      if(footprint)footprint[k]=1
       if(wet[k]&&arid[k])col.fromArray(dryColors,k*3).lerp(bank,.88*arid[k])
       else if(!wet[k])col.copy(shallows)
       else continue
@@ -88,6 +97,7 @@ export function shapeMesh(world,{base,dryColors,arid,pond},{channels,network,wat
         const squared=((i-u)**2+(j-v)**2)*step*step
         if(squared<(p.width*.7+.19)**2)protectedBank[k]=1
         if(!arid[k])continue
+        if(tinted)tinted[k]=1
         const distance=Math.hypot(i-u,j-v)*step
         if(distance>reach)continue
         const f=floodWeight(p,distance,base[k],arid[k],noise(i*.37,j*.37,world.seed+412)-.5)
@@ -107,6 +117,7 @@ export function shapeMesh(world,{base,dryColors,arid,pond},{channels,network,wat
       for(let j=Math.max(0,Math.ceil(v-d));j<=Math.min(N,v+d);j++)
       for(let i=Math.max(0,Math.ceil(u-d));i<=Math.min(N,u+d);i++){
         const k=j*stride+i
+        if(tinted)tinted[k]=1
         if(base[k]<=0||base[k]>.16)continue
         const weight=p.estuary*clamp(1.4-Math.hypot(i-u,j-v)/d*1.4)
         if(weight>(inlets.get(k)??0))inlets.set(k,weight)
@@ -122,7 +133,7 @@ export function shapeMesh(world,{base,dryColors,arid,pond},{channels,network,wat
     const meadow=C('#a2b969'),scree=C('#90857c')
     for(const site of world.villages){
       if(!site[6]?.valley&&!site[6]?.level)continue
-      const patch=townGrade(site,world,natural,protectedBank,N)
+      const patch=townGrade(site,world,natural,protectedBank,N,undefined,undefined,footprint)
       if(!patch)continue
       for(const [k,{h,weight}] of patch.changes){
         if(weight<=(occupied.get(k)??0))continue

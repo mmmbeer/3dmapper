@@ -48,7 +48,7 @@ function routesFor(data){
   const solved=solve(world,ground,n,terrain.changed,data)
   basin=solved.basin
   routes=solved.routes
-  const shaped=shape(world,ground,routes,n,data.base?terrain.changed:null)
+  const shaped=shape(world,ground,routes,n,data.base?terrain.changed:null,samePonds&&solved.sameElevation)
   mesh=shaped.mesh
   const result=routeSnapshot(routes,world,basin,data.needSea,data.needFlood)
   const currentWaves=result.sea?waves(result.sea,n,ground):undefined
@@ -64,6 +64,16 @@ function routesFor(data){
     output.mesh={...mesh,heights:ground.base,natural:ground.base,colors:ground.dryColors}
   }
   const accepted=continuous&&data.full&&plan&&data.revision===revision
+  // Only omit data held by the renderer at this exact commit. Cancelled
+  // jobs advance serial even if their layout revision stays the same.
+  if(accepted&&routes.network===old.routes.network&&routes.channels===old.routes.channels){
+    output.keepRoutes=true
+    output.graph=output.channels=output.paths=undefined
+    if(routes.water&&routes.field===old.routes.field){
+      output.keepFlood=true
+      output.flood=undefined
+    }
+  }
   if(accepted&&sameWaves){
     output.shore=output.exposure=undefined
     output.keepWaves=true
@@ -71,8 +81,8 @@ function routesFor(data){
   if(accepted&&terrain.changed&&terrain.changed.size<16384&&!ground.vents.length&&!old.ground.vents.length){
     const indices=shaped.local??meshChanges(terrain.changed,old.mesh,mesh)
     if(indices){
-      output.ground=groundPatch(ground,indices,shaped.local?null:mesh)
-      output.mesh={bridges:mesh.bridges,strokes:mesh.strokes}
+      output.ground=groundPatch(ground,indices,shaped.local&&!shaped.repaint?null:mesh)
+      output.mesh=output.keepRoutes&&shaped.local?{keepCrossings:true}:{bridges:mesh.bridges,strokes:mesh.strokes}
     }
   }
   // Only reuse a layout the renderer actually accepted. A cancelled job
@@ -106,7 +116,7 @@ function routesFor(data){
     pendingLayout={trees,patch:layout.patch,pixels:layout.pixels,
       districts:keepDistricts?layout.districts:undefined,districtInputs:keepDistricts?layout.districtInputs:undefined}
     if(sameMask){
-      pendingLayout.sites={entries:layout.entries,world:old.world,sea:old.basin.sea,mesh:old.mesh,patch:layout.patch}
+      pendingLayout.sites={farms:layout.inputs[4].farms,entries:layout.entries,world:old.world,sea:old.basin.sea,mesh:old.mesh,patch:layout.patch}
       const surface={pixels:layout.pixels,now:layout.now}
       const places=placesFor({surface,rural:world.rural,moves:world.moves,models:data.models})
       return {...output,...places,replanned:true}

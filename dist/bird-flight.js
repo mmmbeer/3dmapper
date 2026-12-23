@@ -107,7 +107,7 @@ function perch(g,site,t){
     const step=.064*foot*side*(walk?.stride??0)
     posed[i/3]=f(x+sway*h*h+step,h+shift*swing*.5+lift+.016*h*rock*rock,z+side*shift+.091*h*rock)
   }
-  paint(g,model,1,perchOrder(model,site,g.camera))
+  paint(g,model,1,perchOrder(model,site,g.camera,heading))
 }
 
 export function flight(g,s,t){

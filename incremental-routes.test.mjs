@@ -253,3 +253,109 @@ test('Sparse soil updates cover adjacent dune normals and leave unchanged textur
   assert.deepEqual(partial.map.image.data,clean.map.image.data)
   assert.deepEqual(partial.crust.image.data,clean.crust.image.data)
 })
+
+test('An unchanged lake flood survives a surface edit and expires when the spillway opens',()=>{
+  const base=map((x,z)=>{
+    if(Math.max(Math.abs(x),Math.abs(z))>=9)return -.1
+    if(Math.abs(x)<1.5&&Math.abs(z)<1.5)return .18
+    if(x>=1.5&&z===0)return x===4?.48:.17-.01*x
+    return .74+Math.hypot(x,z)*.01
+  })
+  const {w,update}=fixture(base,[[-4,0],[0,0]])
+  const before=update()
+  assert.equal(before.water.lakes.size,1)
+  w.features={'3,0':{forest:true}}
+  const after=update([5,0,base[at(5,0)]])
+  assert.equal(after.field,before.field)
+  assert.equal(after.channels,before.channels)
+  const drained=update([4,0,.13])
+  assert.notEqual(drained.field,before.field)
+  assert.equal(drained.water.lakes.size,0)
+})
+
+test('Distant mesh patches preserve graded towns, lake rims and bridge landings',async()=>{
+  const {meshCache}=await import('./dist/mesh-cache.js')
+  const {shapeMesh}=await import('./dist/mesh-generation.js')
+  const world=generate(931,'blank')
+  world.paths=[{type:'River',linear:true,width:.32,points:[[-4,0],[0,0]]}]
+  world.villages=[[6,6,'Town',false,0,null,{level:.55}]]
+  world.paths.push({type:'Road',kind:'dirt',width:.3,points:[[-3,-4],[-3,4]]})
+  const base=map((x,z)=>{
+    if(Math.max(Math.abs(x),Math.abs(z))>=9)return -.1
+    if(Math.abs(x)<1.5&&Math.abs(z)<1.5)return .18
+    if(x>=1.5&&z===0)return x===4?.48:.17-.01*x
+    return .74+Math.hypot(x,z)*.01
+  })
+  const ground={base,arid:map(()=>0),dryColors:new Float32Array(base.length*3)}
+  const update=meshCache()
+  const routes=solveRoutes(world,[],base,n,drain(base))
+  assert(routes.water.lakes.size)
+  const initial=update(world,ground,routes,n,null)
+  assert(initial.mesh.bridges.length)
+  for(const [x,z,local] of [[-8,-8,true],[6,6,false],[0,1.5,false],[-7,-7,true]]){
+    const k=at(x,z)
+    ground.dryColors[k*3]=.6
+    const result=update(world,ground,routes,n,new Set([k]))
+    assert.equal(!!result.local,local)
+    assert.deepEqual(result.mesh,shapeMesh(world,ground,routes,n))
+  }
+})
+
+test('Farm reuse rechecks streets, soil, missed heights, fine grades and replayed samples',async()=>{
+  const {districtCache}=await import('./dist/district-cache.js')
+  const {farmCache}=await import('./dist/farm-cache.js')
+  const {layoutInputs}=await import('./dist/layout-inputs.js')
+  let prior
+  function run(h=0,tree=false,street=0,grade=0){
+    const world={features:{a:{tree}}},mesh={heights:map(()=>h)},sea=new Uint8Array(stride**2)
+    const patch={cache:new Map([[64*n+64,0]]),xyz:new Float32Array(12),div:1}
+    patch.xyz[1]=grade
+    const reads=layoutInputs(n),record=districtCache(n,reads,[],prior,world,mesh,sea,patch)
+    reads.record(record)
+    const farms=farmCache(record,prior?.farms)
+    record.release()
+    const plan={lots:[],lanes:[[[street,0],[0,1]]],boundaries:[],ports:[],tracks:[],landmarks:[],fields:[],farms:[]}
+    const district={index:0,tracks:[],fields:[]}
+    const result=farms.begin(plan,district,[0,0],2,()=>true)
+    if(!result.reused){
+      const tracked=reads.track(world)
+      record.sample(0,0)
+      if(!tracked.features.a.tree&&h)district.fields.push({p:[0,0]})
+      result.save()
+    }else{
+      const replay=reads.checkpoint()
+      assert(replay.keys.features.has('a'))
+      assert(replay.used[at(0,0)])
+    }
+    prior={world,mesh,sea,patch,farms}
+    return !!result.reused
+  }
+  assert(!run())
+  assert(run())
+  assert(!run(.5))
+  assert(run(.5))
+  assert(!run(.5,true))
+  assert(!run(.5,true,.1))
+  assert(!run(.5,true,.1,.4))
+  assert(run(.5,true,.1,.4))
+})
+
+test('Canopy recoloring preserves river cuts but changing arid banks recomputes the tint',async()=>{
+  const {meshCache}=await import('./dist/mesh-cache.js')
+  const {shapeMesh}=await import('./dist/mesh-generation.js')
+  const world=generate(931,'blank')
+  world.paths=[{type:'River',linear:true,width:.32,points:[[-4,0],[13,0]]}]
+  const base=map((x,z)=>Math.abs(z)>12||Math.abs(x)>12?0:.5-.02*x)
+  const ground={base,arid:map(()=>0),dryColors:new Float32Array(base.length*3)}
+  const routes=solveRoutes(world,[],base,n,drain(base))
+  const update=meshCache(),k=at(0,0)
+  const original=update(world,ground,routes,n,null).mesh
+  assert(original.heights[k]<base[k])
+  for(const [dry,repaint] of [[0,true],[1,false],[0,false],[0,true]]){
+    ground.dryColors[3*k]+=.1
+    ground.arid[k]=dry
+    const result=update(world,ground,routes,n,new Set([k]),true)
+    assert.equal(!!result.repaint,repaint)
+    assert.deepEqual(result.mesh,shapeMesh(world,ground,routes,n))
+  }
+})

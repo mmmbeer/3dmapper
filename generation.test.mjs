@@ -285,6 +285,7 @@ test('Remote land reuses the accepted roadbed and districts. Local edits invalid
   }
   await run(()=>stamp('12,-4',0))
   assert.equal(land.plan,plan)
+  assert(updates.at(-1).keptRoutes)
   assert.equal(land.snapshot().surface,roadbed)
   for(const object of retained)assert.equal(scene.getObjectByName(object.name),object)
   assert(updates.at(-1).vertices>0&&updates.at(-1).vertices<16384)
@@ -318,6 +319,7 @@ test('Cached stands match a clean generation across rapid clicks, segment edits 
   })
   assert.equal(land.plan,plan)
   compare(land,w)
+  assert(!updates.at(-1).keptRoutes)
   assert.equal(updates.at(-1).vertices,undefined,'missed commits require a complete surface')
   await run(()=>change('4,0',1,false,2))
   assert(updates.at(-1).keepWaves)
@@ -362,7 +364,7 @@ test('Fast clicks show a ground patch before layout without completing a cancell
 
 
 test('Distant shoreline edits retain stable lava and lake layouts and match clean generation',async t=>{
-  const {land,run,sent}=setup(t)
+  const {land,run,sent,updates}=setup(t)
   for(const volcano of [true,false]){
     const w=generate(931,'blank')
     for(const p of brush(0,0,5))w.cells[key(...p)]=0
@@ -385,6 +387,16 @@ test('Distant shoreline edits retain stable lava and lake layouts and match clea
       land.paths(w.paths)
     })
     assert.equal(sent.length,before+1)
+    compare(land,w)
+    if(volcano)continue
+    const copy=structuredClone(w)
+    assert(paintCell(copy,'3,0',editCell(copy,'3,0',1,false,'Features')))
+    await run(()=>{land.brushGround(copy);land.paths(copy.paths)})
+    assert(updates.at(-1).keptRoutes)
+    assert(updates.at(-1).keptFlood)
+    compare(land,copy)
+    await run(()=>{land.brushGround(w);land.paths(w.paths)})
+    assert(updates.at(-1).keptFlood)
     compare(land,w)
   }
 })

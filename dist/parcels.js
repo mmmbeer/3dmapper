@@ -30,9 +30,10 @@ const excluded=new Set([3,5,6,7,15,16,17,18,19,20])
 export function farmland(w,automatic=false){
   const cache=new Map()
   return ([x,z])=>{
-    const [q,r]=hex(x,z),k=key(q,r)
-    let cell=cache.get(k)
+    const [q,r]=hex(x,z),idKey=q*1024+r
+    let cell=cache.get(idKey)
     if(!cell){
+      const k=key(q,r)
       const f=w.features?.[k]
       const local=f?.volcano||f?.relief===3
       const id=local?w.cells[k]:landform(w,k)
@@ -43,7 +44,7 @@ export function farmland(w,automatic=false){
       const blocked=woods(f)|f?.peaks|f?.pools
       const barren=automatic&&(id===9||id===4&&!f?.pools)
       cell={local,blocked,open:!barren&&!sterile(w.cells?.[k])&&w.cells?.[k]!==5&&w.cells?.[k]!==26&&!excluded.has(id)&&(!!f||!wooded(w,k)),edges,x:xCenter,z:zCenter}
-      cache.set(k,cell)
+      cache.set(idKey,cell)
     }
     if(cell.blocked&(1<<segmentAt(x-cell.x,z-cell.z)))return false
     if(!cell.open||cell.local&&Math.hypot(x-cell.x,z-cell.z)<.72)return false
@@ -110,7 +111,7 @@ export function growField(width,point,limits,free,height,centered=false){
       let prev=y
       for(let j=1;j<=m;j++){
         const q=point(u,d*j/m),h=height(...q)
-        if(Math.abs(h-prev)>.011||Math.abs(h-y)>.116||!free(q))return d*Math.max(0,j-2)/m
+        if(Math.abs(h-prev)>.011||Math.abs(h-y)>.116||!free(q,h))return d*Math.max(0,j-2)/m
         prev=h
       }
       return d

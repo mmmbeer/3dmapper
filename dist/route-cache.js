@@ -69,26 +69,33 @@ export function routeCache(){
     if(samePaths)world.paths=last.world.paths
     const network=samePaths?last.routes.network:undefined
     let basin=last?.basin,field=last?.routes.field
+    let sameElevation=false
     if(data.base){
       const sea=data.sea??localSea(basin?.sea,previous,base,n,changed)
       basin=drainage(i=>base[i],n,world.seed,sea)
-      field=data.flood?restoreWatershed(base,n,data.flood):undefined
+      // A canopy or soil edit may leave every height unchanged. The
+      // priority flood then has identical seeds, tie breaks and outlets.
+      sameElevation=!!changed&&!!previous&&sea===last.basin.sea
+      if(sameElevation)for(const k of changed)if(previous[k]!==base[k]){sameElevation=false;break}
+      if(data.flood)field=restoreWatershed(base,n,data.flood)
+      else if(!sameElevation||field?.base!==base)field=undefined
       if(!previous||previous.length!==base.length)previous=base.slice()
       else if(!changed)previous.set(base)
       else for(const k of changed)previous[k]=base[k]
     }
     let routes
     if(data.base===true&&changed&&network&&inputs&&last.world.seed===world.seed&&
-      same(world.villages,last.world.villages)&&same(vents,last.vents)&&inputs.matches(world,base,basin)){
-      // No active lake. Leave the global flood absent, so a new spring
-      // or a path edit requests a fresh one for the current terrain.
-      routes={network,channels:last.routes.channels,water:null,field:undefined}
+      (!last.routes.water?.lakes.size||field)&&same(world.villages,last.world.villages)&&
+      same(vents,last.vents)&&inputs.matches(world,base,basin)){
+      // Without an exact flood match, only the dry route proof applies.
+      // A subsequent spring will solve the current watershed on demand.
+      routes=field?last.routes:{network,channels:last.routes.channels,water:null,field:undefined}
     }else{
       const reads=world.paths.some(p=>p.type==='River')?riverInputs(world,base,basin):null
       routes=solveRoutes(reads?.tracked??world,vents,base,n,basin,field,world.paths,network,reads)
-      inputs=routes.water?.lakes.size?null:reads
+      inputs=reads
     }
     last={world,vents,basin,routes}
-    return {basin,routes}
+    return {basin,routes,sameElevation}
   }
 }
