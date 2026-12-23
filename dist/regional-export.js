@@ -2,6 +2,7 @@ import {$,modal} from './editor-dom.js'
 import {framing,regionalMap} from './regional-map.js'
 import {illustrate} from './engraving.js'
 import {inkColors} from './black-ink.js'
+import {pickFeature} from './color-hit.js'
 import {picker,bindColors} from './color-picker.js'
 import {artReady} from './banners.js'
 import {drawScale,ruler} from './print-scale.js'
@@ -64,7 +65,7 @@ function exportDialog(map,view,download,illustrated,initial,banners){
       </div>
     </div>`,'Download PNG',()=>{
     if(!accept.disabled&&!saving){
-      accept.disabled=true;saving=true
+      pending(true);saving=true
       const {style,scheme}=settings()
       const suffix=!illustrated?'.png':style==='ink'?'-black-ink.png':
         style!=='watercolor'?`-${style}-${scheme}.png`:scheme==='watercolor'?'-regional.png':'-'+scheme+'.png'
@@ -86,17 +87,22 @@ function exportDialog(map,view,download,illustrated,initial,banners){
     }
     return false
   })
+  view.sky.hold(true)
   const canvas=$('proof'),status=$('proofStatus')
   let ready=false,saving=false,timer,idle,cache
-  const draft=$('printDraft')
-  accept.disabled=true
+  const draft=$('printDraft'),pickButton=illustrated&&$('pickRegion')
+  function pending(value){
+    accept.disabled=value
+    if(pickButton)pickButton.disabled=value
+  }
+  pending(true)
   const active=()=>dialog.open&&canvas===$('proof')
   function failed(err){
     if(err)console.error(err)
     saving=false
     dialog.removeAttribute('aria-busy')
     status.textContent='Could not draw the map. Try smaller dimensions.'
-    status.hidden=false;$('printSheet').hidden=true;accept.disabled=true
+    status.hidden=false;$('printSheet').hidden=true;pending(true)
   }
   const w=$('printWidth'),h=$('printHeight'),error=$('printError')
   function options(){
@@ -111,7 +117,7 @@ function exportDialog(map,view,download,illustrated,initial,banners){
       const reason=sizeError(width,height)
       error.textContent=reason
       error.hidden=!reason
-      if(reason){accept.disabled=true;return}
+      if(reason){pending(true);return}
       // Cache the same logical plate for full-resolution output. Limit
       // preview memory and avoid large allocations while typing dimensions.
       const ratio=Math.min(1,1600/Math.max(width,height))
@@ -120,7 +126,7 @@ function exportDialog(map,view,download,illustrated,initial,banners){
       if(!cache&&idle===undefined&&globalThis.requestIdleCallback){
         idle=requestIdleCallback(()=>{if(active()&&!cache)prepare()})
       }
-      status.hidden=true;accept.disabled=false
+      status.hidden=true;pending(false)
     }catch(err){failed(err)}
   }
   function prepare(){
@@ -143,7 +149,7 @@ function exportDialog(map,view,download,illustrated,initial,banners){
   function schedule(delay){
     if(saving)return
     motion.clear()
-    accept.disabled=true
+    pending(true)
     clearTimeout(timer)
     timer=setTimeout(draw,delay)
   }
@@ -151,15 +157,20 @@ function exportDialog(map,view,download,illustrated,initial,banners){
   const preview=bindPreview(camera,schedule,()=>ready&&!saving&&!!camera.current&&active(),{
     change(continuous){
       clearTimeout(timer)
-      accept.disabled=true
+      pending(true)
       motion.change(continuous)
     },
     settle:motion.settle
   })
   w.oninput=h.oninput=update
-  const settings=illustrated?bindColors(update):()=>({})
+  function pick(point){
+    if(!active()||!ready||saving||accept.disabled||!draft.hidden||!plate)return
+    return pickFeature(canvas,plate,map,lastShot.cam,options(),point)
+  }
+  const settings=illustrated?bindColors(update,pick):()=>({})
   for(const box of dialog.querySelectorAll('.printLayers input'))box.onchange=update
   dialog.addEventListener('close',()=>{
+    view.sky.hold(false)
     clearTimeout(timer)
     motion.clear()
     if(idle!==undefined)cancelIdleCallback(idle)

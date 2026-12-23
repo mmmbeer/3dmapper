@@ -1,4 +1,5 @@
 import {bedScenery,seafloorSites} from './bed-scenery.js'
+import {skyTint} from './sunlight.js'
 import * as T from './lib/three.module.min.js'
 import {instanceBatch} from './instances.js'
 import {hasReef,reefColonies} from './reef-sites.js'
@@ -59,9 +60,10 @@ material.onBeforeCompile=s=>{
     #include <begin_vertex>
     submersion=-(instanceMatrix*vec4(position,1.)).y;
   `)
-  s.fragmentShader='varying float submersion;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+  s.uniforms.skyTint=skyTint
+  s.fragmentShader='uniform vec3 skyTint; varying float submersion;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
     float haze=clamp(.095+submersion*.98,.1,.72);
-    outgoingLight=mix(outgoingLight,vec3(.012,.37,.44),haze);
+    outgoingLight=mix(outgoingLight,skyTint*vec3(.012,.37,.44),haze);
     #include <opaque_fragment>
   `)
 }

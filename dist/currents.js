@@ -1,4 +1,5 @@
 import {ripples} from './water-texture.js'
+import {skyTint} from './sunlight.js'
 import * as T from './lib/three.module.min.js'
 import {clamp,mix} from './world.js'
 
@@ -123,7 +124,7 @@ function spray(scene,falls,seconds){
   if(!falls.length)return
   const geometry=new T.PlaneGeometry(1,1)
   const material=new T.ShaderMaterial({
-    uniforms:{seconds},transparent:true,depthWrite:false,
+    uniforms:{skyTint,seconds},transparent:true,depthWrite:false,
     vertexShader:`
       uniform float seconds;
       varying vec2 corner;
@@ -143,11 +144,12 @@ function spray(scene,falls,seconds){
         opacity=.42*smoothstep(0.,.13,age)*(1.-smoothstep(.22,1.,age));
       }`,
     fragmentShader:`
+      uniform vec3 skyTint;
       varying vec2 corner;
       varying float opacity;
       void main(){
         float density=1.-smoothstep(.04,1.,dot(corner,corner));
-        gl_FragColor=vec4(.87,.97,1.,density*opacity);
+        gl_FragColor=vec4(skyTint*vec3(.87,.97,1.),density*opacity);
         #include <colorspace_fragment>
       }`
   })
@@ -224,7 +226,7 @@ export function currents(scene,channels,height,atlas){
   geometry.setIndex(indices)
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,side:T.DoubleSide,
-    uniforms:{seconds:{value:0},routes:{value:atlas},ripples:{value:ripples()}},
+    uniforms:{skyTint,seconds:{value:0},routes:{value:atlas},ripples:{value:ripples()}},
     vertexShader:`
       attribute vec3 current;
       attribute vec4 whitewater;
@@ -238,6 +240,7 @@ export function currents(scene,channels,height,atlas){
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
+      uniform vec3 skyTint;
       uniform float seconds;
       uniform sampler2D routes;
       uniform sampler2D ripples;
@@ -274,7 +277,7 @@ export function currents(scene,channels,height,atlas){
         vec3 ink=mix(vec3(.71,.96,1.),vec3(.9,.99,1.),froth);
         vec3 flow=mix(vec3(.025,.38,.47),vec3(.64,.96,1.),glint);
         flow=mix(flow,vec3(.001,.061,.112),dark);
-        gl_FragColor=vec4(mix(flow,ink,smoothstep(.01,.34,white)),max(alpha,white));
+        gl_FragColor=vec4(skyTint*mix(flow,ink,smoothstep(.01,.34,white)),max(alpha,white));
         #include <colorspace_fragment>
       }`
   })

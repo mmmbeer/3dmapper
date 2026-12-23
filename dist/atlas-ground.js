@@ -3,20 +3,25 @@ import {mix} from './landscape-symbols.js'
 import {rand,clamp} from './world.js'
 
 export function water(c,m,p){
-  const {paper}=p
-  for(const {x,y,scale,id,s,dots} of m.water){
+  for(const cell of m.water){
+    const {x,y,scale,id}=cell
     const color=id===18?p.deep:p.shallows
     const r=scale*1.64
     const g=c.createRadialGradient(x,y,0,x,y,r)
     g.addColorStop(0,color+(id===18?'42':'72'));g.addColorStop(1,color+'00')
     c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r)
     if(id!==20)continue
-    for(const [i,point] of (dots??[{x,y}]).entries()){
-      const u=point.x+scale*(rand(i,s,4)-.5)*.13,v=point.y+scale*(rand(i,s,5)-.5)*.12
-      const k=clamp(scale/50,.6,3)
-      oval(c,u,v,2*k,k,paper,p.reef,.95)
-      if(i%3===0)line(c,[u-k*5,v+k*4,u+k,v+k*3,u+k*8,v+k*4],p.reef,.8)
-    }
+    reefDots(c,p,cell)
+  }
+}
+
+export function reefDots(c,p,{x,y,scale,s,dots}){
+  const {paper}=p
+  for(const [i,point] of (dots??[{x,y}]).entries()){
+    const u=point.x+scale*(rand(i,s,4)-.5)*.13,v=point.y+scale*(rand(i,s,5)-.5)*.12
+    const k=clamp(scale/50,.6,3)
+    oval(c,u,v,2*k,k,paper,p.reef,.95)
+    if(i%3===0)line(c,[u-k*5,v+k*4,u+k,v+k*3,u+k*8,v+k*4],p.reef,.8)
   }
 }
 
@@ -53,7 +58,7 @@ function rhumbs(c,{width:w,height:h,north},p){
   }
 }
 
-function openWater(c,m,p,style){
+export function openWater(c,m,p,style){
   const {width:w,height:h,seed}=m
   if(style==='portolan')return rhumbs(c,m,p)
   if(style==='survey'||style==='hexcrawl'){

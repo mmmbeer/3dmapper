@@ -1,3 +1,4 @@
+import {skyTint,skyDirection,skyGlint} from './sunlight.js'
 import * as T from './lib/three.module.min.js'
 import {ripples} from './water-texture.js'
 
@@ -69,7 +70,7 @@ export const swellShader=`
 export function waterMaterial(atlas){
   return new T.ShaderMaterial({
     transparent:true,depthWrite:false,
-    uniforms:{seconds:{value:0},routes:{value:atlas},ripples:{value:ripples()}},
+    uniforms:{skyTint,skyDirection,skyGlint,seconds:{value:0},routes:{value:atlas},ripples:{value:ripples()}},
     vertexShader:`
       uniform float seconds;
       uniform sampler2D ripples;
@@ -97,6 +98,7 @@ export function waterMaterial(atlas){
         gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
       }`,
     fragmentShader:`
+      uniform vec3 skyTint,skyDirection; uniform float skyGlint;
       uniform sampler2D routes;
       uniform sampler2D ripples;
       uniform float seconds;
@@ -133,9 +135,9 @@ export function waterMaterial(atlas){
         vec2 slope=wave.xy+(a.xy*vec2(.22,.39)+b.xy*.24)*rough;
         vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
         vec3 V=normalize(cameraPosition-point);
-        vec3 L=normalize(vec3(-18.,28.,11.));
+        vec3 L=skyDirection;
         float fresnel=pow(1.-clamp(dot(N,V),0.,1.),4.);
-        float sun=pow(max(0.,dot(N,normalize(V+L))),155.);
+        float sun=skyGlint*pow(max(0.,dot(N,normalize(V+L))),155.);
         float face=dot(slope,vec2(-.36,-.93));
         float lift=face+wave.z*2.4+.07*a.z*rough;
         float gleam=smoothstep(.135,.31,lift+.16*b.z*rough);
@@ -179,7 +181,7 @@ export function waterMaterial(atlas){
         ink=mix(ink,vec3(.91,1.,.99),foam);
         float strength=min(.88,light+shade+foam*.86+wash*.27);
         float distanceFade=1.-smoothstep(29.,32.,max(abs(p.x),abs(p.y)));
-        gl_FragColor=vec4(ink,distanceFade*mask*strength*(1.-smoothstep(.13,.43,footprint)));
+        gl_FragColor=vec4(ink*skyTint,distanceFade*mask*strength*(1.-smoothstep(.13,.43,footprint)));
         #include <colorspace_fragment>
       }`
   })

@@ -52,11 +52,12 @@ export function* hexLines(project,width,height,corners){
   }
 }
 
-export function drawGrid(c,m,p){
+export function drawGrid(c,m,p,picking=false){
   c.save()
   // Bound the path size on wide and low-angle exports. The decorative
   // frame and compass are drawn over the grid later.
   function stroke(){
+    if(picking){c.strokeStyle=p.grid;c.lineWidth=1.16;c.stroke();return}
     c.strokeStyle=p.paper;c.globalAlpha=.36;c.lineWidth=2.65;c.stroke()
     c.strokeStyle=p.grid??p.ink;c.globalAlpha=.39;c.lineWidth=1.16;c.stroke()
   }

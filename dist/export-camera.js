@@ -9,7 +9,7 @@ const center={x:.5,y:.5}
 const pitchOf=cam=>Math.asin(clamp(-cam.getWorldDirection(new Vector3()).y,-1,1))
 const yawOf=cam=>Math.atan2(-cam.matrixWorld.elements[2],cam.matrixWorld.elements[0])
 
-function ground(cam,{x,y}){
+export function ground(cam,{x,y}){
   const ray=new Vector3(2*x-1,1-2*y,0).unproject(cam).sub(cam.position)
   // A captured pointer can travel outside the frame and past the horizon.
   const depth=-ray.dot(cam.getWorldDirection(new Vector3()))

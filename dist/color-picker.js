@@ -1,13 +1,10 @@
 import {$} from './editor-dom.js'
 import {ink,isColor} from './banners.js'
-import {groups,schemes,styles,roles,colorState} from './map-colors.js'
+import {featureMenu,bindFeatureMenu} from './feature-menu.js'
+import {schemes,styles,roles,colorState} from './map-colors.js'
 
 const schemeOptions=Object.entries(schemes).filter(([k])=>k!=='ink').map(([k,{name}])=>
   `<option value="${k}">${name}</option>`).join('')
-const options=entries=>Object.entries(entries).map(([k,name])=>`<option value="${k}">${name}</option>`).join('')
-const features=Object.entries(groups).map(([name,group])=>
-  `<optgroup label="${name}">${options(group)}</optgroup>`).join('')
-
 export const picker=`<div class="mapColors">
   <label for="regionalStyle">Map style</label>
   <select id="regionalStyle">${Object.entries(styles).map(([id,{name}])=>
@@ -17,10 +14,10 @@ export const picker=`<div class="mapColors">
     <select id="regionalScheme">${schemeOptions}</select>
   </div>
   <div class="editHeading">
-    <label for="colorFeature">Edit color</label>
+    <label id="featureLabel" for="colorFeature">Edit color</label>
     <button type="button" id="resetFeature">Restore color</button>
   </div>
-  <select id="colorFeature"></select>
+  ${featureMenu}
   <div class="pickValue">
     <input type="color" aria-label="Custom color" id="featureColor" list="pickChoices">
     <datalist id="pickChoices"></datalist>
@@ -31,24 +28,30 @@ export const picker=`<div class="mapColors">
   <div id="mapChips" role="group" aria-label="Apply a palette color"></div>
 </div>`
 
-export function bindColors(update){
+export function bindColors(update,pick){
   let store
   try{store=localStorage}catch{}
   const state=colorState(store)
   const style=$('regionalStyle'),scheme=$('regionalScheme'),feature=$('colorFeature')
   const custom=$('featureColor'),hex=$('featureHex'),chips=$('mapChips'),info=$('colorInfo')
   let lastFeature='paper'
+  const menu=bindFeatureMenu(state,key=>{
+    feature.value=key
+    if(state.style!=='ink')lastFeature=key
+    refresh()
+  },pick)
   function controls(){
     style.value=state.style
     scheme.value=state.scheme
     const mono=state.style==='ink'
     $('schemeField').hidden=mono
-    feature.innerHTML=mono?options({paper:'Paper',ink:'Ink'}):features
+    menu.build()
     feature.value=mono?'paper':lastFeature
     refresh()
   }
   function refresh(typing=false){
     const key=feature.value,current=state.colors[key]
+    menu.refresh()
     custom.value=current
     custom.setAttribute('aria-label','Custom color for '+roles[key])
     if(!typing)hex.value=current.toUpperCase()
@@ -101,10 +104,6 @@ export function bindColors(update){
       e.preventDefault()
       hex.blur()
     }
-  }
-  feature.onchange=()=>{
-    if(state.style!=='ink')lastFeature=feature.value
-    refresh()
   }
   scheme.onchange=()=>{state.setScheme(scheme.value);refresh();update()}
   style.onchange=()=>{state.setStyle(style.value);controls();update()}

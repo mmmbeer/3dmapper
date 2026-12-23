@@ -29,11 +29,7 @@ function grain(seed,{paper,ink}){
   return tile
 }
 
-function coast(c,m,p){
-  const {paper,sea}=p
-  c.fillStyle=mix(paper,sea,.78);c.fillRect(0,0,m.width,m.height)
-  const seaInk=p.wave
-  water(c,m,p)
+export function watercolorWaves(c,m,{paper,wave:seaInk}){
   for(let i=0;i<m.width*m.height/2550;i++){
     const r=n=>rand(i,n,m.seed)
     const x=m.width*r(0),y=m.height*r(1)
@@ -44,6 +40,14 @@ function coast(c,m,p){
     if(r(2)>.53)line(c,[-4,3.5,0,2.6,5,3],color,.7)
     c.restore()
   }
+}
+
+function coast(c,m,p){
+  const {paper,sea}=p
+  c.fillStyle=mix(paper,sea,.78);c.fillRect(0,0,m.width,m.height)
+  const seaInk=p.wave
+  water(c,m,p)
+  watercolorWaves(c,m,p)
   c.beginPath()
   for(const ring of m.sea)trace(c,ring,true)
   for(const [color,w] of [[paper+'57',32],[seaInk+'4a',24],[paper+'aa',22],[seaInk+'85',12],[paper+'ee',10],[p.coast,3.4]])stroke(c,color,w)
@@ -77,7 +81,7 @@ function mountain(c,m,p,masks){
   fill.addColorStop(1,paper+'00')
   const outline=[...left,...side]
   masks.add(c,m,outline)
-  line(c,outline,null,0,fill)
+  line(c,outline,null,0,p.picking?p.stone:fill)
   line(c,[...mid,...side],null,0,(snow?mix(p.snow,p.stone,.3):mix(paper,p.stone,.48))+'ce')
   line(c,left,ink,lw);line(c,side,ink,lw*1.25)
   line(c,mid,ink,lw*.73)
@@ -265,21 +269,21 @@ function town(c,m,p){
   c.restore()
 }
 
-function routes(c,m,p,mono,masks){
+function routes(c,m,p,mono,masks,probe){
   for(const flow of m.lava){
     c.beginPath();trace(c,flow);stroke(c,p.ink,6);stroke(c,mono?p.paper:p.lava,3)
   }
   for(const ring of m.lakes){
     c.beginPath();trace(c,ring,true)
-    if(ring[0]?.pond&&!mono)stroke(c,p.paper+'a8',4)
-    c.fillStyle=mono?p.paper:mix(p.lake,p.paper,.35);c.fill();stroke(c,p.ink,mono?2.4:1.2)
+    if(ring[0]?.pond&&!mono&&!probe)stroke(c,p.paper+'a8',4)
+    c.fillStyle=probe?p.lake:mono?p.paper:mix(p.lake,p.paper,.35);c.fill();stroke(c,p.ink,mono?2.4:1.2)
     if(mono)pen.lake(c,ring,p)
   }
   c.save()
   c.beginPath()
   for(const ring of m.sea)trace(c,ring,true)
   c.clip('evenodd')
-  const bands=mono?[[p.paper,2.4],[p.ink,0],[p.paper,-3.2]]:
+  const bands=probe?[[p.river,1.8]]:mono?[[p.paper,2.4],[p.ink,0],[p.paper,-3.2]]:
     [[p.paper,1.8],[p.river,0],[mix(p.river,p.paper,.56),-2.5]]
   const reaches=m.rivers.flatMap(({a,b,size})=>
     masks.behind(a,b,size/2+1.2).map(part=>({...part,size})))
@@ -308,6 +312,7 @@ function routes(c,m,p,mono,masks){
         c.restore()
       }
     }
+    if(probe){paint(p.road,size+2.3);continue}
     paint(p.paper,size+2.3)
     paint(p.road,mono?size*.79:size,kind!=='stone')
     if(kind==='stone')paint(p.paper,size*.47)
@@ -319,7 +324,7 @@ function routes(c,m,p,mono,masks){
       c.save();masks.clip(c,part.cover)
       c.translate(a.x,a.y);c.rotate(Math.atan2(b.y-a.y,b.x-a.x))
       const start=Math.hypot(part.a.x-a.x,part.a.y-a.y),end=Math.hypot(part.b.x-a.x,part.b.y-a.y)
-      line(c,[start,0,end,0],p.paper,k)
+      line(c,[start,0,end,0],probe?p.bridge:p.paper,k)
       for(const y of [-k*.5,k*.5])line(c,[start,y,end,y],p.bridge,1.4)
       for(let i=1;i<end;i+=Math.max(3,d/14))if(i>=start)line(c,[i,-k*.5,i,k*.5],p.bridge,.7)
       c.restore()
@@ -419,8 +424,22 @@ export function illustrate(canvas,m,p,{labels=true,frame=true,style='watercolor'
   if(mono)pen.coast(c,m,p)
   else if(atlas)atlasCoast(c,m,p,style)
   else coast(c,m,p)
+  artwork(c,m,p,{labels,frame,style,grid,scale},mono,atlas)
+  if(mono||style==='hexcrawl'||style==='survey'||style==='moonlight')c.globalAlpha=.33
+  const grainKey=p.paper+p.ink
+  if(m.grainKey!==grainKey){
+    m.fibre=grain(m.seed,p)
+    m.grainKey=grainKey
+  }
+  c.fillStyle=c.createPattern(m.fibre,'repeat')
+  c.fillRect(0,0,m.width,m.height)
+  c.restore()
+}
+
+// The preview and the region picker share draw order, masks and placement.
+export function artwork(c,m,p,{labels,frame,style,grid,scale},mono,atlas,probe){
   const layout=shoreLayout(m)
-  for(const mark of m.marks)if(mark.type==='iceberg')terrainMark(c,mark,p,mono)
+  for(const mark of m.marks)if(mark.type==='iceberg')terrainMark(c,mark,probe?.stamp(mark)??p,mono)
   c.save()
   clipLand(c,m)
   if(!atlas)for(const chain of m.ridges){
@@ -431,19 +450,22 @@ export function illustrate(canvas,m,p,{labels=true,frame=true,style='watercolor'
   // and below upright objects, without occluding routes across the floor.
   const ground=[],cuts=[],upright=[]
   for(const mark of m.marks){
+    if(probe&&!probe.near(mark))continue
     if(mark.type==='crater'||mark.type==='ravine')cuts.push(mark)
     else if(['glacier','snowdrift','seaIce'].includes(mark.type))ground.push(mark)
     else if(mark.type!=='iceberg')upright.push(layout.relief(mark))
   }
-  for(const mark of ground)terrainMark(c,mark,p,mono,masks)
-  for(const mark of cuts)groundCut(c,mark,p,mono)
+  for(const mark of ground)terrainMark(c,mark,probe?.stamp(mark)??p,mono,masks)
+  for(const mark of cuts)groundCut(c,mark,probe?.stamp(mark)??p,mono)
   for(const mark of upright){
-    if(atlas&&atlasMark(c,mark,p,style,masks))continue
+    const colors=probe?.stamp(mark)??p
+    if(atlas&&atlasMark(c,mark,colors,style,masks))continue
     if(mono&&pen.landform(c,mark,p,masks))continue
-    terrainMark(c,mark,p,mono,masks)
+    terrainMark(c,mark,colors,mono,masks)
   }
   for(const {shape,orchard} of m.fieldsOnMap){
     c.save();c.beginPath();trace(c,shape,true)
+    if(probe){c.fillStyle=orchard?p.orchard:p.field;c.fill();c.restore();continue}
     c.fillStyle=mono?p.paper:mix(p.paper,orchard?p.orchard:p.field,.51);c.fill();stroke(c,p.ink+'a0',.8)
     c.clip()
     const xs=shape.map(a=>a.x),ys=shape.map(a=>a.y)
@@ -455,8 +477,8 @@ export function illustrate(canvas,m,p,{labels=true,frame=true,style='watercolor'
     c.restore()
   }
   c.restore()
-  if(grid)drawGrid(c,m,p)
-  routes(c,m,p,mono,masks)
+  if(grid)drawGrid(c,m,p,!!probe)
+  routes(c,m,p,mono,masks,probe)
   if(m.places.length){
     c.save();clipLand(c,m)
     for(const place of m.places){
@@ -469,15 +491,6 @@ export function illustrate(canvas,m,p,{labels=true,frame=true,style='watercolor'
     c.restore()
   }
   if(frame)(mono?pen.border:border)(c,m,p,style)
-  const bar=scale&&drawScale(c,m,p,frame)
+  const bar=scale&&drawScale(c,m,probe?{...p,paper:p.frame}:p,frame)
   if(labels)(mono?pen.lettering:lettering)(c,m,p,frame,bar,style)
-  if(mono||style==='hexcrawl'||style==='survey'||style==='moonlight')c.globalAlpha=.33
-  const grainKey=p.paper+p.ink
-  if(m.grainKey!==grainKey){
-    m.fibre=grain(m.seed,p)
-    m.grainKey=grainKey
-  }
-  c.fillStyle=c.createPattern(m.fibre,'repeat')
-  c.fillRect(0,0,m.width,m.height)
-  c.restore()
 }

@@ -34,7 +34,7 @@ function summit(c,m,p,style,masks){
   if(crag){
     const g=c.createLinearGradient(0,-24,0,0)
     g.addColorStop(0,snow?p.snow:p.stone);g.addColorStop(.37,p.stone+'d8');g.addColorStop(1,p.paper+'24')
-    line(c,slope,null,0,g)
+    line(c,slope,null,0,p.picking?p.stone:g)
     for(let i=2;i<12;i++){
       const x=right[2*i],y=-2*i
       line(c,[x,y,x-1-r(i)*3,y+3,x+3,y+4+r(7+i)*8],null,0,p.ink+'49')
