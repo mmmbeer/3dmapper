@@ -95,7 +95,8 @@ test('Custom colors persist and deduplicate. Drag, cancellation and PNG use map 
   t.after(()=>{delete globalThis.document;if(prev)Object.defineProperty(globalThis,'localStorage',prev);else delete globalThis.localStorage})
   const cam=new PerspectiveCamera(45,4/3,.2,100)
   cam.position.set(0,10,10);cam.lookAt(0,0,0);cam.updateMatrixWorld()
-  const view={cam,W:800,H:600,land:{elevation:()=>0},hit:(x,y)=>[(x-400)/50,(y-300)/50]}
+  let redraws=0
+  const view={cam,W:800,H:600,redraw:()=>redraws++,land:{elevation:()=>0},hit:(x,y)=>[(x-400)/50,(y-300)/50]}
   const history=editHistory(),session={map:generate(9,'blank')}
   const store={snapshot:()=>JSON.stringify(session.map),commit:before=>{
     validate(session.map);history.commit(before,store.snapshot())
@@ -115,6 +116,7 @@ test('Custom colors persist and deduplicate. Drag, cancellation and PNG use map 
   input.value='Twin Lakes';input.oninput()
   const key=key=>input.onkeydown({key,preventDefault(){},stopPropagation(){}})
   key('Enter')
+  assert.equal(redraws,1)
   const item=session.map.labels[0]
   assert.equal(item.text,'Twin Lakes')
   const savedMap=store.snapshot()
@@ -146,13 +148,16 @@ test('Custom colors persist and deduplicate. Drag, cancellation and PNG use map 
   assert.equal(history.step(true,beforeTint).labels[0].color,'#b441e0')
   drag(500,350,true)
   assert.equal(item.x,0)
+  assert.equal(redraws,1)
   drag(500,350)
+  assert.equal(redraws,2)
   assert.equal(item.x,2);assert(Math.abs(item.z-1)<1e-9)
   names.length=0
   assert.notEqual(tool.exportImage(ui.view),ui.view)
   assert.deepEqual(names,['Twin Lakes'])
   ui.removeMapLabel.onclick()
   assert(!session.map.labels)
+  assert.equal(redraws,3)
   assert(ui.removeMapLabel.hidden)
   session.map=history.step(false,store.snapshot());tool.bind()
   assert.deepEqual(session.map.labels,[item])
