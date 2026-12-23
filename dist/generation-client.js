@@ -1,3 +1,4 @@
+import {applyFloodPatch} from './flood.js'
 import {startGeneration} from './generation-queue.js'
 
 // Two worker phases share a single renderer-owned route atlas. No WebGL
@@ -45,7 +46,7 @@ export function generationClient(events,fallback){
     if(!queue)return false
     status(true)
     stage='routes'
-    const data={type:'routes',n,world,full,revision,serial,models,partial:!!progress,needSea:!basin,needFlood:!field}
+    const data={type:'routes',n,world,full,revision,serial,models,partial:!!progress,needSea:!basin,needFlood:!field,hasFlood:!!retained?.flood}
     if(!groundReady){
       data.base=full?true:ground
       data.sea=basin?.sea
@@ -61,6 +62,7 @@ export function generationClient(events,fallback){
         if(result.keepFlood)result.flood=retained.flood
         if(result.mesh.keepCrossings)Object.assign(result.mesh,retained.crossings)
       }
+      if(result.floodPatch)result.flood=applyFloodPatch(retained.flood,result.floodPatch)
       retained={graph:result.graph,channels:result.channels,paths:world.paths.slice(),
         flood:result.flood??data.flood??field?.snapshot(),
         crossings:{bridges:result.mesh.bridges,strokes:result.mesh.strokes}}

@@ -457,7 +457,7 @@ test('Rescaling terrain and model sizes produces the same mesh and instances in 
 test('A river-fed lake preserves distant district work until its shoreline changes',async t=>{
   const {lakeTowns}=await import('./lake-towns.mjs')
   const {center}=await import('./dist/world.js')
-  const {land,run,sent}=setup(t),w=generate(931,'blank')
+  const {land,run,sent,updates}=setup(t),w=generate(931,'blank')
   lakeTowns(land,w,brush,key,center)
   w.villages=w.villages.filter(([x,z])=>z===0)
   await run(()=>land.rebuild(w))
@@ -472,6 +472,8 @@ test('A river-fed lake preserves distant district work until its shoreline chang
     compare(land,w)
   }
   await change('12,0',23,'Land',1)
+  assert(updates.at(-1).keptRoutes)
+  assert(updates.at(-1).floodVertices>0&&updates.at(-1).floodVertices<8192)
   await change('12,0',1,'Features',1)
   assert.equal(land.reefHabitat,habitat)
   const copy=structuredClone(w)

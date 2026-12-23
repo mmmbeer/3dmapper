@@ -1,6 +1,7 @@
 // Usage: node benchmark-paired.mjs /path/to/baseline
 // Append --towns for the seven-town farm planning comparison.
 // Append --lake for seven towns on a map with a river-fed lake.
+// Add --long for 24 measured edits per brush after four warmups.
 // Start a separate worker and independent scene for each version. Reverse
 // the order every two actions to balance paint and erase across both slots.
 import {pathToFileURL} from 'node:url'
@@ -62,7 +63,8 @@ for(const scenario of process.argv.includes('--lake')?['Lake']:process.argv.incl
     const runs=[await start(pathToFileURL(process.argv[2]+'/'),scenario),await start(new URL('.',import.meta.url),scenario)]
     for(const name of ['City','Towns','Lake'].includes(scenario)?['Land','Features']:[scenario]){
       const data=[[],[]]
-      for(let i=0;i<(scenario==='City'?20:14);i++){
+      const count=process.argv.includes('--long')?28:scenario==='City'?20:14
+      for(let i=0;i<count;i++){
         for(const id of i%4<2?[0,1]:[1,0]){
           const result=await runs[id].editBrush(name,i)
           if(i>=4)data[id].push(result)
