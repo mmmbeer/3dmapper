@@ -1,3 +1,4 @@
+import {floodPatch} from './flood.js'
 import {changedRoutes} from './route-atlas.js'
 import {groundPatch,meshChanges} from './ground-patch.js'
 import {useScale} from './scale.js'
@@ -73,6 +74,10 @@ function routesFor(data){
       output.keepFlood=true
       output.flood=undefined
     }
+  }
+  if(accepted&&data.hasFlood&&solved.localFlood&&output.flood){
+    output.floodPatch=floodPatch(old.routes.field,output.flood,solved.localFlood)
+    output.flood=undefined
   }
   if(accepted&&sameWaves){
     output.shore=output.exposure=undefined

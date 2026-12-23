@@ -1,6 +1,25 @@
 # Hexgrove performance review
 
-## Editing settlements on maps with river-fed lakes
+## Local watershed updates in version 118
+
+An inland elevation edit invalidates the changed vertices and every upstream vertex whose old escape route passes through them. The worker starts a priority flood at the intact boundary. If a lower outlet improves drainage beyond the old catchment, the search follows it until no better route remains. It rebuilds affected depressions in grid order and checks lake capacity and river paths again. It sends the renderer only the changed flood entries and basin records when both sides have the same prior snapshot.
+
+The worker uses a full flood when it needs drainage but lacks a matching field, ocean connectivity may have changed, the brush touched more than 16,384 samples or the affected drainage area exceeds 8,192 vertices. An unaccepted worker reply prevents a partial transfer until the renderer receives a complete snapshot. Edits that require no drainage work can still skip the solve entirely.
+
+Equal water levels use the shortest path across flat terrain, then the lower ground and finally the vertex index. This makes local and full solves agree regardless of queue order. On maps with tied outlets the derived route can differ from version 117. Saved strokes are unchanged.
+
+Run `node benchmark-flood.mjs /path/to/v117` with Node 24. The benchmark raises and lowers an inland hill at 20 locations on two synthetic islands. It alternates execution order and measures 32 changes after eight warmups per map. Timings include the flood and basin labeling. They exclude transport, river drawing, other planning and rendering. The patch size counts grid entries and excludes separate pool records.
+
+| Land vertices | Version 117 full | Version 118 full | Version 118 local | Median patch entries |
+| ---: | ---: | ---: | ---: | ---: |
+| 11,669 | 8.02 ms | 6.10 ms | 1.06 ms | 232 |
+| 69,717 | 36.32 ms | 34.25 ms | 1.86 ms | 311 |
+
+All 80 local results and reconstructed renderer snapshots matched a complete version 118 solve. Water levels and pool labels also matched version 117. Run `node --test flood.test.mjs generation.test.mjs incremental-routes.test.mjs` for repeat edits, changing and merging basins, opening a spillway, undo, shoreline changes and fallback on a large catchment.
+
+Run `node benchmark-paired.mjs /path/to/v117 --lake --long` with matching scenery packs. Over 24 measured edits per brush, median land edit time on the seven-town map fell from 258.4 to 230.1 ms. Forest edits measured 152.3 and 137.0 ms respectively. Canopy edits that preserve elevations already skipped the flood in version 117. The benchmark compares plans, channels and lakes after each edit. All 56 comparisons matched, including warmups. This measures through the ready callback with a synthetic canvas and excludes GPU rendering, browser readback and storage. Host load varies. An earlier short run before the final optimizations measured 305.3 and 326.6 ms for land edits.
+
+## Editing settlements on maps with river-fed lakes in version 117
 
 A lake used to disable district and farm reuse even on a separate island. The worker now compares lake levels, depths and submerged cells in drawing order. It also checks the six neighboring vertices around each submerged vertex when elevations change. A new pool number alone has no effect on the painted shoreline.
 
@@ -15,7 +34,7 @@ Run `node benchmark-paired.mjs /path/to/v116 --lake` on Node 24 with matching sc
 
 Timings run from brush submission to the editor's ready callback. The benchmark uses a synthetic route canvas and excludes browser readback, GPU rendering and storage. Run `node --test generation.test.mjs incremental-routes.test.mjs` to compare local edits, lake removal and undo with a clean rebuild.
 
-## Farm planning and river edits
+## Farm planning and river edits in version 116
 
 The worker now reuses fields, tracks and farm buildings across district changes. It checks terrain samples, road grades, access lanes, ports, walls, nearby lots, previous fields and cottages in placement order. A changed input invalidates the affected district. A reused district contributes its terrain reads to the next edit. The cache retains one set of results with a two-million-byte budget for estimated comparison data.
 

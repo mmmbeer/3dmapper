@@ -1,59 +1,9 @@
 import {defaultRiver} from './biomes.js'
 import {clamp,mix} from './world.js'
-import {Queue} from './priority-queue.js'
+import {flood} from './flood.js'
 
-// Priority flood from the sea. The first visit to a vertex gives the
-// lowest water level at which it has a connected escape to the ocean.
-// Follow the six actual triangle edges so a diagonal can't cut a ridge.
 export function watershed(base,n,ocean,sea){
-  const stride=n+1,count=base.length
-  const {point,step}=grid(n)
-  const level=new Float64Array(count),next=new Int32Array(count).fill(-1)
-  const queue=new Queue(),seen=new Uint8Array(count)
-  function adjacent(k,visit){
-    const x=k%stride
-    if(x)visit(k-1)
-    if(x<n)visit(k+1)
-    if(k>=stride){visit(k-stride);if(x<n)visit(k-stride+1)}
-    if(k<count-stride){visit(k+stride);if(x)visit(k+stride-1)}
-  }
-  // Skip the open sea. Only seed the wet side of the coast.
-  for(let k=0;k<count;k++)if(base[k]<=.0001&&(sea?sea[k]:ocean(...point(k))))seen[k]=1
-  for(let k=0;k<count;k++)if(!seen[k])adjacent(k,j=>{
-    if(seen[j]===1){seen[j]=2;queue.push(j,0)}
-  })
-  while(queue.items.length){
-    const {value:k,cost}=queue.pop()
-    adjacent(k,j=>{
-      if(seen[j])return
-      seen[j]=2
-      next[j]=k
-      level[j]=Math.max(cost,base[j])
-      queue.push(j,level[j])
-    })
-  }
-
-  const pools=[],labels=new Int32Array(count).fill(-1)
-  for(let k=0;k<count;k++){
-    if(level[k]<=base[k]||labels[k]>=0)continue
-    const cells=[k],surface=level[k],id=pools.length
-    labels[k]=id
-    let depth=0,spill=-1,volume=0
-    for(let i=0;i<cells.length;i++){
-      const j=cells[i]
-      depth=Math.max(depth,surface-base[j])
-      volume+=surface-base[j]
-      if(base[next[j]]===surface&&spill<0)spill=next[j]
-      adjacent(j,b=>{
-        if(labels[b]<0&&level[b]===surface&&base[b]<surface){
-          labels[b]=id
-          cells.push(b)
-        }
-      })
-    }
-    pools.push({id,cells,depth,spill,surface,meanDepth:volume/cells.length,area:cells.length*step*step})
-  }
-  return restoreWatershed(base,n,{pools,labels,next,level})
+  return restoreWatershed(base,n,flood(base,n,ocean,sea,grid(n).point))
 }
 
 function grid(n){

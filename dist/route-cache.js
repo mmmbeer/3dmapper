@@ -1,3 +1,4 @@
+import {repairFlood} from './flood.js'
 import {drainage} from './drainage.js'
 import {restoreWatershed} from './lakes.js'
 import {solveRoutes} from './generation-core.js'
@@ -79,23 +80,36 @@ export function routeCache(){
       if(sameElevation)for(const k of changed)if(previous[k]!==base[k]){sameElevation=false;break}
       if(data.flood)field=restoreWatershed(base,n,data.flood)
       else if(!sameElevation||field?.base!==base)field=undefined
-      if(!previous||previous.length!==base.length)previous=base.slice()
-      else if(!changed)previous.set(base)
-      else for(const k of changed)previous[k]=base[k]
     }
-    let routes
+    let routes,repair
     if(data.base===true&&changed&&network&&inputs&&last.world.seed===world.seed&&
-      (!last.routes.water?.lakes.size||field)&&same(world.villages,last.world.villages)&&
+      (!last.routes.water?.lakes.size||field&&field===last.routes.field)&&same(world.villages,last.world.villages)&&
       same(vents,last.vents)&&inputs.matches(world,base,basin)){
       // Without an exact flood match, only the dry route proof applies.
       // A subsequent spring will solve the current watershed on demand.
       routes=field?last.routes:{network,channels:last.routes.channels,water:null,field:undefined}
     }else{
       const reads=world.paths.some(p=>p.type==='River')?riverInputs(world,base,basin):null
+      // Never reuse the old reservoir object after a repair. Re-evaluate
+      // occupancy, spillways and streams against the updated field.
+      if(reads&&!field&&data.base===true&&changed&&basin.sea===last?.basin.sea){
+        repair=repairFlood(last.routes.field,base,previous,basin.sea,changed)
+        if(repair)field=restoreWatershed(base,n,repair.field)
+      }
       routes=solveRoutes(reads?.tracked??world,vents,base,n,basin,field,world.paths,network,reads)
+      // Keep editable path identity, including duplicate strokes, while
+      // avoiding three more channel comparisons and a renderer transfer.
+      if(repair&&network&&routes.channels.length===last.routes.channels.length&&
+        routes.channels.every((c,i)=>c.path===last.routes.channels[i].path)&&
+        same(routes.channels,last.routes.channels))routes.channels=last.routes.channels
       inputs=reads
     }
+    if(data.base){
+      if(!previous||previous.length!==base.length)previous=base.slice()
+      else if(!changed)previous.set(base)
+      else for(const k of changed)previous[k]=base[k]
+    }
     last={world,vents,basin,routes}
-    return {basin,routes,sameElevation}
+    return {basin,routes,sameElevation,localFlood:repair?.indices}
   }
 }

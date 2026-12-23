@@ -24,7 +24,8 @@ export function setup(t,preview){
       this.thread=new NodeWorker(new URL('data:text/javascript,'+encodeURIComponent(source)))
       t.after(()=>this.terminate())
       this.thread.on('message',data=>{
-        if(data.ground)updates.push({vertices:data.ground.indices?.length,keepWaves:!!data.keepWaves,
+        if(data.ground)updates.push({floodVertices:data.floodPatch?.indices.length??data.flood?.level.length,
+          vertices:data.ground.indices?.length,keepWaves:!!data.keepWaves,
           keptRoutes:!!data.keepRoutes&&!data.graph&&!data.channels&&!data.paths,keptFlood:!!data.keepFlood&&!data.flood})
         this.onmessage({data})
       })
