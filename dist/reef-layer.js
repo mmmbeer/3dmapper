@@ -89,7 +89,7 @@ export function reefLayer(scene,depth){
         const {x,z,bed,radius:r,shape,height,rise,angle,shade,palette}=c
         const top=rise-bed
         // Overlapping limestone footings bridge gaps on sloping beds.
-        batch.place('rock',stone[shade],x,-bed,z,r*1.13,rise+.012,r*.96,angle)
+        batch.place('rock',stone[shade],x,-bed,z,r*1.45,rise+.012,r*1.19,angle)
         batch.place(shape,palettes[palette][shade],x,top-.012,z,2*r,height+.012,2*r,angle)
       }
     }

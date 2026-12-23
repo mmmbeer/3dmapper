@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {generate,validate,reroll,hex,key,center} from './dist/world.js'
-import {reefColonies,hasReef,reefPaths} from './dist/reef-sites.js'
+import {reefColonies,hasReef} from './dist/reef-sites.js'
 import {corals} from './dist/optional-corals.js'
 import {setup} from './worker-fixture.mjs'
 import {PerspectiveCamera} from './dist/lib/three.module.min.js'
@@ -49,14 +49,32 @@ test('Natural reefs follow equatorial shallows and leave painted reefs and saved
   assert(auto.every(k=>!hasReef(generated,k)))
 })
 
-test('Ridges join neighbors, vary on repaint, stay in the hex and clear shorelines',()=>{
+test('Reef banks cross shared edges at varied positions and leave open channels',()=>{
   const w=generate(15,'blank')
   w.cells={'0,0':20,'1,0':20}
-  const first=reefPaths(w,'0,0'),next=reefPaths(w,'1,0')
-  assert.deepEqual(first[0].at(-1),next[0].at(-1))
+  const sites=k=>reefColonies(w,k,()=>.285,()=>false)
+  const first=sites('0,0'),next=sites('1,0')
+  assert.deepEqual(first,sites('0,0'))
   reroll(w,'0,0')
-  assert.notDeepEqual(first,reefPaths(w,'0,0'))
-  assert.deepEqual(next,reefPaths(w,'1,0'))
+  assert.notDeepEqual(first,sites('0,0'))
+  assert.deepEqual(next,sites('1,0'))
+  const edge=Math.sqrt(3)/2
+  let clear=0,joined=0,above=0,below=0
+  for(let i=0;i<100;i++){
+    w.seed=i
+    const left=sites('0,0'),right=sites('1,0')
+    if([...left,...right].every(p=>Math.hypot(p.x-edge,p.z)>p.radius+.06))clear++
+    const joins=left.filter(p=>right.some(t=>Math.hypot(p.x-t.x,p.z-t.z)<(p.radius+t.radius)*1.25))
+    if(joins.length)joined++
+    if(joins.some(p=>p.z>.15))above++
+    if(joins.some(p=>p.z<-.15))below++
+  }
+  assert(clear>30&&joined>10&&above>2&&below>2,JSON.stringify({clear,joined,above,below}))
+})
+
+test('Isolated reefs stay inside the brush, clear shorelines and avoid blocked sites',()=>{
+  const w=generate(15,'blank')
+  w.cells={'0,0':20}
   const shapes=new Set()
   for(let i=0;i<90;i++){
     w.seed=i
@@ -115,7 +133,9 @@ test('The render bed, submerged instances and chart refresh on a depth-only brus
   const cam=new PerspectiveCamera(32,1,.2,350)
   cam.position.set(0,11,10);cam.lookAt(0,0,0);cam.updateMatrixWorld()
   const chart=regionalMap(w,{land,cam,W:650,H:650})
-  assert(chart.water.some(p=>p.id===20&&p.dots.length>=18))
+  const heads=land.reefHabitat.colonies.get(k)
+  assert(heads.length>=18)
+  assert(chart.water.some(p=>p.id===20&&p.dots.length===heads.length))
   w.cells[k]=7
   assert(land.paintDepth(w,[[2,0]]))
   assert.equal(group.children.length,0)
@@ -127,12 +147,12 @@ test('Smaller branching colonies support submerged schools around the actual ree
   const w=generate(71,'blank'),k='0,0'
   w.cells[k]=20
   const depth=()=>.28,open=()=>false
-  let forks=0,round=0,total=0
+  let thickets=0,round=0,total=0
   for(let i=0;i<100;i++){
     w.seed=i
     const colonies=reefColonies(w,k,depth,open)
     assert(colonies.every(c=>c.radius<=.138))
-    if(reefPaths(w,k).length>2)forks++
+    if(colonies.some(c=>colonies.filter(p=>Math.hypot(p.x-c.x,p.z-c.z)<.25).length>=6))thickets++
     round+=colonies.filter(c=>c.shape===4).length
     total+=colonies.length
     const school=schoolRoute(w,k,colonies,depth,open)
@@ -147,7 +167,7 @@ test('Smaller branching colonies support submerged schools around the actual ree
     assert(!schoolRoute(w,k,colonies,()=>.04,open))
     assert(!schoolRoute(w,k,colonies,depth,()=>true))
   }
-  assert(forks>60&&round<total*.2)
+  assert(thickets>60&&round<total*.2,JSON.stringify({thickets,round,total}))
 })
 
 test('Reef fish use a bounded wildlife pass below the waves and disappear with their habitat',async t=>{

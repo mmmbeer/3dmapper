@@ -1,4 +1,4 @@
-import {hasReef,reefPaths} from './reef-sites.js'
+import {hasReef,reefColonies} from './reef-sites.js'
 import {seaCorners} from './export-view.js'
 import {cutPlane} from './landscape-symbols.js'
 // The plate has a fixed logical long edge, independent of screen density.
@@ -185,7 +185,9 @@ export function regionalMap(world,view){
       const p=project(x,z)
       if(within(p,2*p.scale)){
         const reef=hasReef(world,k)
-        const dots=reef?reefPaths(world,k).flatMap(path=>path.filter((_,i)=>i%2).map(([u,v])=>project(u,v))):undefined
+        const colonies=land.reefHabitat?.colonies
+        const heads=reef?(colonies?colonies.get(k)??[]:reefColonies(world,k,()=>.28,()=>false)):[]
+        const dots=reef?heads.map(c=>project(c.x,c.z)):undefined
         water.push({...p,id:reef?20:id===20?19:id,s:salt,dots})
       }
       if(!f.volcano)continue
