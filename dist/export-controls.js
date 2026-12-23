@@ -1,13 +1,10 @@
 import {$} from './editor-dom.js'
-import {previewMatrix} from './export-camera.js'
+import {gizmo,bindGizmo} from './export-gizmo.js'
 import {clamp} from './world.js'
 
 export const previewControls=`
   <div class="printTools" role="group" aria-label="Export view">
-    <div class="printModes">
-      <button type="button" id="printPan" aria-pressed="true" title="Drag to pan">Pan</button>
-      <button type="button" id="printTilt" aria-pressed="false" title="Drag vertically to tilt">Tilt</button>
-    </div>
+    <button type="button" id="axisToggle" aria-pressed="true" aria-controls="axisGizmo" title="Show or hide camera gizmo">Axes</button>
     <div class="printZoom">
       <button type="button" id="printOut" aria-label="Zoom out">−</button>
       <button type="button" id="printIn" aria-label="Zoom in">+</button>
@@ -17,7 +14,9 @@ export const previewControls=`
   <div class="proof">
     <div id="printSheet" hidden>
       <canvas id="proof" tabindex="0" aria-label="Export preview" aria-describedby="printGestures"></canvas>
+      <canvas id="printDraft" aria-hidden="true" hidden></canvas>
     </div>
+    ${gizmo}
     <span role="status" id="proofStatus">Drawing the map…</span>
   </div>
   <div class="printViews">
@@ -26,13 +25,18 @@ export const previewControls=`
     <button type="button" id="printFit" aria-pressed="false">Fit to dimensions</button>
     <output id="printAngle" aria-label="View angle"></output>
   </div>
-  <small id="printGestures">Drag to pan · Shift-drag to tilt · Scroll or pinch to zoom</small>`
+  <small id="printGestures">Drag to pan · Drag the ring to rotate or Y to tilt · Scroll or pinch to zoom</small>`
 
-// Keep a stable pointer surface while the previous render moves under it.
-// Two contacts always pan and zoom, even when the drag tool is Tilt.
-export function bindPreview(camera,update,enabled){
+// The draft and the final proof share one stable pointer surface.
+export function bindPreview(camera,update,enabled,motion){
   const canvas=$('proof'),sheet=$('printSheet'),pointers=new Map()
-  let last,tilting=false,rendered
+  let last,visible=true
+  $('axisToggle').onclick=()=>{
+    visible=!visible
+    $('axisToggle').setAttribute('aria-pressed',visible)
+    if(visible&&camera.current)orient()
+    else $('axisGizmo').hidden=true
+  }
   const toggle=(name,on)=>$('print'+name).setAttribute('aria-pressed',on)
   function sync(){
     toggle('Top',camera.topDown)
@@ -40,36 +44,39 @@ export function bindPreview(camera,update,enabled){
     toggle('Fit',camera.fitted)
     $('printNorth').disabled=!camera.canNorth
     $('printAngle').textContent=camera.tilt+'°'
+    if(visible)orient()
   }
-  function changed(delay=110){
-    sync()
-    const {width,height}=sheet.getBoundingClientRect()
-    if(width&&height&&rendered){
-      const matrix=previewMatrix(rendered,camera.current.cam,width,height)
-      canvas.style.transform='matrix3d('+matrix.join(',')+')'
+  function changed(discrete=false){
+    motion.change(!discrete)
+  }
+  const orient=bindGizmo(camera,{
+    enabled,
+    pan(dx,dy,discrete){
+      const {width,height}=sheet.getBoundingClientRect()
+      if(width&&height){
+        camera.move(undefined,{x:.5+dx/width,y:.5+dy/height})
+        changed(discrete)
+      }
+    },
+    orbit(turn,rise,discrete){
+      camera.orbitBy(turn,rise);changed(discrete)
+    },
+    end:motion.settle,
+    snap(axis){
+      if(!enabled())return
+      camera.snap(axis);sync();update(0)
     }
-    update(delay)
-  }
-  function mode(tilt){
-    tilting=tilt
-    toggle('Pan',!tilt);toggle('Tilt',tilt)
-    sheet.classList.toggle('tilting',tilt)
-    $('printGestures').textContent=tilt?'Drag up or down to tilt · Scroll or pinch to zoom':
-      'Drag to pan · Shift-drag to tilt · Scroll or pinch to zoom'
-  }
-  $('printPan').onclick=()=>mode(false)
-  $('printTilt').onclick=()=>mode(true)
+  })
   for(const [name,method] of Object.entries({Top:'toggleTop',North:'toggleNorth',Fit:'toggleFit',Reset:'reset'})){
     $('print'+name).onclick=()=>{
       if(!enabled())return
       camera[method]()
-      if(name==='Reset')mode(false)
-      changed(0)
+      sync();update(0)
     }
   }
   function zoom(factor,at){
     if(!enabled())return
-    camera.move(at,at,factor);changed()
+    camera.move(at,at,factor);changed(true)
   }
   $('printIn').onclick=()=>zoom(1.25)
   $('printOut').onclick=()=>zoom(.8)
@@ -79,7 +86,7 @@ export function bindPreview(camera,update,enabled){
   }
   function pose(){
     const [a,b]=pointers.values()
-    if(!b)return a&&{...local(a),tilt:tilting||a.shiftKey||a.button===2||(a.buttons&2)}
+    if(!b)return a&&{...local(a),orbit:a.shiftKey||a.button===2||(a.buttons&2)}
     return {...local({clientX:(a.clientX+b.clientX)/2,clientY:(a.clientY+b.clientY)/2}),
       distance:Math.max(6,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))}
   }
@@ -97,16 +104,16 @@ export function bindPreview(camera,update,enabled){
     pointers.set(e.pointerId,e)
     const next=pose()
     if(next.distance)camera.move(last,next,next.distance/last.distance)
-    else if(last.tilt)camera.tiltBy((next.y-last.y)*1.65)
+    else if(last.orbit)camera.orbitBy((last.x-next.x)*3,(next.y-last.y)*1.65)
     else camera.move(last,next)
-    last=next;changed(150)
+    last=next;changed()
   }
   sheet.onpointerup=sheet.onpointercancel=sheet.onlostpointercapture=e=>{
     if(!pointers.delete(e.pointerId))return
     last=pose()
     if(!last){
       sheet.classList.remove('dragging')
-      if(rendered!==camera.current?.cam)update(0)
+      motion.settle()
     }
   }
   sheet.onwheel=e=>{
@@ -118,18 +125,17 @@ export function bindPreview(camera,update,enabled){
     if(!enabled())return
     const d={ArrowLeft:[-.07,0],ArrowRight:[.07,0],ArrowUp:[0,-.07],ArrowDown:[0,.07]}[e.key]
     if(d){
-      if((e.shiftKey||tilting)&&d[1])camera.tiltBy(d[1])
+      if(e.shiftKey)camera.orbitBy(d[0],-d[1])
       else camera.move(undefined,{x:.5-d[0],y:.5-d[1]})
     }else if(['+','=','-'].includes(e.key))camera.move(undefined,undefined,e.key==='-'?.8:1.25)
     else if(e.key==='Home')camera.reset()
     else return
-    e.preventDefault();changed()
+    e.preventDefault();changed(true)
   }
-  return ()=>{
-    rendered=camera.current.cam
+  return {sync,show(){
     sheet.style.setProperty('--ratio',canvas.width/canvas.height)
-    canvas.style.transform=''
+    $('printDraft').hidden=true
     sheet.hidden=false
     sync()
-  }
+  }}
 }

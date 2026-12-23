@@ -178,6 +178,7 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
           continue
         }
         session.drag.firstCell=true
+        session.drag.bedOnly=!!edit.bedOnly&&session.drag.bedOnly!==false
         session.drag.depthOnly=depthOnly&&session.drag.depthOnly!==false
         changes.push([a,b])
       }
@@ -207,6 +208,11 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     const changes=drag.dirty
     if(!changes?.length)return
     drag.dirty=[]
+    if(drag.bedOnly&&view.land.paintBed?.(session.map)){
+      drag.regenerated=true
+      if(live)view.redraw(true)
+      return
+    }
     if(drag.depthOnly&&view.land.paintDepth?.(session.map,changes)){
       drag.regenerated=true
       if(live)view.redraw(true)
@@ -251,6 +257,10 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
         if(f?.volcano)f.erupted=Date.now()
       }
       cells.push(cell)
+    }
+    if(drag.repeats.every(({cell,id})=>id&&id!==51&&session.map.features?.[key(...cell)]?.bed)&&view.land.paintBed?.(session.map)){
+      drag.regenerated=true
+      return
     }
     if(!view.land.brushGround?.(session.map))view.land.ground(session.map,cells)
   }

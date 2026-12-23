@@ -21,6 +21,7 @@ function volcano(n){
 }
 
 const choices={
+  53:{title:'Kelp forest · density',names:intensities.Density,note:'Paint open water. Kelp grows from the seabed and thins in deeper water.'},
   3:{title:'Peak height',field:'peakLevel',names:peakLevels,draw:mountain},
   22:{title:'Lava flows',field:'flowLimit',names:['Natural','1','2','3','4'],draw:volcano,
     note:'Maximum outlets. Each flow needs a clear downhill path.'}
@@ -30,7 +31,7 @@ for(const id of landscapeIds){
   const [,name,,setting]=landscapes[id]
   choices[id]={title:name+' · '+setting.toLowerCase(),names:intensities[setting]}
 }
-const valueOf=(id,mode)=>landscapes[id]?(mode.landscapeLevels[id]??2)-1:mode[choices[id].field]
+const valueOf=(id,mode)=>(landscapes[id]||+id===53)?(mode.landscapeLevels[id]??2)-1:mode[choices[id].field]
 
 export function optionTrigger(id,mode){
   if(+id===51){
@@ -159,7 +160,7 @@ export function bindBrushOptions(panel,mode,select){
       else if(!e.detail)button.focus({preventScroll:true})
       return
     }
-    if(landscapes[id])mode.landscapeLevels[id]=Number(b.dataset.value)+1
+    if(landscapes[id]||id===53)mode.landscapeLevels[id]=Number(b.dataset.value)+1
     else mode[choices[id].field]=Number(b.dataset.value)
     select('Terrain')
     if(!e.detail)panel.querySelector('[data-options="'+id+'"]')?.focus({preventScroll:true})

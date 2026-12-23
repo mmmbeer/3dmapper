@@ -40,7 +40,6 @@ export function mapStore(session,mode,view,overlay,select){
     $('scale').textContent=hexMiles+' mi / hex'
     $('name').textContent=session.map.name
     $('file').title=session.map.name+' · Map menu'
-    if($('climateOpen'))$('climateOpen').title=session.map.climate?'Edit climate zones':'Set up optional climate zones'
     for(const button of document.querySelectorAll('[data-clear]')){
       button.disabled=!session.map.paths.some(p=>button.dataset.clear==='Both'||button.dataset.clear===p.type)
     }

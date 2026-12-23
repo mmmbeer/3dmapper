@@ -54,10 +54,11 @@ export const terrainFamilies={
   'Cold regions':[12,5,30]
 }
 export const landBrushes=Object.values(terrainFamilies).flat()
-export const groups={Land:landBrushes.filter(i=>![1,8,9,10].includes(i)),Features:[1,2,3,22,14,51,...landscapeIds],Coast:[7,18,19,20,17,iceId,51]}
+export const groups={Land:landBrushes.filter(i=>![1,8,9,10].includes(i)),Features:[1,2,3,22,14,51,53,...landscapeIds],Coast:[7,18,19,20,17,iceId,51]}
 export const brushNames=[...biomes]
 brushNames[22]='Volcano'
 brushNames[51]='Icebergs'
+brushNames[53]='Kelp forest'
 for(const id of landscapeIds)brushNames[id]=landscapes[id][1]
 export const barren=id=>[27,29,30,31,32,33,iceId].includes(id)
 export const wetland=id=>id===6||id===13||id===26

@@ -75,6 +75,7 @@ export function waterMaterial(atlas){
       uniform sampler2D ripples;
       attribute vec3 exposure;
       attribute vec4 shore;
+      attribute float floorDrop;
       attribute float depthBelow;
       attribute float connected;
       attribute float pool;
@@ -91,7 +92,7 @@ export function waterMaterial(atlas){
         float bed=position.y>.001&&raised<.5?min(depthBelow,-position.y):depthBelow;
         wet=vec3(bed,connected,pool);
         point=position;
-        vec3 swellOffset=swellAt(position.xz,bed,connected,exposure,shore,wave,wind,coast);
+        vec3 swellOffset=swellAt(position.xz,bed>0.&&floorDrop>0.?floorDrop:bed,connected,exposure,shore,wave,wind,coast);
         point+=swellOffset.xzy;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
       }`,

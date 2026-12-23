@@ -145,9 +145,11 @@ test('Ice uses the ocean clock, depth and exposure without rewriting instance tr
     assert(under?Math.max(...ys)===0&&Math.min(...ys)<-.5:Math.min(...ys)===0&&Math.max(...ys)>.8)
   }
   const first=list[0].geometry.attributes.localSea
+  const offshore=first.getW(0),matrix=list[0].instanceMatrix.array
   paint(world,'-2,0',19,'Coast')
   assert(land.paintDepth(world,[[-2,0]]))
-  assert(first.getW(0)<.24)
+  assert(first.getW(0)<offshore-.10)
+  assert(Math.abs(first.getW(0)-land.reefHabitat.depth(matrix[12],matrix[14]))<1e-5)
   for(let i=0;i<4;i++)paint(world,(i-2)+',0',51,'Coast',undefined,true)
   await run(()=>land.rebuild(world))
   assert.equal(meshes().length,0)

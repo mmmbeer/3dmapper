@@ -1,3 +1,4 @@
+import {bedScenery,seafloorSites} from './bed-scenery.js'
 import * as T from './lib/three.module.min.js'
 import {instanceBatch} from './instances.js'
 import {hasReef,reefColonies} from './reef-sites.js'
@@ -68,7 +69,8 @@ const rock=new T.DodecahedronGeometry(1)
 const rockMaterial=new T.MeshPhongMaterial({flatShading:true,specular:0})
 let shapes
 
-export function reefLayer(scene,depth){
+export function reefLayer(scene,depth,distance){
+  const flora=bedScenery(scene)
   const group=new T.Group()
   group.name='Submerged reefs'
   scene.add(group)
@@ -80,10 +82,14 @@ export function reefLayer(scene,depth){
     function occupied(x,z,radius){
       return blocked(x,z)||ports.some(p=>[p.boat,p.base].some(t=>t&&Math.hypot(x-t[0],z-t[1])<radius+.19))
     }
-    habitat={depth,occupied,colonies:new Map()}
+    const floor=seafloorSites(w,depth,occupied)
+    flora.refresh(floor)
+    habitat={depth,occupied,colonies:new Map(),floor}
     for(const k of Object.keys(w.cells)){
       if(!hasReef(w,k))continue
-      const sites=reefColonies(w,k,depth,occupied)
+      const objects=floor.get(k)
+      const clear=objects?(x,z,r)=>occupied(x,z,r)||objects.some(p=>(x-p.x)**2+(z-p.z)**2<(r+p.radius)**2):occupied
+      const sites=reefColonies(w,k,depth,clear,distance)
       if(sites.length)habitat.colonies.set(k,sites)
       for(const c of sites){
         const {x,z,bed,radius:r,shape,height,rise,angle,shade,palette}=c
@@ -105,5 +111,5 @@ export function reefLayer(scene,depth){
       group.add(mesh)
     }
   }
-  return {refresh,get habitat(){return habitat}}
+  return {refresh,update:flora.update,get habitat(){return habitat}}
 }

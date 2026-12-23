@@ -1,5 +1,5 @@
 import {reefLayer} from './reef-layer.js'
-import {seabed} from './seabed.js'
+import {seabed,floorColor} from './seabed.js'
 import {restorePatch} from './ground-patch.js'
 import {renderInputs} from './render-inputs.js'
 import {routeAtlas} from './route-atlas.js'
@@ -74,13 +74,14 @@ export function terrain(scene,events){
     s.uniforms.surfaceDetail={value:groundDetail()}
     s.uniforms.gridLimit=gridLimit;s.uniforms.grid=grid;s.uniforms.routes=routes
     s.vertexShader='varying vec3 land,duneNormal;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nland=transformed; duneNormal=normalMatrix*normal;')
-    s.fragmentShader='varying vec3 land,duneNormal; uniform sampler2D routes,soils,lavaSoil,surfaceDetail;uniform float soilSize,detailScale;uniform vec2 gridLimit;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader='varying float bottomSand; varying vec3 land,duneNormal; uniform sampler2D routes,soils,lavaSoil,surfaceDetail;uniform float soilSize,detailScale;uniform vec2 gridLimit;uniform float grid;\n'+s.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     vec2 p=land.xz;
     // Keep grid lines and river mouths aligned with the editor's sea plane.
     if(land.y<0.)p-=land.y*(cameraPosition.xz-land.xz)/max(.01,cameraPosition.y-land.y);
     vec4 trail=texture2D(routes,vec2(p.x,-p.y)/64.+.5);
     ${landColor}
+    ${floorColor}
     diffuseColor.rgb=mix(diffuseColor.rgb,trail.rgb,trail.a);
     totalEmissiveRadiance+=trail.rgb*heat*.64;
     ${hexShader}
@@ -92,7 +93,7 @@ export function terrain(scene,events){
   }
   const mesh=new T.Mesh(geometry,mat)
   const bed=seabed(mesh,fields,N)
-  const reefs=reefLayer(scene,bed.depth)
+  const reefs=reefLayer(scene,bed.depth,(x,z)=>waves.distance(x,z))
   mesh.receiveShadow=mesh.castShadow=true
   scene.add(mesh)
   const waves=waterSurface(scene,geometry,depthBelow,tex,N,fields.shoreRock,fields.shoreDepth,fields.pond)
@@ -148,13 +149,13 @@ export function terrain(scene,events){
     coast=land.coast
   }
   function paintDepth(w,changes){
-    if(!clipped||client.pending||awaitingGround||flows.length||changes.length>32)return false
-    if(!update(w,changes,null,true))return false
+    if(!clipped||client.pending||awaitingGround)return false
+    if(changes&&(flows.length||changes.length>32||!update(w,changes,null,true)))return false
     world=w
-    waves.refreshDepth()
-    bed.refresh()
+    bed.refresh(world)
+    if(changes){waves.refreshDepth();client.changedDepth()}
+    else waves.ice.refresh()
     reefs.refresh(world,nearPath,plan?.ports)
-    client.changedDepth()
     return true
   }
   let probeField
@@ -309,7 +310,7 @@ export function terrain(scene,events){
       color.array.set(data.colors)
     }
     color.needsUpdate=pos.needsUpdate=true
-    bed.refresh()
+    bed.refresh(world)
     planner=null
     bridges=data.bridges
     clipped={...network,strokes:data.strokes}
@@ -392,7 +393,7 @@ export function terrain(scene,events){
     const plume=smoke(objects,vents,elevation)
     motion={
       visible:camera=>waves.visible(camera)||mills?.visible(camera)||plume?.visible(camera)||heat?.visible(camera)||current?.visible(camera),
-      update(seconds){waves.update(seconds);mills?.rotate(seconds);plume?.update(seconds);heat?.update(seconds);current?.update(seconds)}
+      update(seconds){waves.update(seconds);reefs.update(seconds);mills?.rotate(seconds);plume?.update(seconds);heat?.update(seconds);current?.update(seconds)}
     }
   }
   // Moving the pointer within a painted region previews the same update.
@@ -477,7 +478,7 @@ export function terrain(scene,events){
   const movable=(p,id)=>canMove(plan,world,elevation,nearPath,p,id)
   const previewRegion=item=>regionProposal(item,plan,world,network,elevation,nearPath,onRiver)
   return {
-    uploadRoutes:paint.upload,paintDepth,settlementGround,brushGround,preview,get background(){return client.available},refreshPlaces,advance,finishPending:client.finish,get pending(){return client.pending},
+    uploadRoutes:paint.upload,paintBed:w=>paintDepth(w),paintDepth,settlementGround,brushGround,preview,get background(){return client.available},refreshPlaces,advance,finishPending:client.finish,get pending(){return client.pending},
     get growing(){return !!delta?.growing},
     setPavingScale,detail:(cam,h)=>tiles?.update(cam,h),previewRegion,previewRural,
     get reefHabitat(){return reefs.habitat},

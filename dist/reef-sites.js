@@ -38,7 +38,7 @@ function reefField(seed){
   }
 }
 
-export function reefColonies(w,k,depth,blocked){
+export function reefColonies(w,k,depth,blocked,distance){
   const seed=localSeed(w,k),[q,r]=k.split(',').map(Number),[cx,cz]=center(q,r)
   const size=clamp(landscapeScale(w).size,.58,1.28)
   const field=reefField(w.seed),sites=[],candidates=[]
@@ -54,17 +54,28 @@ export function reefColonies(w,k,depth,blocked){
     let rim=1
     for(const [nx,nz,exposed] of borders)if(exposed)rim=Math.min(rim,root/2-nx*dx-nz*dz)
     const edge=clamp(rim/.34)
-    const score=field(x,z)+.19*roll()-.46*(1-edge)
+    const bed=depth(x,z),shore=distance?.(x,z)??2.4
+    // Rank an undulating strip offshore. The existing wave field measures
+    // distance to the actual waterline, including islets and concave bays.
+    const drift=noise(x*1.3,z*1.3,w.seed+1724)-.5
+    const band=Math.exp(-(((shore-.56-.28*drift)/.29)**2))
+    const near=clamp((2.1-shore)/.8)
+    const light=clamp((.72-bed)/.41)*clamp((bed-.091)/.094)
+    const contour=clamp(1-Math.max(0,Math.abs(bed-.245)-.05)*4.8)
+    const score=field(x,z)*(1-.49*near)+near*(.62*band+.13)+.19*roll()-.46*(1-edge)+.24*(contour-1)
+    const growth=light*clamp((shore-.055)/.16)
     const radius=Math.min(rim*.9,size*(.045+.093*roll()**1.35)*(.66+.34*edge))
-    if(radius>=.028)candidates.push({x,z,radius,score})
+    if(radius>=.028&&growth>0)candidates.push({x,z,radius,score,bed,growth})
   }
   candidates.sort((a,b)=>b.score-a.score)
-  for(const {x,z,radius,score} of candidates){
-    if(sites.length>=budget)break
-    if(sites.length>=18&&score<.58)break
+  let cost=0
+  for(const {x,z,radius,score,bed,growth} of candidates){
+    if(cost>=budget)break
+    if(cost>=18&&score<.58)break
+    const weight=1/growth
+    if(cost+weight>budget+.5)continue
     // Mix dense thickets with small satellite heads in the open sand.
     if(sites.some(p=>(p.x-x)**2+(p.z-z)**2<(.57*(p.radius+radius))**2))continue
-    const bed=depth(x,z)
     if(bed<.096||blocked(x,z,radius))continue
     if(sides.some(([a,b])=>depth(x+radius*(a+.5*b),z+radius*b*root/2)<.04))continue
     const pick=roll()
@@ -74,6 +85,7 @@ export function reefColonies(w,k,depth,blocked){
     const aspect=[1.02,.85,.69,.83,.55][shape]*(.8+.35*roll())
     const height=Math.min(bed-.052,2*radius*aspect)
     const rise=Math.min(bed-height-.052,.35*radius+Math.max(0,bed-.28)*.65)
+    cost+=weight
     sites.push({x,z,bed,radius,shape,height,rise,angle,shade,palette})
   }
   return sites

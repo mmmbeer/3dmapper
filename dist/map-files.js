@@ -173,12 +173,13 @@ export function bindFiles(session,view,store,canvas,select){
       ['layers','Landscape features','Combine features on land. Click again with the same brush and setting to rearrange that feature. Choose Remove to clear only that layer.'],
       ['segment','Local detail','Paint a segment for a small landform or a whole hex for a larger one. Hover or hold a tile to choose its size, density, height or depth.'],
       ['mountain','Peak height','Hover over Mountains or press and hold to compare heights. Choose a height and paint a new or existing mountain. Natural restores the generated height. Paint Snow for flat snowfields, then add hills or mountains for snowy slopes.'],
-      ['waves','Coral reefs','Choose Coral reef in Coast to paint a submerged ridge. Click the same hex again to reshape it. Enable the equator in Climate to grow reefs in some shallow waters. Zoom in to see schools of fish with Wildlife on.'],
-      ['waves','Ice','Choose Ice in Coast to paint flat frozen water. Join hexes to form an ice sheet. Paint Water to reopen a channel.'],
-      ['waves','Icebergs','In Coast or Features, select Icebergs and choose a shape and quantity. Paint over water. Repeat to rearrange or use Remove to clear the ice.'],
+      ['waves','Coral reefs','Choose Coral reef in Water to paint a reef that follows the shoreline and thins in deep water. Click the same hex again to reshape it. Enable the equator in Climate to grow reefs in some shallow waters. Zoom in to see schools of fish with Wildlife on.'],
+      ['waves','Underwater features','In Features, the mountain marks land and waves mark water. Paint relief, sand drifts, rocks, pillars or kelp on open water. Change the water depth to keep these layers. Remove a feature with the same brush.'],
+      ['waves','Ice','Choose Ice in Water to paint flat frozen water. Join hexes to form an ice sheet. Paint Water to reopen a channel.'],
+      ['waves','Icebergs','In Water or Features, select Icebergs and choose a shape and quantity. Paint over water. Repeat to rearrange or use Remove to clear the ice.'],
       ['mountain','Lava flows','Hover over Volcano or press and hold to set the maximum number of downhill flows.'],
       ['layers','Atmosphere','Open Map settings to change activity and wind. Match activity shows up to 3 birds on Subtle, 5 on Standard and 8 on Lively. Low animation quality limits these to 2, 3 and 4. Choose Minimal for one bird. Zoom in to see resting birds, including penguins on snow and ice. Hover over rainforest to startle a pair of parrots. Choose Off under Birds to hide them.'],
-      ['layers','Climate','Set the equator and polar zones in rows from the map center.']
+      ['layers','Climate','Open Map settings next to the map name. Select Climate to set the equator and polar zones in rows from the map center.']
     ])}
     ${section('Roads and rivers',[
       ['pencil','Draw','Follow your stroke. Trace an existing path to join it.'],
@@ -205,7 +206,7 @@ export function bindFiles(session,view,store,canvas,select){
     ${section('Touch and files',[
       ['hand','Move','Drag to tilt or rotate. Use two fingers to pan, pinch or twist.'],
       ['save','Local save','This browser keeps your latest map. Use the map name menu to open a file.'],
-      ['download','Export','Choose Editable map for JSON, Map image for a 3D view or Hand-drawn map for a regional illustration. Choose a map style in the preview. Topographic survey traces terrain elevations. Classic hexcrawl pairs well with Top down and Hex grid. Each color style remembers its scheme. Editing a scheme updates all styles that use it. Select a feature under Edit color, then pick a swatch or enter a hex value. Original swatches stay available alongside colors you add. Set the PNG width and height in pixels. Top down looks straight at the map. North up rotates the view without changing its tilt. Fit to dimensions frames all land, including distant islands. Drag the preview to pan. Shift-drag or select Tilt and drag vertically to change the angle. Scroll or pinch to zoom. Reset view restores the editor camera and keeps your export settings. The editor view stays unchanged. In both PNG exports, water and the optional hex grid extend to the image edges. The distance scale uses the center of the view.']
+      ['download','Export','Choose Editable map for JSON, Map image for a 3D view or Hand-drawn map for a regional illustration. Choose a map style in the preview. Topographic survey traces terrain elevations. Classic hexcrawl pairs well with Top down and Hex grid. Each color style remembers its scheme. Editing a scheme updates all styles that use it. Select a feature under Edit color, then pick a swatch or enter a hex value. Original swatches stay available alongside colors you add. Set the PNG width and height in pixels. Top down looks straight at the map. North up rotates the view without changing its tilt. Fit to dimensions frames all land, including distant islands. Drag the preview or the center of the axis gizmo to pan. Drag the outer ring to rotate and Y to tilt. Click X for east, Y for overhead or Z for south. Shift-drag on the map to orbit. Scroll or pinch to zoom. The simplified preview updates in full detail when you finish. Reset view restores the editor camera and keeps your export settings. The editor view stays unchanged. In both PNG exports, water and the optional hex grid extend to the image edges. The distance scale uses the center of the view.']
     ])}
     ${hasScans?`<details class="birdCredits"><summary>Coral model credits</summary>
       <p>Five low-poly adaptations from the Smithsonian Institution’s <a href="https://sketchfab.com/Smithsonian/collections/coral-collection-916e2f4fe95f4bc995729415b0a07cfe" target="_blank" rel="noopener noreferrer">Coral Collection</a> (CC0). Colors are illustrative.</p>
@@ -215,5 +216,5 @@ export function bindFiles(session,view,store,canvas,select){
     `,'Done')
     decorate()
   }
-  return {menus,openClimate:()=>openSettings(true)}
+  return {menus}
 }

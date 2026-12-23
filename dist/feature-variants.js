@@ -1,3 +1,4 @@
+import {bedNames} from './bed-brushes.js'
 import {landscapes} from './landscape-brushes.js'
 import {woods} from './segments.js'
 
@@ -15,6 +16,10 @@ export const variedSeed=(seed,n)=>seed+Math.imul(n,104729)
 
 function present(f,name,slot){
   const bit=1<<(slot-1)
+  if(name.startsWith('bed.')){
+    const part=name.slice(4)
+    return Object.hasOwn(f.bed??{},part)&&(slot?f.bed[part][slot]:true)
+  }
   switch(name){
     case 'forest':return slot?woods(f)&bit:woods(f)
     case 'hill':return slot?f.hills&bit:f.relief===2
@@ -46,7 +51,7 @@ export function pruneVariations(f){
 }
 
 export function varyFeature(f,id,index){
-  const name=nameOf(id)
+  const name=f.bed?.[bedNames[id]]?'bed.'+bedNames[id]:nameOf(id)
   const values=f.variations?.[name]?.slice()??Array(8).fill(0)
   // The central segment can refer to an existing full-sized peak.
   const slot=index!==undefined&&present(f,name,index+1)?index+1:0

@@ -21,7 +21,7 @@ const store=mapStore(session,mode,view,overlay,select)
 session.labels=labelTool(session,mode,view,store)
 document.fonts.ready.then(()=>session.labels.draw())
 const files=bindFiles(session,view,store,canvas,select)
-const palette=bindPalette(session,mode,view,overlay,store,canvas,files.openClimate)
+const palette=bindPalette(session,mode,view,overlay,store,canvas)
 const stroke=createStroke(session,mode,view,overlay,store,canvas,select)
 bindInput(session,mode,view,overlay,store,canvas,select,files.menus,stroke)
 

@@ -1,3 +1,4 @@
+import {validBed,bedNames,editBed,kelpId} from './bed-brushes.js'
 import {unsuitable} from './feature-sites.js'
 import {obstruction} from './feature-clearance.js'
 import {defaultBerg,validBerg} from './icebergs.js'
@@ -28,7 +29,7 @@ export function validFeatures(base,f){
     f={...f}
     delete f.variations
   }
-  if('icebergs' in f)return isWater(base)&&Object.keys(f).length===1&&validBerg(f.icebergs)
+  if('icebergs' in f||'bed' in f)return isWater(base)&&Object.keys(f).every(n=>n==='icebergs'?validBerg(f.icebergs):n==='bed'&&validBed(f.bed))
   if('flowLimit' in f){
     if(!f.volcano||!Number.isInteger(f.flowLimit)||f.flowLimit<1||f.flowLimit>4)return false
     f={...f}
@@ -69,6 +70,11 @@ export function splitGenerated(w){
 // A volcano raises its own cone but remembers the relief under it.
 export function editCell(w,k,id,remove=false,category,index,level=0,flowLimit=0,settings={}){
   if(w.gridSize&&!inGrid(w,...k.split(',').map(Number)))return {reason:'Outside the map'}
+  if(category!=='Land'&&Object.hasOwn(bedNames,id)){
+    const [base,old]=layers(w,k)
+    if(isWater(base))return editBed(base,old,id,remove,index,level,settings)
+    if(id===kelpId)return {reason:'Choose open water for kelp'}
+  }
   if(id===51){
     const [base,old]=layers(w,k)
     if(!isWater(base)||old.volcano)return {reason:'Choose open water'}
@@ -76,7 +82,10 @@ export function editCell(w,k,id,remove=false,category,index,level=0,flowLimit=0,
     if(remove&&!old.icebergs)return {reason:'No icebergs here'}
     const berg=settings[id]??defaultBerg
     const same=old.icebergs?.kind===berg.kind&&old.icebergs?.count===berg.count
-    return {base,f:remove?{}:{...old,icebergs:{...berg}},same:!remove&&same,waterFeature:true}
+    const f={...old}
+    if(remove)delete f.icebergs
+    else f.icebergs={...berg}
+    return {base,f,same:!remove&&same,waterFeature:true}
   }
   if(w.cells[k]===iceId&&category!=='Land'&&groups.Features.includes(id))return {reason:'Choose solid ground away from sea ice'}
   if(Object.hasOwn(landscapes,id)){
@@ -106,6 +115,11 @@ export function editCell(w,k,id,remove=false,category,index,level=0,flowLimit=0,
 }
 function changeLayer(w,k,id,remove,category,index){
   const [base,old]=layers(w,k),f={...old}
+  if(f.bed){
+    if(id===22&&!remove)return {reason:'Remove the underwater features first'}
+    if(isWater(id)&&category!=='Erase')return {base:id,f,same:w.cells[k]===id&&w.autoWater?.[k]===undefined}
+    if(category==='Land'||!groups.Features.includes(id))delete f.bed
+  }
   if(f.icebergs){
     if(id===22&&!remove)return {reason:'Remove the icebergs first'}
     if(isWater(id)&&category!=='Erase')return {base:id,f,same:w.cells[k]===id&&w.autoWater?.[k]===undefined}
@@ -130,7 +144,7 @@ function changeLayer(w,k,id,remove,category,index){
     if(!groups.Land.includes(id)){
       const reset=category==='Erase',automatic=w.autoWater?.[k]!==undefined
       const same=reset?automatic||w.cells[k]===undefined:!automatic&&w.cells[k]===id
-      return {base:id,f:{},same:!old.volcano&&!old.icebergs&&same,reset}
+      return {base:id,f:{},same:!old.volcano&&!old.icebergs&&!old.bed&&same,reset}
     }
     if(id!==4){delete f.oasis;delete f.pools}
     if([11,25,26].includes(id)){
@@ -174,7 +188,7 @@ export function paintCell(w,k,edit,submerge=false){
     // Keep the automatic shelf editable, even on previously implicit sea.
     if(w.cells[k]===undefined)(w.autoWater??={})[k]=7
     store(w,k,edit.base,edit.f)
-    if(!edit.f.icebergs&&w.autoWater?.[k]!==undefined)refreshShelf(w,k)
+    if(!edit.f.icebergs&&!edit.f.bed&&w.autoWater?.[k]!==undefined)refreshShelf(w,k)
     return true
   }
   const wasLand=isLand(w,k)

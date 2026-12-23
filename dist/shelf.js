@@ -13,7 +13,7 @@ function refresh(w,q,r){
   if(brush(q,r,1).some(p=>isLand(w,key(...p)))){
     ;(w.autoWater??={})[k]=offshore
     w.cells[k]=19
-  }else if(offshore===7&&!w.features?.[k]?.icebergs){
+  }else if(offshore===7&&!w.features?.[k]?.icebergs&&!w.features?.[k]?.bed){
     delete w.cells[k]
     if(w.autoWater)delete w.autoWater[k]
   }else w.cells[k]=offshore

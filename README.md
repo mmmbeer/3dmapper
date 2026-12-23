@@ -42,15 +42,19 @@ Paint adjacent mountains in **Terrain → Features** to create branching ridges.
 
 ## Coastlines
 
-Choose **Coast → Coral reef** to paint a submerged ridge. Enable the equator in Climate to grow reefs in shallow water. Turn on wildlife and zoom in to see fish. Reefs use procedural geometry by default. To use [optional coral scans](tools/corals.md), supply `dist/coral-scans.js` locally and open the editor with `?models=1`.
+Open **Map settings** next to the map name to adjust **Climate**. Enable the equator to grow reefs in warm shallows.
 
-Choose **Coast → Ice** to paint frozen water. Small islands near ice or snow inherit the surrounding cover.
+In **Features**, a mountain marks land and waves mark water. Choose a tile with both icons to paint either surface. Underwater hills, mountains, ridges, ravines, mesas, craters and sand drifts shape the seabed. Add boulders, stone pillars or a **Kelp forest** on top. Changing the water depth preserves these layers.
 
-Choose **Coast → Icebergs** or **Features → Water & wetlands → Icebergs**. Choose a shape and 1, 3 or 8 per hex. Crowded shores may fit fewer. Click again to rearrange them or use **Remove** to clear the ice while keeping the water depth.
+Choose **Water → Coral reef** to paint colonies that follow the shoreline and thin out in deeper water. Turn on wildlife and zoom in to see fish. Reefs use procedural geometry by default. To use [optional coral scans](tools/corals.md), supply `dist/coral-scans.js` locally and open the editor with `?models=1`.
+
+Choose **Water → Ice** to paint frozen water. Small islands near ice or snow inherit the surrounding cover.
+
+Choose **Water → Icebergs** or **Features → Water & wetlands → Icebergs**. Choose a shape and 1, 3 or 8 per hex. Crowded shores may fit fewer. Click again to rearrange them or use **Remove** to clear the ice while keeping the water depth.
 
 Paint hills or mountains next to water. Gradual slopes form rocky shores. Steep drops can form cliffs. Extend a ridge into open water to create a headland. Some headlands produce a chain of two to five small islands.
 
-Use **Coast → Tiny island** to place an island by hand. Paint **Water** over a generated island to submerge it. Deep water, coral reefs and enclosed lakes exclude new chains. Maps with older painted cliffs and rocky shores still load.
+Use **Water → Tiny island** to place an island by hand. Paint **Water** over a generated island to submerge it. Deep water, coral reefs and enclosed lakes exclude new chains. Maps with older painted cliffs and rocky shores still load.
 
 The editor derives the coast from the map seed and neighboring hexes. It uses relief, open water distance and local coastline shape as approximations. It does not simulate erosion over time.
 
