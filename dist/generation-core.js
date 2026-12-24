@@ -1,4 +1,5 @@
-import {key,hex} from './world.js'
+import {defaultRiver} from './biomes.js'
+import {key,hex,center} from './world.js'
 import {roadNetwork,roadQueries} from './road-network.js'
 import {riverWeight} from './scale.js'
 import {rivers} from './rivers.js'
@@ -84,4 +85,37 @@ export function restoreRoutes(data,world,vents,base,n,basin,field){
   const water=lakeIds?pondMask(field,network,world,vents):null
   for(const id of lakeIds??[])water.lakes.add(field.pools[id])
   return {basin,field,water,channels,network}
+}
+
+// New islands start with a few well-separated headwaters. Commit them
+// as editable paths only once, so deleting a river survives reloads.
+export function seedHeadwaters(w,elevation,basin,ponds){
+  const peaks=[]
+  for(const id of Object.keys(w.cells)){
+    const [x,z]=center(...id.split(',').map(Number))
+    const h=elevation(x,z)
+    if(h>.7)peaks.push({x,z,h})
+  }
+  const chosen=[]
+  let draws=[]
+  const roads=roadNetwork(w.paths)
+  let drainageWater=ponds(roads)
+  // Favor peaks with room for a long valley over isolated coastal peaks.
+  const sources=peaks.sort((a,b)=>b.h-a.h).slice(0,18)
+  for(const p of sources){
+    const path=basin.trace([p.x,p.z],[],drainageWater)
+    p.trace=path
+    p.score=p.h+Math.min(48,path?.length||0)*.075
+  }
+  for(const p of sources.sort((a,b)=>b.score-a.score)){
+    if(chosen.some(a=>Math.hypot(a.x-p.x,a.z-p.z)<3.4))continue
+    const width=chosen.length ? .28 : defaultRiver
+    const points=chosen.length?basin.trace([p.x,p.z],draws,drainageWater,width):p.trace
+    if(!points||points.length<12)continue
+    w.paths.push({type:'River',linear:true,points,width})
+    chosen.push(p)
+    if(chosen.length===4)break
+    drainageWater=ponds(roads)
+    draws=rivers(w.paths,elevation,basin.ocean,w.seed,w.villages,drainageWater,w)
+  }
 }

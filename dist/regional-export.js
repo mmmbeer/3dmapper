@@ -1,6 +1,7 @@
+import {proofLayers} from './proof-layers.js'
 import {cloudsEnabled} from './cloud-banks.js'
 import {$,modal} from './editor-dom.js'
-import {framing,regionalMap} from './regional-map.js'
+import {framing,plateCache} from './regional-map.js'
 import {illustrate} from './engraving.js'
 import {inkColors} from './black-ink.js'
 import {pickFeature} from './color-hit.js'
@@ -23,19 +24,22 @@ export function imageExport(session,view,source,download){
 
 function exportDialog(map,view,download,illustrated,initial,banners){
   const camera=exportCamera(view,map)
+  // Keep the cloud layer available even if the editor has it switched off.
+  const shared={}
+  const project=illustrated&&plateCache(cloudsEnabled(map)?map:
+    {...map,atmosphere:{...map.atmosphere,activity:1,clouds:true}},shared)
+  const proof=illustrated&&proofLayers()
   let lastShot,plate
   function paint(canvas,options){
     const {width,height,labels,grid,scale}=options
     const shot=camera.frame(width,height)
-    if(illustrated&&shot!==lastShot){
-      // Cache the cloud marks with the geography so the export can toggle
-      // them without changing the editor or rebuilding the plate.
-      plate=regionalMap(cloudsEnabled(map)?map:{...map,atmosphere:{...map.atmosphere,activity:1,clouds:true}},shot)
+    if(illustrated){
+      plate=project(shot)
       lastShot=shot
     }
     const ratio=options.preview??1
     const w=Math.round(width*ratio),h=Math.round(height*ratio)
-    if(illustrated)return illustrate(canvas,plate,options.colors,{...options,width:w,height:h})
+    if(illustrated)return illustrate(canvas,plate,options.colors,{...options,width:w,height:h,proof})
     canvas.width=w;canvas.height=h
     view.printImage(canvas,shot,grid)
     if(labels)banners.printLabels(canvas,shot)
@@ -134,7 +138,7 @@ function exportDialog(map,view,download,illustrated,initial,banners){
     }catch(err){failed(err)}
   }
   function prepare(){
-    try{cache=prepareDraft(map,view.land)}
+    try{cache=prepareDraft(map,view.land,shared)}
     catch(error){cache=false;console.warn('Export draft unavailable',error)}
   }
   const motion=draftQueue(()=>{
@@ -178,6 +182,7 @@ function exportDialog(map,view,download,illustrated,initial,banners){
     clearTimeout(timer)
     motion.clear()
     if(idle!==undefined)cancelIdleCallback(idle)
+    if(illustrated)proof.clear()
     cache=null
     draft.width=draft.height=1
     dialog.removeAttribute('aria-busy')

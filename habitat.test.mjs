@@ -80,7 +80,11 @@ test('Generated maps obey the ground at the trunk, even at wet, snowy and desert
         snow++
         assert.equal(name,'snow')
       }else if(trees.has(name))other++
-      if(trees.has(name))assert(read.height(x,z)<2.2)
+      if(trees.has(name)&&read.height(x,z)>=2.2){
+        assert.equal(id,3)
+        assert(w.features[k].forest)
+        assert.equal(name,'snow')
+      }
     }
   }
   assert(desert>0&&snow>0&&other>0)

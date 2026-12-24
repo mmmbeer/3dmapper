@@ -1,6 +1,7 @@
+import {terrainPatch} from './ground-patch.js'
 import {reliefIndex,sculpt} from './terrain-lines.js'
 import {hasReef} from './reef-sites.js'
-import {capIslet,palette,woodlandTint} from './ground-colors.js'
+import {surfaceColors,capIslet,palette,woodlandTint} from './ground-colors.js'
 import {glacierSurface} from './glacier.js'
 import {patchRelief,localRelief,ventShape} from './feature-relief.js'
 import {reliefBrushes,landscapeSample,applyLandscape} from './landscape-terrain.js'
@@ -20,11 +21,7 @@ export const resolution=320
 const N=resolution, stride=N+1, step=span/N
 const bankReach=2.2
 const C=h=>new T.Color(h)
-const steppe=C('#c7bb64')
-const granite=C('#a18d79'),shale=C('#61616d')
-const basalt=C('#54515b'),cinder=C('#852e22')
-const abyss=C('#103469'),reef=C('#22b7ae'),oasis=C('#35bdd0'),bank=C('#9ac556'),slate=C('#686a78')
-const sand=C('#ffdc93'), foam=C('#caf9e9'),shallows=C('#46d7cf'),sea=C('#176995'),deep=C('#17588a'),rock=C('#837e87'),snow=C('#f6ffff')
+const {steppe,granite,shale,basalt,cinder,abyss,reef,oasis,bank,slate,sand,foam,shallows,sea,deep,rock,snow}=surfaceColors
 // Only this layer owns the uncarved terrain. Later passes may change the
 // displayed mesh, but never write their cuts back into the source field.
 export function heightfield(pos,color){
@@ -463,7 +460,7 @@ export function heightfield(pos,color){
     }
     if(!bedOnly){
       detailScale=landscapeScale(w)
-      ranges=rangeBins(w)
+      ranges=rangeBins(w,previousRanges,changes)
       coast=nextCoast
       bins=coastBins(coast)
     }
@@ -473,31 +470,7 @@ export function heightfield(pos,color){
     if(!changes){
       for(let j=0;j<=N;j++)for(let i=0;i<=N;i++)compute(i,j)
     }else{
-      // The worker diffs the automatic water shelf too. Only adjacent
-      // relief and vents depend on whether this cell became an island.
-      const affected=new Map()
-      for(const [q,r] of changes)for(const c of brush(q,r,1)){
-        const k=key(...c)
-        if(c[0]===q&&c[1]===r||!bedOnly&&(!edited&&isWater(w.cells[k]??7)||w.features?.[k]?.volcano||w.features?.[k]?.relief))affected.set(k,c)
-      }
-      for(const [k,[q,r]] of affected)setCell(q,r,w.cells[k]??7)
-      const dirty=new Set()
-      function mark(x,z,size){
-        for(let j=Math.max(0,Math.floor((z+32)/step));j<=Math.min(N,Math.ceil((z+32+size)/step));j++)
-        for(let i=Math.max(0,Math.floor((x+32)/step));i<=Math.min(N,Math.ceil((x+32+size)/step));i++)dirty.add(j*stride+i)
-      }
-      for(const [q,r] of affected.values()){
-        const [x,z]=center(q,r)
-        mark(x-2.7,z-2.7,5.4)
-      }
-      // A new connection may divert a ridge farther away than the brush.
-      if(!bedOnly)for(const [old,next] of [[previous,bins],[previousRanges,ranges]]){
-        for(const [k,bin] of old)if(!next.has(k))mark(bin.x,bin.z,2)
-        for(const [k,bin] of next){
-          const prev=old.get(k)?.signatures
-          if(prev?.length!==bin.signatures.length||bin.signatures.some((s,i)=>s!==prev[i]))mark(bin.x,bin.z,2)
-        }
-      }
+      const dirty=terrainPatch(w,N,changes,bedOnly,!!edited,setCell,previous,bins,previousRanges,ranges)
       for(const k of dirty){
         if(bedOnly&&shoreDepth[k]<=0)continue
         const trees=treeCover[k],rain=rainCover[k],dry=arid[k]

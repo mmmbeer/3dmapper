@@ -5,9 +5,9 @@ import {line,stroke,trace} from './map-pen.js'
 
 // Leave open sea between ink marks. Keep the same banks for every palette
 // and thin them by seed, so cropping never reshuffles the illustration.
-export function cloudMarks(w,project,width,height){
+export function cloudMarks(w,project,width,height,banks=cloudBanks(w)){
   const marks=[]
-  for(const b of cloudBanks(w)){
+  for(const b of banks){
     if(b.amount<.12||rand(0,b.seed,406)<.32-.23*b.rim)continue
     const p=project(b.x,b.z)
     const size=Math.min(118,p.scale*b.radius*Math.sqrt(b.amount)*.73)

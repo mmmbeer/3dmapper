@@ -152,11 +152,12 @@ export const binAt=(x,z)=>Math.floor(x/2)+32+64*(Math.floor(z/2)+32)
 export function coastBins({edges,islets,painted=[]}){
   return featureBins([...edges,...islets,...painted],1.3)
 }
-export function featureBins(features,reach){
+export function featureBins(features,reach,bySignature){
   const bins=new Map()
   for(const feature of features){
     // A long ridge overlaps many bins. Serialize each part just once.
     const {x,z}=feature,signature=JSON.stringify(feature)
+    bySignature?.set(signature,feature)
     for(let i=Math.floor((x-reach)/2);i<=Math.floor((x+reach)/2);i++)
     for(let j=Math.floor((z-reach)/2);j<=Math.floor((z+reach)/2);j++){
       const k=binAt(i*2,j*2)

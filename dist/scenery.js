@@ -32,9 +32,20 @@ function clearance(w,plan,trail,roadClearance){
   }
   for(const plot of plan.rural??[])if(!plot.reason)reservePlot(plot)
   for(const field of plan.fields??[])reservePlot(field)
+  // Index the clearance around each roadside stop once. Dense woodland
+  // probes the same few cells thousands of times per stroke.
+  const stops=new Map()
+  for(const p of plan.stops){
+    for(let i=Math.floor(p[0]-.35);i<=p[0]+.35;i++)
+    for(let j=Math.floor(p[1]-.35);j<=p[1]+.35;j++){
+      const id=i*128+j
+      if(!stops.has(id))stops.set(id,[])
+      stops.get(id).push(p)
+    }
+  }
   function reserved(x,z){
     return approaches.has(bucket(x,z))||plots.has(bucket(x,z))||w.villages.some(v=>inSite(v,[x,z],.18))||
-      plan.stops.some(([u,v])=>Math.hypot(x-u,z-v)<.35)||
+      stops.get(Math.floor(x)*128+Math.floor(z))?.some(([u,v])=>Math.hypot(x-u,z-v)<.35)||
       plan.ports?.some(d=>Math.hypot(x-d.boat[0],z-d.boat[1])<.37||Math.hypot(x-d.base[0],z-d.base[1])<.25)
   }
   function allowed(x,z){

@@ -16,13 +16,13 @@ const denied={
   14:landBrushes.filter(n=>n!==4),
   51:landBrushes,53:landBrushes,
   41:[3,4,5,9,10,15,16,27,29,30,31,32,33],
-  42:[5,10,15,30,32,33],
-  43:[5,10,30,32,33],
+  42:[5,15,30,32,33],
+  43:[5,30,32,33],
   44:[30,32,33],
   46:[3,5,10,12,25,30,32,33],
-  47:[5,10,29,30,32,33],
+  47:[5,29,30,32,33],
   50:[32],
-  54:landBrushes.filter(n=>![2,3,8,9].includes(n))
+  54:landBrushes.filter(n=>![2,3,8,9,10].includes(n))
 }
 
 export async function matrix(land,run,report=()=>{},features=groups.Features){

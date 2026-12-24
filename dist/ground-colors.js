@@ -31,3 +31,10 @@ export function capIslet(col,part,top,fields,k){
     col.copy(palette[iceId]).lerp(palette[5],.48*rise)
   }
 }
+
+const steppe=C('#c7bb64')
+const granite=C('#a18d79'),shale=C('#61616d')
+const basalt=C('#54515b'),cinder=C('#852e22')
+const abyss=C('#103469'),reef=C('#22b7ae'),oasis=C('#35bdd0'),bank=C('#9ac556'),slate=C('#686a78')
+const sand=C('#ffdc93'), foam=C('#caf9e9'),shallows=C('#46d7cf'),sea=C('#176995'),deep=C('#17588a'),rock=C('#837e87'),snow=C('#f6ffff')
+export const surfaceColors={steppe,granite,shale,basalt,cinder,abyss,reef,oasis,bank,slate,sand,foam,shallows,sea,deep,rock,snow}

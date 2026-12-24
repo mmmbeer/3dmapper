@@ -1,5 +1,4 @@
 import {floodPatch} from './flood.js'
-import {changedRoutes} from './route-atlas.js'
 import {groundPatch,meshChanges} from './ground-patch.js'
 import {useScale} from './scale.js'
 import {reusableLayout,sameLakeMask} from './layout-inputs.js'
@@ -110,15 +109,20 @@ function routesFor(data){
   }
   // A local change may require new streets or farms without affecting
   // distant forests. Carry the cache only to the matching surface pass.
-  if(stableWater&&accepted&&data.base===true&&terrain.plants&&
+  if(samePonds&&accepted&&data.base===true&&terrain.plants&&
     !ground.vents.length&&!old.ground.vents.length&&
     old.routes.network===routes.network&&old.world.seed===world.seed&&
-    JSON.stringify(old.world.villages)===JSON.stringify(world.villages)&&
-    JSON.stringify(old.mesh.bridges)===JSON.stringify(mesh.bridges)){
+    JSON.stringify(old.world.villages)===JSON.stringify(world.villages)){
     trees.invalidate(terrain.plants,n,old.mesh,mesh,shaped.local)
+    // Decks and lake interiors exclude trees independently of atlas pixels.
+    // Only the placement cache can survive a change to either footprint.
+    const sameBridges=JSON.stringify(old.mesh.bridges)===JSON.stringify(mesh.bridges)
+    if(!sameBridges||!stableWater)for(const state of [old,{mesh,routes}]){
+      trees.crossings(sameBridges?[]:state.mesh.bridges,stableWater?[]:state.routes.water?.lakes,state.routes.field)
+    }
     // The atlas contains only the road graph, clipped strokes, rivers
     // and lakes. A changed district can use identical placement pixels.
-    const sameMask=(old.routes.channels===routes.channels||JSON.stringify(old.routes.channels)===JSON.stringify(routes.channels))&&
+    const sameMask=stableWater&&sameBridges&&(old.routes.channels===routes.channels||JSON.stringify(old.routes.channels)===JSON.stringify(routes.channels))&&
       (old.mesh.strokes===mesh.strokes||JSON.stringify(old.mesh.strokes)===JSON.stringify(mesh.strokes))
     const keepDistricts=sameMask&&layout.reads.matches(old.world,world,old.basin.sea,basin.sea,old.mesh,mesh,layout.districtInputs)
     pendingLayout={trees,patch:layout.patch,pixels:layout.pixels,
@@ -137,9 +141,7 @@ function routesFor(data){
 function placesFor(data){
   preview=null
   const prior=data.surface&&pendingLayout
-  const pixels=data.surface?.pixels
-  const box=prior&&changedRoutes(prior.pixels,pixels)
-  const keep=prior&&!box&&pixels?.scale===prior.pixels?.scale
+  const keep=prior&&prior.pixels===data.surface.pixels
   if(data.surface)layout=districtLayout(world,ground,n,basin,routes,mesh,data.surface,grades,keep?prior:undefined)
   world.rural=data.rural
   world.moves=data.moves
@@ -147,7 +149,7 @@ function placesFor(data){
   layout.reads.finish(layout.patch)
   if(prior){
     trees=prior.trees
-    trees.surface(prior,layout,box)
+    trees.surface(prior,layout,data.surface.changes)
   }else trees=vegetationCache()
   pendingLayout=null
   revision++

@@ -163,9 +163,8 @@ test('A new town layout replants changed streets, road cuts, masks and parcels o
   grow({lane:-15,plot:-5})
   built.length=0
   cache.invalidate({centers:[],cover:[]},64,null,null,new Set())
-  const {changedRoutes}=await import('./dist/route-atlas.js')
   const a=surface(.42,0),b=surface(.45,255)
-  cache.surface(a,b,changedRoutes(a.pixels,b.pixels))
+  cache.surface(a,b)
   grow({lane:-10,plot:10})
   assert.deepEqual(built,[-15,-10,-5,0,5,10])
 })
@@ -377,4 +376,29 @@ test('Lake mask reuse checks the wet cells, contour depths and all six shoreline
   assert(!sameLakeMask(old,routes(),far,false))
   assert(!sameLakeMask(routes(),old,far,false))
   assert(!sameLakeMask(old,old,null,false))
+})
+
+test('Distant changes to masks, bridges and lake cells retain the forest between them',async()=>{
+  const {vegetationCache}=await import('./dist/vegetation-cache.js')
+  const cache=vegetationCache(),built=[]
+  const batch={capture(fn){fn();return new Map()},append(){}}
+  function grow(){
+    const visit=cache.begin(false,batch)
+    for(const x of [-20,-10,0,10,20])visit(x,x,0,()=>built.push(x))
+  }
+  function mask(left){
+    const data=new Uint8ClampedArray(480*4)
+    return {pixels:{data,left,top:320,width:480,height:1,scale:10}}
+  }
+  grow()
+  built.length=0
+  cache.invalidate({centers:[],cover:[]},320,null,null,new Set())
+  const a=mask(80),b=mask(90)
+  a.pixels.data[4*40+3]=255
+  b.pixels.data[4*430+3]=16
+  b.pixels.data[4*230+3]=15
+  cache.crossings([{x:-10,z:0,len:2,width:.12}],[{cells:[1]}],{point:()=>[10,0],step:.2})
+  cache.surface(a,b)
+  grow()
+  assert.deepEqual(built,[-20,-10,10,20])
 })

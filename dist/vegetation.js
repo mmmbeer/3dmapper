@@ -145,15 +145,15 @@ export function vegetation({forest,visit,w,height,trail,models,place,reserved,al
     const [q,r]=hex(x,z),k=key(q,r),id=w.cells[k]??7,f=w.features?.[k]
     if(isWater(id)||id===17||onCone(x,z))return
     const painted=wooded(w,k,x,z)
-    const alpine=painted&&(id===3||f?.relief===3||!!(f?.peaks&(1<<localSegment(k,x,z))))
+    const peakIndex=f?.peaks?localSegment(k,x,z):0
+    const alpine=painted&&(id===3||f?.relief===3||!!(f?.peaks&(1<<peakIndex)))
     if(!alpine&&dryGround(id))return
     if(f?.relief===3||f?.peaks){
       const [cx,cz]=center(q,r),dx=x-cx,dz=z-cz
       const inner=f.relief===3?(alpine?.125:.31):0
       if(dx*dx+dz*dz<inner*inner)return
       if(f.peaks){
-        const index=localSegment(k,x,z)
-        if(f.peaks&(1<<index)&&Math.hypot(dx-anchors[index][0],dz-anchors[index][1])<(alpine?.09:.18))return
+        if(f.peaks&(1<<peakIndex)&&Math.hypot(dx-anchors[peakIndex][0],dz-anchors[peakIndex][1])<(alpine?.09:.18))return
       }
     }
     const y=height(x,z)

@@ -125,12 +125,11 @@ export function gradeRoads(color,network,height,wet,villages,n,memo){
       const base=height(x,z)
       let sum=0,target=0,weight=0,bed=-Infinity
       const at=(j*side+i)*3
-      const dry=base>.115&&!wet(x,z)
       if(hit){
         weight=values[at]
         target=values[at+1]
         bed=values[at+2]
-      }else if(retained||dry)for(const s of segments){
+      }else if(retained||base>.115)for(const s of segments){
         const {a,b,dx,dz,sq,half,reach,strength}=s
         const ax=x-a.x,az=z-a.z,t=clamp((ax*dx+az*dz)/sq)
         const d=Math.sqrt((ax-t*dx)**2+(az-t*dz)**2)
@@ -152,7 +151,8 @@ export function gradeRoads(color,network,height,wet,villages,n,memo){
         values[at+1]=target
         values[at+2]=bed
       }
-      if(!dry){weight=target=0;bed=-Infinity}
+      // Outside the actual embankment the terrain passes through unchanged.
+      if(weight&&(base<=.115||wet(x,z))){weight=target=0;bed=-Infinity}
       weight*=ease(clamp((base-.115)/.11))
       const y=mix(base,target,weight),p=3*offset
       xyz[p]=x;xyz[p+1]=y;xyz[p+2]=z
