@@ -1,3 +1,6 @@
+import {footprints} from './brush-footprint.js'
+import {bedPlate} from './seabed-ink.js'
+import {terrainSight,routePlate} from './export-depth.js'
 import {linePlate} from './line-ink.js'
 import {reliefIndex} from './terrain-lines.js'
 import {cloudMarks} from './cloud-ink.js'
@@ -8,13 +11,13 @@ import {cutPlane} from './landscape-symbols.js'
 // Resolve all geometry here so color changes never query or rebuild terrain.
 import {hexLines,ruler} from './print-scale.js'
 import {Matrix4} from './lib/three.module.min.js'
-import {center,clamp,localSeed,rand,root,span} from './world.js'
+import {center,clamp,hex,key,localSeed,rand,root,span} from './world.js'
 import {iceId} from './biomes.js'
 import {icebergs} from './icebergs.js'
 import {layers} from './layers.js'
 import {localRelief} from './feature-relief.js'
 import {reliefBrushes} from './landscape-terrain.js'
-import {anchors,woods} from './segments.js'
+import {anchors,woods,localSegment} from './segments.js'
 import {rangeBins,summitPlan} from './ranges.js'
 import {landscapeScale} from './scale.js'
 
@@ -87,46 +90,6 @@ export function contours(n,values,level,project,height=0,cells,pond){
   return rings
 }
 
-// A printed summit may be smaller than the terrain or shifted inland.
-// Test the actual slope as well as the symbol masks, once per camera view.
-function lavaLines({land,cam},project,step,highest){
-  const eye=cam.position,spacing=step/4
-  function hidden(x,z,h){
-    const dx=eye.x-x,dz=eye.z-z,dy=eye.y-h
-    const stride=spacing/Math.hypot(dx,dz)
-    for(let t=stride;t<1;t+=stride){
-      const u=x+t*dx,v=z+t*dz,y=h+t*dy
-      if(Math.max(Math.abs(u),Math.abs(v))>=span/2||dy>0&&y>highest+step)break
-      if(land.elevation(u,v)>y)return true
-    }
-    return false
-  }
-  return land.flows.map(flow=>{
-    const points=[],source=flow[0]
-    // Follow the molten surface over the caldera, including the longer
-    // first segment from its center to the lip. Leave gaps behind ridges.
-    for(let i=1;i<flow.length;i++){
-      const a=flow[i-1],b=flow[i],dx=b.x-a.x,dz=b.z-a.z
-      const count=Math.max(1,Math.ceil(Math.hypot(dx,dz)/spacing))
-      for(let j=i===1?0:1;j<=count;j++){
-        const x=a.x+dx*j/count,z=a.z+dz*j/count
-        const h=Math.max(land.elevation(x,z),a.level??-Infinity)+.012
-        const p=project(x,z,h)
-        if(p.visible&&hidden(x,z,h))p.visible=false
-        // The illustrator may fit the vent farther inland. Blend back
-        // to true map positions by the foot of the cone.
-        if(source.level!==undefined){
-          const distance=Math.hypot(x-source.x,z-source.z)
-          p.cone=clamp(Math.min((h-.36)/Math.max(.01,source.level-.36),1.5-distance))
-          if(!points.length)p.vent=source.x+','+source.z
-        }
-        points.push(p)
-      }
-    }
-    return points
-  })
-}
-
 export function regionalMap(world,view){
   const {land}=view
   land.finishPending()
@@ -149,7 +112,8 @@ export function regionalMap(world,view){
   }
   const water=[],marks=[],places=[],labels=[],wash=[],fieldsOnMap=[],ridges=[]
   const within=(p,pad=0)=>p.visible&&p.x>=-pad&&p.y>=-pad&&p.x<=width+pad&&p.y<=height+pad
-  const terrainLines=linePlate(world,project,land,within)
+  const hidden=terrainSight(view,fields.base,step)
+  const terrainLines=linePlate(world,project,land,within,hidden)
   const relief=reliefIndex(world.terrainLines,n)
   function inCut(x,z){
     const k=Math.round((z+32)/step)*(n+1)+Math.round((x+32)/step)
@@ -162,13 +126,12 @@ export function regionalMap(world,view){
   function mark(type,p,size,s,extra){
     if(within(p,size*2))marks.push({...p,type,size,s,...extra})
   }
-  let highest=0
+  const drawnWoods=new Map()
   // Sample the same continuous canopy and climate fields as the editor.
   // Displace candidates inside their grid square so rows never form.
   for(let j=1;j<n;j++)for(let i=1;i<n;i++){
     const k=i+j*(n+1),h=fields.base[k]
     if(h<.025||fields.pond?.[k])continue
-    highest=Math.max(highest,h)
     const x=(i-n/2)*step,z=(j-n/2)*step
     const a=project(x,z,h)
     if(!within(a,Math.min(a.scale*1.2,450)))continue
@@ -186,14 +149,18 @@ export function regionalMap(world,view){
     const d=clamp(p.scale/49,.63,2.2)*Math.sqrt(spacing)
     if(trees>.14&&s<trees*clamp(p.scale/(78*spacing),.22,spacing<1?.97:.83)&&h<1.85){
       const pine=cold>.36||h>1.05||s>.48&&!fields.rainCover[k]
-      mark(pine?'pine':'oak',p,d*(12+v*9),k)
+      if(!inCut(px,pz)&&!hidden(px,pz,h+.2)){
+        const cell=key(...hex(px,pz)),mask=woods(layers(world,cell)[1])
+        if(mask)drawnWoods.set(cell,drawnWoods.get(cell)|1<<localSegment(cell,px,pz))
+        mark(pine?'pine':'oak',p,d*(12+v*9),k,{painted:!!mask&&mask!==127})
+      }
     }else if(s<.03&&trees<.22&&fields.glacial[k]<95&&fields.snowfield[k]<100){
-      if(fields.lava?.[k]>80)continue
+      if(fields.lava?.[k]>80||inCut(px,pz)||hidden(px,pz,h+.09))continue
       mark(marsh>.35?'reeds':dry>.45?'drifts':cold>.55?'snowdrift':h>1.05?'rock':'grass',p,(8+v*10)*d,k)
     }
   }
 
-  function peak(x,z,amount,s,type='peak',level,snowy=false){
+  function peak(x,z,amount,s,type='peak',level,snowy=false,painted=false){
     if(relief&&type!=='volcano'&&inCut(x,z))return
     const h=level??land.elevation(x,z)
     const top=project(x,z,h),base=project(x,z,Math.min(h,.36))
@@ -202,7 +169,9 @@ export function regionalMap(world,view){
     // angles extend the slopes down to the same foot as the terrain.
     const rise=Math.max(size*(.7+.27*rand(s,7,seed)),base.y-top.y+size*.15)
     const vent=type==='volcano'?x+','+z:undefined
-    mark(type,{...top,y:top.y+rise-size*.12},size,s,{rise,anchor:project(x,z),snow:snowy||h>1.72,vent})
+    // The caldera is below its own rim. Check terrain beyond the
+    // mountain footprint before hiding the entire printed summit.
+    mark(type,{...top,y:top.y+rise-size*.12},size,s,{rise,anchor:project(x,z),snow:snowy||h>1.72,vent,painted,hidden:hidden(x,z,h+.12,amount*.62)})
   }
   // Small islets can fall between wash samples. Center a small wash and
   // one scale-limited symbol inside the projected shoreline.
@@ -226,7 +195,7 @@ export function regionalMap(world,view){
     for(let i=0;i<=12;i++){
       const t=i/12-.5,x=edge.x+t*edge.dx,z=edge.z+t*edge.dz
       const p=ground(x,z)
-      if(relief&&inCut(x,z))p.visible=false
+      if(inCut(x,z)||hidden(x,z,land.elevation(x,z)+.04))p.visible=false
       chain.push({...p,y:p.y+rand(i,seen.size,seed)*4})
       if(i===6)peak(x,z,(edge.small?.49:.83)*spacing,seen.size+941,'peak',undefined,
         fields.snowfield[Math.round(z/step+n/2)*(n+1)+Math.round(x/step+n/2)]>80)
@@ -255,9 +224,20 @@ export function regionalMap(world,view){
     }
     const snow=id===5||id===30
     const surface={snow,glacier:id===30,ash:id===32,dry:[4,27,29,31].includes(id)}
+    // At regional zoom the sparse canopy sampler can miss a small grove.
+    // Leave one tree in a visible painted patch, never in an erased gap.
+    const forest=woods(f)
+    const missing=forest===127?(drawnWoods.has(k)?0:1):forest&~drawnWoods.get(k)
+    if(missing)for(let i=0;i<7;i++)if(missing&1<<i){
+      const u=x+anchors[i][0],v=z+anchors[i][1],h=land.elevation(u,v)
+      const cell=Math.round(v/step+n/2)*(n+1)+Math.round(u/step+n/2)
+      if(h<.06||fields.treeCover[cell]<.1||land.onRiver(u,v)||inCut(u,v)||hidden(u,v,h+.2))continue
+      const p=ground(u,v)
+      mark(snow||h>1?'pine':'oak',p,clamp(p.scale*.36,8,32),salt+i,{painted:forest!==127})
+    }
     const paints=reliefBrushes(f,x,z,s,id)??[]
     const cut=paints.some(b=>['crater','ravine','pond'].includes(b.name))
-    const summit=(x,z,size,s)=>peak(x,z,size,s,'peak',undefined,snow)
+    const summit=(x,z,size,s,painted)=>peak(x,z,size,s,'peak',undefined,snow,painted)
     if(snow&&!f.volcano){
       // Keep the ice front on the map plane, inside the coastline.
       if(id===30){
@@ -279,7 +259,7 @@ export function regionalMap(world,view){
           if(relief&&inCut(t.x,t.z))continue
           const p=ground(t.x,t.z)
           if(t.peak)summit(t.x,t.z,t.radius*(i?.86:1.12),salt+i)
-          else mark('hill',p,clamp(p.scale*t.radius*.78,8,110),salt+i,{snow})
+          else mark('hill',p,clamp(p.scale*t.radius*.78,8,110),salt+i,{snow,painted:f.relief===2})
         }
       }else if(id===3||f.relief===3){
         const u=x+(id===3?dx*.61:local.dx),v=z+(id===3?dz*.58:local.dz)
@@ -293,76 +273,60 @@ export function regionalMap(world,view){
           const u=x+local.dx+(b-1)*.48,v=z+local.dz+.78*(rand(b,salt,s)-.5)
           if(relief&&inCut(u,v))continue
           const p=ground(u,v)
-          mark(kind,p,clamp(p.scale*(.5+.36*rand(b,r,s)),9,132),salt+b,surface)
+          mark(kind,p,clamp(p.scale*(.5+.36*rand(b,r,s)),9,132),salt+b,{...surface,painted:f.relief===2})
         }
       }
     }
     if(f.oasis)mark('palms',ground(x+local.u+.23,z+local.v),clamp(ground(x,z).scale*.55,11,68),salt)
     for(const p of local.patches){
-      if(p.peak)summit(p.x,p.z,.52*p.peak,salt)
-      else mark(p.pool?'palms':'hill',ground(p.x,p.z),clamp(ground(p.x,p.z).scale*.44,8,92),salt,{snow})
+      if(p.peak)summit(p.x,p.z,.52*p.peak,salt,true)
+      else mark(p.pool?'palms':'hill',ground(p.x,p.z),clamp(ground(p.x,p.z).scale*.44,8,92),salt,{snow,painted:true})
     }
-    for(const {name,levels,main,parts} of paints){
+    for(const paint of paints){
+      const {name}=paint
       // Ponds are already outlined by their actual water contour.
       if(name==='pond')continue
-      for(let i=0;i<7;i++){
-        if(!levels[i+1])continue
-        const whole=levels[0]&&levels.slice(1).every(Boolean),pose=parts?.[i]??main
+      for(const {i,pose,level,whole,clip} of footprints(paint,x,z,project)){
         const u=x+anchors[i][0]+pose.ox,v=z+anchors[i][1]+pose.oz
-        const level=levels[i+1],depression=name==='crater'||name==='ravine'
-        const p=depression?cutPlane(project,u,v,pose,whole,name==='crater'):project(u,v)
-        const width=depression?(whole?1.06:.424):(whole?.85:.37)*(.6+.2*level)
-        mark(name==='drifts'&&snow?'snowdrift':name,p,clamp(p.scale*width,9,140),salt+i,{...surface,level})
-        if(whole)break
+        const depression=name==='crater'||name==='ravine'
+        const ridge=name==='ridge'
+        const p=depression||ridge?cutPlane(project,u,v,pose,whole,name==='crater'):project(u,v)
+        if(ridge)p.ridge=true
+        const width=ridge?(whole?1.55:.62):depression?(whole?1.06:.424):(whole?.85:.37)*(.6+.2*level)
+        const obscured=!depression&&hidden(u,v,land.elevation(u,v)+width*.46)
+        mark(name==='drifts'&&snow?'snowdrift':name,p,clamp(p.scale*width,9,140),salt+i,
+          {...surface,level,painted:true,hidden:obscured,clip})
       }
     }
   }
   for(const v of vents)peak(v.x,v.z,1.36,v.seed,'volcano',v.level)
-  marks.sort((a,b)=>a.y-b.y)
   // Use actual worker placements after road, water and settlement clearance.
-  // Keep these painted landmarks legible on top of decorative ridge stamps.
   for(const mesh of outcrops){
     const type=mesh.name,data=mesh.instanceMatrix.array
     for(let i=0;i<mesh.count;i++){
       const j=i*16,x=data[j+12],z=data[j+14],p=project(x,z)
       const width=Math.hypot(data[j],data[j+2])
       const size=type==='crystals'?data[j+5]*.91:width*(type==='floating'?1.32:1.08)
-      mark(type,p,clamp(size*p.scale,10,124),Math.round(x*1789+z*137))
+      const f=world.features?.[key(...hex(x,z))]
+      const single=type==='floating'||type==='crystals'&&(!!f?.crystalCount||!f?.landscape?.crystals?.[0])
+      const h=land.elevation(x,z)+size*(type==='floating'?1.4:type==='cave'?.32:.9)
+      mark(type,p,clamp(size*p.scale,10,124),Math.round(x*1789+z*137),{single,hidden:hidden(x,z,h)})
     }
   }
-  const rivers=[],roads=[],bridges=[]
-  function line(samples){
-    return samples.map(({x,z,width})=>({...ground(x,z),width}))
-  }
-  for(const channel of land.channels){
-    const points=line(channel.samples)
-    for(let i=1;i<points.length;i++){
-      // Editable strokes can run well beyond the mouth. Match the
-      // hydrology renderer and keep only reaches with a dry endpoint.
-      if(channel.samples[i-1].h<=.001&&channel.samples[i].h<=.001)continue
-      const a=points[i-1],b=points[i]
-      if(a.visible&&b.visible&&(within(a,120)||within(b,120)))
-        rivers.push({a,b,size:clamp((a.width*a.scale+b.width*b.scale)*.34,2.3,40)})
-    }
-  }
-  for(const {samples,kind,width:w} of strokes){
-    const points=line(samples),p=points.find(a=>within(a,150))
-    if(p)roads.push({points,kind,size:clamp(w*p.scale*.91,2.65,13)})
-  }
-  const lava=lavaLines(view,project,step,highest)
-  for(const {x,z,angle,len} of land.bridges){
-    const u=Math.sin(angle)*len/2,v=Math.cos(angle)*len/2
-    bridges.push([ground(x-u,z-v),ground(x+u,z+v)])
-  }
+  // Height shifts the projected base upward, but does not change which
+  // side of another object it stands on. Include worker-placed outcrops.
+  marks.sort((a,b)=>a.front-b.front||a.y-b.y)
+  const {rivers,roads,bridges,lava}=routePlate(land,strokes,project,within,hidden,step)
   for(const {poly,orchard} of land.plan.fields){
     const shape=poly.map(point)
-    if(shape.some(p=>within(p,80)))fieldsOnMap.push({shape,orchard})
+    if(shape.every(p=>p.visible)&&shape.some(p=>within(p,80))&&
+      poly.some(([x,z])=>!hidden(x,z,land.elevation(x,z)+.025)))fieldsOnMap.push({shape,orchard})
   }
   // Seed the drawing from map coordinates. A camera turn or an offscreen
   // neighbor must not change the roofline or layout of a settlement.
   function place([x,z],type,walled=false){
     const p=ground(x,z)
-    if(!within(p,100))return
+    if(!within(p,100)||hidden(x,z,land.elevation(x,z)+.24))return
     const s=Math.floor(2147483647*rand(Math.round(1000*x),Math.round(1000*z),seed))
     places.push({...p,anchor:project(x,z),type,s,walled,size:clamp(p.scale*.67,19,82)})
   }
@@ -392,14 +356,14 @@ export function regionalMap(world,view){
       if(!within(p,p.scale*2))continue
       const ring=points.map(([u,v])=>project(x+u,z+v))
       const trees=!!woods(f)
-      const relief=id===3||f.relief===3||f.peaks?'stone':id===2||f.relief===2||f.hills?'hill':null
+      const relief=id===3||f.relief===3?'stone':id===2||f.relief===2?'hill':null
       const shade=[5,30,iceId].includes(id)?'snow':[4,29,31,33].includes(id)?'sand':
         [6,26].includes(id)?'marsh':trees?'forest':relief??([15,16,27,28,32].includes(id)?'stone':'grass')
-      cells.push({...p,ring,shade,trees,relief,volcano:f.volcano})
+      cells.push({...p,ring,shade,trees:woods(f)===127,relief,volcano:f.volcano,cut:inCut(x,z)})
     }
     return cells
   }
-  return {width,height,north,clouds:cloudMarks(world,project,width,height),
+  return {width,height,north,bed:bedPlate(world,land,project,within),clouds:cloudMarks(world,project,width,height),
     get elevationBands(){return bands??=survey()},
     get hexes(){return tiles??=hexes()},
     get grid(){return hexLines(project,width,height,corners)},
