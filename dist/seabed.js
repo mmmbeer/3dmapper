@@ -1,6 +1,7 @@
 import * as T from './lib/three.module.min.js'
 import {sampleGrid} from './generation-core.js'
 import {seafloorDetail} from './seafloor-texture.js'
+import {cutsSeabed,reliefIndex,bedProfile} from './terrain-lines.js'
 import {sculptBed} from './bathymetry.js'
 import {clamp,noise} from './world.js'
 
@@ -12,31 +13,52 @@ export function seabed(mesh,fields,n){
   const drop=new T.BufferAttribute(new Float32Array(position.count),1)
   const sand=new T.BufferAttribute(new Float32Array(position.count),1)
   const rough=new Float32Array(position.count)
-  let lastSeed,sculpted=false
+  // Signed relief keeps trenches visible where deep water already reaches
+  // the darkest depth tint. Share the displaced bed with reefs and kelp.
+  const cut=new T.BufferAttribute(new Int8Array(position.count),1,true)
+  mesh.geometry.setAttribute('floorCut',cut)
+  let lastSeed,sculpted=false,lineKey,lines
+  function submerged(line){
+    if(!cutsSeabed(line))return false
+    // A wet centerline can still reshape a beach with the brush edge.
+    for(const i of reliefIndex([line],n).keys()){
+      if(depthBelow[i]<=0||pond[i]||position.getY(i)>0)return false
+    }
+    return true
+  }
   mesh.geometry.setAttribute('floorDrop',drop)
   mesh.geometry.setAttribute('floorSand',sand)
   // Refined roadbeds use the same material with no submerged vertices.
-  mesh.material.defaultAttributeValues={floorDrop:[0],floorSand:[0],bedCoast:[0,0,1,0]}
+  mesh.material.defaultAttributeValues={floorDrop:[0],floorSand:[0],floorCut:[0],bedCoast:[0,0,1,0]}
   function displace(shader){
-    shader.vertexShader='attribute float floorSand; attribute vec4 bedCoast; varying vec3 bottom; attribute float floorDrop;\n'+shader.vertexShader.replace(
+    shader.vertexShader='attribute float floorSand,floorCut; attribute vec4 bedCoast; varying vec4 bottom; attribute float floorDrop;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',`#include <begin_vertex>
-      bottom=vec3(floorSand,bedCoast.z*2.4,bedCoast.w); if(position.y<=0.)transformed.y-=floorDrop;`)
+      bottom=vec4(floorSand,bedCoast.z*2.4,bedCoast.w,floorCut); if(position.y<=0.)transformed.y-=floorDrop;`)
   }
   mesh.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
   mesh.customDepthMaterial.onBeforeCompile=displace
   function refresh(w,indices){
     // A sculpted patch may be removed or layered over another one.
     // Rebuild from raw depths whenever either map has underwater relief.
+    const strokes=w.terrainLines?.filter(cutsSeabed)
+    const key=strokes?.length?JSON.stringify(strokes):undefined
+    const changedLines=key!==lineKey
+    if(changedLines){
+      lineKey=key
+      lines=reliefIndex(strokes,n)
+    }
     const before=sculpted
     sculpted=Object.values(w.features??{}).some(f=>f.bed)
-    if(indices&&!before&&!sculpted&&lastSeed===w.seed){
+    if(indices&&!changedLines&&!before&&!sculpted&&lastSeed===w.seed){
       let changed=false
       for(const i of indices){
         const prior=drop.array[i]
         update(i)
+        if(lines?.has(i))shape(i,lines.get(i))
         if(prior!==drop.array[i])changed=true
       }
       if(changed)drop.needsUpdate=true
+      if(lines)cut.needsUpdate=true
       return
     }
     sand.array.fill(0)
@@ -50,7 +72,17 @@ export function seabed(mesh,fields,n){
     }
     for(let i=0;i<position.count;i++)update(i)
     if(sculpted)sculptBed(w,n,drop.array,sand.array)
+    if(changedLines)cut.array.fill(0)
+    if(lines)for(const [i,hit] of lines)shape(i,hit)
+    if(lines||changedLines)cut.needsUpdate=true
     drop.needsUpdate=sand.needsUpdate=true
+  }
+  function shape(i,hit){
+    const d=drop.array[i]
+    const amount=bedProfile(hit,rough[i])*clamp((d-.035)/.14)
+    const room=amount>0?Math.min(.49,.965-d):Math.min(.46,d-.045)
+    drop.array[i]=d+amount*Math.max(0,room)
+    cut.array[i]=Math.round(amount*127)
   }
   function update(i){
     const d=depthBelow[i]
@@ -64,9 +96,9 @@ export function seabed(mesh,fields,n){
   function shade(shader){
     displace(shader)
     shader.uniforms.sediment={value:seafloorDetail()}
-    shader.fragmentShader='varying vec3 bottom; uniform sampler2D sediment;\n'+shader.fragmentShader
+    shader.fragmentShader='varying vec4 bottom; uniform sampler2D sediment;\n'+shader.fragmentShader
   }
-  return {refresh,shade,depth:(x,z)=>sampleGrid(x,z,field,n)}
+  return {refresh,shade,submerged,depth:(x,z)=>sampleGrid(x,z,field,n)}
 }
 
 // Sample the true bottom, not the camera-projected grid coordinates.
@@ -109,6 +141,9 @@ export const floorColor=`
       vec3 deepTint=vec3(.011,.093,.218)*(1.+detail*(.32+.93*bedrock));
       shelf=mix(shelf,deepTint,deepWater);
       diffuseColor.rgb=mix(diffuseColor.rgb,shelf,bedFade*.72);
+      float relief=bottom.w*bedFade;
+      diffuseColor.rgb*=1.-.54*max(0.,relief);
+      diffuseColor.rgb=mix(diffuseColor.rgb,sandTint,.38*max(0.,-relief));
       bedBump=bedFade*mix(.0038*ripple+.0014*grains,.014*slab.b+.004*chip.b+.03*deepWater*bank.b,bedrock);
     }
     vec2 bedSlope=(vec2(bedY.y,-bedY.x)*dFdx(bedBump)+vec2(-bedX.y,bedX.x)*dFdy(bedBump))

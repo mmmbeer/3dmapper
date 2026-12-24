@@ -304,7 +304,9 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     if(drag.line||drag.lineTarget){
       const reason=commitLine(drag,session.map,view.land)
       if(reason){toast(reason);return}
-      if(!view.land.brushGround?.(session.map))view.land.ground(session.map)
+      const line=drag.lineTarget??session.map.terrainLines.at(-1)
+      if(view.land.paintBedLine?.(session.map,line))drag.regenerated=true
+      else if(!view.land.brushGround?.(session.map))view.land.ground(session.map)
     }
     flushGround(drag)
     if(drag.removed?.size)applyErasure(drag.removed)

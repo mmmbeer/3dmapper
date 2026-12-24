@@ -492,6 +492,7 @@ export function terrain(scene,events){
   const movable=(p,id)=>canMove(plan,world,elevation,nearPath,p,id)
   const previewRegion=item=>regionProposal(item,plan,world,network,elevation,nearPath,onRiver)
   return {
+    paintBedLine:(w,line)=>bed.submerged(line)&&paintDepth(w),
     uploadRoutes:paint.upload,paintBed:w=>paintDepth(w),paintDepth,settlementGround,brushGround,preview,get background(){return client.available},refreshPlaces,advance,finishPending:client.finish,get pending(){return client.pending},
     get growing(){return !!delta?.growing},
     setPavingScale,detail:(cam,h)=>tiles?.update(cam,h),previewRegion,previewRural,

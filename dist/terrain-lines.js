@@ -1,6 +1,7 @@
 // Saved strokes are in map units. Width and strength are independent of the
 // scenery scale. Positive Z points south, so a right turn from east is +Z.
 export const lineTypes={canyon:'Canyon',pass:'Mountain pass',scarp:'Escarpment',fjord:'Fjord'}
+export const cutsSeabed=line=>line.kind==='canyon'||line.kind==='scarp'
 export const lineRadius=l=>[0,.56,.83,1.13][l.width]*(l.kind==='fjord'?1.12:1)
 export const lineLength=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1])
 const level=n=>Number.isInteger(n)&&n>=1&&n<=3
@@ -117,6 +118,25 @@ export function sculpt(hit,h,rough,detail){
     bed=Math.min(bed,floor)
   }
   return {h:bed<h?bed:bed+lift,stone,coast,shade}
+}
+
+// Positive displacement deepens the bed. Keep a submerged shelf on the
+// high side of a scarp and leave room above the ocean backdrop at -1.
+export function bedProfile(hit,rough){
+  let cut=0,shelf=0
+  for(let p=hit;p;p=p.next){
+    const d=p.d*(1+rough*1.7),strength=p.line.strength
+    if(p.line.kind==='canyon'){
+      const trough=smooth((.91-d)/.58)
+      cut=Math.max(cut,trough*(.28+.23*strength))
+    }else{
+      const edge=smooth((1-d)/.4),face=smooth((p.side+.19)/.38)
+      const rise=edge*(.22+.2*strength)
+      cut=Math.max(cut,rise*Math.max(0,(face-.5)*2))
+      shelf=Math.max(shelf,rise*Math.max(0,(.5-face)*2))
+    }
+  }
+  return cut||-shelf
 }
 
 export const drawingLine=mode=>mode.tool==='Terrain'&&mode.category==='Lines'
