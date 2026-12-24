@@ -1,3 +1,4 @@
+import {reliefIndex,sculpt} from './terrain-lines.js'
 import {hasReef} from './reef-sites.js'
 import {capIslet,palette,woodlandTint} from './ground-colors.js'
 import {glacierSurface} from './glacier.js'
@@ -34,6 +35,13 @@ export function heightfield(pos,color){
   const treeCover=new Float32Array(pos.count),rainCover=new Float32Array(pos.count)
   const lava=new Uint8Array(pos.count),glacial=new Uint8Array(pos.count),snowfield=new Uint8Array(pos.count)
   const frost=new Uint8Array(pos.count),marsh=new Uint8Array(pos.count),savanna=new Uint8Array(pos.count)
+  let lines,lineKey
+  function prepareLines(w){
+    const key=JSON.stringify(w.terrainLines)
+    if(key===lineKey)return
+    lines=reliefIndex(w.terrainLines,N)
+    lineKey=key
+  }
   let detailScale,cells=[],seed,world,coast,bins,ranges,woods,joins
   const idx=(q,r)=>(r+25)*96+q+48
   function setCell(q,r,baseId){
@@ -326,6 +334,13 @@ export function heightfield(pos,color){
       }
     }
     if(sheet)h=mix(h,surfaces[iceId].level+.008*rough+.004*detail,sheet)
+    const hit=lines?.get(k)
+    const cut=hit&&sculpt(hit,h,rough,detail)
+    if(cut){
+      h=cut.h
+      treeCover[k]*=h>0?1-cut.stone:0
+      if(h<=0)glacial[k]=snowfield[k]=marsh[k]=savanna[k]=0
+    }
     const patch=land&&h>.5?noise(x*1.8,z*1.8,seed+831)-.5:0
     const altitude=h+Math.max(0,h-.69)*detailScale.snowLift*clamp(stone*4)*(vent<.8?0:1)
     const high=highland(altitude,patch),growth=treeline(altitude,patch)
@@ -400,6 +415,14 @@ export function heightfield(pos,color){
         col.lerp(basalt,ash).lerp(cinder,clamp((.39-vent)*8))
       }
     }
+    if(cut){
+      shoreRock[k]=Math.max(shoreRock[k],Math.round(255*cut.coast))
+      if(h>0&&!pond[k]){
+        const band=.5+.5*Math.sin(h*29+m*2.8+rough*.7)
+        col.lerp(granite,cut.stone*(.57+.28*band)).lerp(shale,cut.stone*(.42-.26*band))
+        light*=1-.21*cut.shade+.11*cut.stone*(band-.5)
+      }
+    }
     col.multiplyScalar(light)
     depthBelow[k]=pond[k]?.14:-h
     base[k]=Math.max(0,h)
@@ -414,6 +437,7 @@ export function heightfield(pos,color){
   }
   // Probe settlement centers without touching the visible or worker mesh.
   function probe(w){
+    prepareLines(w)
     cells=[];world=w;seed=w.seed
     woods=forestField(w);joins=featureJoins(w)
     detailScale=landscapeScale(w);ranges=rangeBins(w);bins=coastBins(coastPlan(w))
@@ -423,6 +447,7 @@ export function heightfield(pos,color){
     }}
   }
   function update(w,changes,edited,bedOnly=false,coverChanges){
+    prepareLines(w)
     const nextCoast=coastPlan(w)
     // Explicit Water can cover a procedurally placed islet, or cause
     // one to move. That changes land and needs the regular rebuild.

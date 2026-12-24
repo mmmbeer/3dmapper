@@ -21,7 +21,8 @@ const denied={
   44:[30,32,33],
   46:[3,5,10,12,25,30,32,33],
   47:[5,10,29,30,32,33],
-  50:[32]
+  50:[32],
+  54:landBrushes.filter(n=>![2,3,8,9].includes(n))
 }
 
 export async function matrix(land,run,report=()=>{},features=groups.Features){
@@ -72,7 +73,7 @@ export async function matrix(land,run,report=()=>{},features=groups.Features){
           check(placement(w,land,[x,z],'Village',false,true,true).reason,'settlement accepted on water or crater')
           if(id!==22)check(land.elevation(x,z)<.001||land.onRiver(x,z),'dry pond')
         }
-        if(id>=41&&id<=50){
+        if(id>=41&&id<=50||id>=54){
           const parts=[]
           landscapeScenery(w.features[k].landscape,w,k,x,z,land.elevation,()=>true,true,(...a)=>parts.push(a),1)
           check(parts.length&&parts.every(a=>a.slice(1).every(Number.isFinite)),'no valid scenery')

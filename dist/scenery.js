@@ -100,8 +100,13 @@ export function populate(group,w,height,trail,bridges,branches,network,channels,
 }
 
 export function displayScenery(group,models,{parts,mills},ice){
-  attachInstances(group,models,parts,ice)
-  return windmills(group,mills)
+  const rocks=attachInstances(group,models,parts,ice)
+  const sails=windmills(group,mills)
+  if(!rocks)return sails
+  return {
+    visible:cam=>rocks.visible(cam)||sails?.visible(cam),
+    rotate(t){rocks.update(t);sails?.rotate(t)}
+  }
 }
 
 export function buildScenery(w,height,trail,bridges,branches,network,channels,plan,models,coast,roadClearance=[],wetAt=()=>0,cover,cache,forest){

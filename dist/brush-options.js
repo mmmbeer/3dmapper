@@ -31,6 +31,11 @@ for(const id of landscapeIds){
   const [,name,,setting]=landscapes[id]
   choices[id]={title:name+' · '+setting.toLowerCase(),names:intensities[setting]}
 }
+choices[54].note='Place on hills or mountains. The entrance faces downhill.'
+const counts={
+  55:{field:'crystalCount',label:'Spires'},
+  56:{field:'floatingCount',label:'Rocks'}
+}
 const valueOf=(id,mode)=>(landscapes[id]||+id===53)?(mode.landscapeLevels[id]??2)-1:mode[choices[id].field]
 
 export function optionTrigger(id,mode){
@@ -41,7 +46,8 @@ export function optionTrigger(id,mode){
   }
   const option=choices[id]
   if(!option||mode.category==='Features'&&mode.removeFeature)return ''
-  const value=option.names[valueOf(id,mode)]
+  const count=counts[id]?', '+(mode.segmentBrush?'one per segment':(mode.landscapeLevels[counts[id].field]||'random')+' per hex'):''
+  const value=option.names[valueOf(id,mode)]+count
   return `data-options="${id}" aria-controls="brushOptions" aria-expanded="false" aria-description="${option.title}, ${value}. Hover, hold or press Down for options."`
 }
 
@@ -56,11 +62,17 @@ export function optionPanel(id,mode){
       <small>Paint open water. Click again to rearrange. Crowded shores may fit fewer.</small>`
   }
   const {title,names,draw,note}=choices[id]
+  const count=counts[id]
+  const picker=!count?'':mode.segmentBrush?'<small>One per segment.</small>':
+    `<small>${count.label} per hex</small>
+    <div class="brushChoices" role="group" aria-label="${count.label} per hex">${['Random',1,2,3,4].map((label,n)=>
+      `<button data-count data-value="${n}" aria-pressed="${(mode.landscapeLevels[count.field]??0)===n}">${label}</button>`).join('')}</div>
+    <small>Repaint to rearrange. Crowded hexes may fit fewer.</small>`
   const picture=i=>draw?`<svg aria-hidden="true" class="tile" viewBox="0 -6 88 82">${draw(i,mode.category==='Features')}</svg>`:tile(id,true,i+1)
   return `<div class="brushHeading"><strong>${title}</strong><button aria-label="Close options" data-dismiss>×</button></div>
     <div class="brushChoices" role="group" aria-label="${title}">${names.map((name,i)=>
       `<button data-value="${i}" aria-pressed="${valueOf(id,mode)===i}">${picture(i)}<span>${name}</span></button>`).join('')}</div>
-    ${note?`<small>${note}</small>`:''}`
+    ${picker}${note?`<small>${note}</small>`:''}`
 }
 
 export function bindBrushOptions(panel,mode,select){
@@ -160,9 +172,15 @@ export function bindBrushOptions(panel,mode,select){
       else if(!e.detail)button.focus({preventScroll:true})
       return
     }
-    if(landscapes[id]||id===53)mode.landscapeLevels[id]=Number(b.dataset.value)+1
+    if(counts[id]&&b.hasAttribute('data-count'))mode.landscapeLevels[counts[id].field]=Number(b.dataset.value)
+    else if(landscapes[id]||id===53)mode.landscapeLevels[id]=Number(b.dataset.value)+1
     else mode[choices[id].field]=Number(b.dataset.value)
     select('Terrain')
+    if(counts[id]&&!mode.segmentBrush&&!b.hasAttribute('data-count')){
+      open(panel.querySelector('[data-options="'+id+'"]'))
+      if(!e.detail)menu.querySelector('[data-count][aria-pressed=true]').focus()
+      return
+    }
     if(!e.detail)panel.querySelector('[data-options="'+id+'"]')?.focus({preventScroll:true})
   }
   document.addEventListener('keydown',e=>{

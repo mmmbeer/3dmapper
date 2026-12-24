@@ -68,17 +68,27 @@ export function routeMasks({width,height}){
   function clip(c,masks){
     // Intersect separate inverse clips. One even-odd path for all the
     // symbols would expose routes wherever two mountains overlap.
-    for(const {outline,transform} of masks){
+    for(const mask of masks){
+      const {outline,transform}=mask
       c.beginPath()
       c.rect(0,0,width,height)
-      c.save()
-      c.setTransform(transform)
-      if(typeof outline==='function')outline(c)
-      else{
-        c.moveTo(outline[0],outline[1])
-        for(let i=2;i<outline.length;i+=2)c.lineTo(outline[i],outline[i+1])
+      if(typeof outline==='function'){
+        c.save();c.setTransform(transform);outline(c);c.restore()
+      }else{
+        // Keep the inverse rectangle and symbol in one coordinate system.
+        // Switching the current transform mid-path can clip entire bridges
+        // even when the symbol covers only the far bank.
+        if(!mask.plate){
+          const m=c.getTransform()?.inverse?.().multiply(transform)
+          mask.plate=m?outline.map((_,i)=>{
+            const x=outline[i-i%2],y=outline[i-i%2+1]
+            return i%2?m.b*x+m.d*y+m.f:m.a*x+m.c*y+m.e
+          }):outline
+        }
+        const points=mask.plate
+        c.moveTo(points[0],points[1])
+        for(let i=2;i<points.length;i+=2)c.lineTo(points[i],points[i+1])
       }
-      c.restore()
       c.clip('evenodd')
     }
   }

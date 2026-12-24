@@ -393,3 +393,16 @@ dialog:has(#sunPanel:not([hidden])):not(:has(#mapName))::backdrop{
   #sunPresets button,#sunMode button,.settingsTabs button{font-size:.75rem}
   #sunManual output{float:none}
 }
+
+/* Four terrain tabs share the same narrow palette as the hex brushes. */
+#options .terrainTabs button{font-size:.78rem;padding-inline:2px;flex:1 0 auto}
+.lineSetting small,.lineHint{display:block;color:var(--muted);padding:0 4px 4px;line-height:1.35;font-size:.79rem}
+.lineSetting button,.lineTiles button{font-size:.79rem}
+.lineSetting button{height:31px}
+.lineTiles button{height:clamp(70px,10dvh,92px)}
+@media(max-width:770px),(max-height:555px){
+  #options:has(.lineSetting){gap:5px}
+  .lineSetting{display:grid;grid-template-columns:70px minmax(0,1fr);align-items:center}
+  .lineSetting small{padding:0 3px}
+  .lineTiles button{flex-basis:99px}
+}

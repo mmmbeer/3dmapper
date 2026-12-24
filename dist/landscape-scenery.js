@@ -1,3 +1,4 @@
+import {outcropSites} from './outcrop-sites.js'
 import {unsuitable} from './feature-sites.js'
 import {variation,variedSeed} from './feature-variants.js'
 import {rand,localSeed,hex,key} from './world.js'
@@ -9,6 +10,7 @@ const budgets={bog:4,reeds:6,flowers:7,thicket:5,deadwood:2,palms:2,fungi:4,boul
 const blooms=[0xffb937,0xffeaca,0xff6982,0xc5a2ff,0xfff25e]
 export function landscapeScenery(layers,w,k,cx,cz,height,allowed,models,place,density){
   const seed=localSeed(w,k),base=w.cells[k]
+  if(layers.cave||layers.crystals||layers.floating)outcropSites(layers,w,k,cx,cz,height,allowed,place,seed)
   const cold=base===5||base===30,ash=base===32
   for(const [kind,budget] of Object.entries(budgets)){
     const levels=layers[kind]

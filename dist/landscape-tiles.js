@@ -17,6 +17,23 @@ const water=path('M-35 -7 -22 -15 1 -20 29 -14 36 -5 13 4 -12 4Z','#b4de71')+
 
 export function landscapeArt(name,level=2){
   const s=[0,.55,.79,1][level]
+  if(name==='cave')return group(50,46,s,
+    path('M-40 -4 -29 -23 -16 -35 5 -42 19 -35 33 -19 41 -3 24 2 -23 3Z','#676379')+
+    path('M-40 -4 -29 -23 -16 -35 5 -42 19 -35 4 -29 -16 -23 -23 -5Z','#beb6aa')+
+    path('M-23 2 -18 -18 -7 -26 6 -27 18 -17 23 2Z','#191429')+
+    path('M-14 2 -7 -3 9 -3 25 4 15 9 -2 5Z','#ceab80')+group(-27,2,.45,rock(0))+group(25,1,.32,rock(1)))
+  if(name==='crystals'){
+    const gem=path('M-10 -4 -10 -34 -1 -47 9 -35 10 -4 0 2Z','#9150dc')+
+      path('M-10 -34 -1 -47 9 -35 0 -29Z','#e2cdff')+path('M-10 -34 0 -29 0 2 -10 -4Z','#be9aff')+
+      path('M-10 -34 -1 -47 -5 -32 -6 -6Z','#fff')
+    return group(50,45,s,'<g transform="rotate(-33) scale(.7)">'+gem+'</g><g transform="rotate(39) scale(.77)">'+gem+'</g>'+gem+group(10,3,.4,gem))
+  }
+  if(name==='floating'){
+    const chip=path('M-21 -3 -7 -11 15 -9 22 -2 13 8 3 19 -6 13 -16 8Z','#79718b')+
+      path('M-21 -3 -7 -11 15 -9 22 -2 0 3Z','#b6bc86')+path('M0 3 22 -2 13 8 3 19Z','#494261')
+    return '<ellipse cx="50" cy="45" rx="21" ry="5" fill="#25314166"/>'+group(47,40-s*29,1,chip)+
+      group(75,44-s*18,.44,chip)+group(19,41-s*23,.35,chip)
+  }
   if(name==='ridge')return `<g transform="translate(0 43) scale(1 ${s})">`+
     path('M8 -5 22 -21 34 -18 46 -35 58 -32 68 -39 91 -10 48 6Z','#87936c')+
     path('M8 -5 22 -21 34 -18 46 -35 58 -32 68 -39 49 -22 36 -5 24 -13Z','#dad2a2')+

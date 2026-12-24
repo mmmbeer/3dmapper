@@ -132,8 +132,17 @@ export function bindPalette(session,mode,view,overlay,store,canvas){
     }
     if(b.dataset.scope){mode.segmentBrush=b.dataset.scope==='segment';select(mode.tool);return}
     if(b.dataset.feature){mode.removeFeature=b.dataset.feature==='Remove';select(mode.tool);return}
+    if(b.dataset.line){
+      const {line,kind,level}=b.dataset
+      if(line==='action')mode.removeLine=level==='2'
+      else if(line==='kind')mode.line.kind=kind
+      else if(line==='flip')mode.line.flip=level==='1'
+      else mode.line[line]=Number(level)
+      select('Terrain');return
+    }
     if(b.dataset.group){
       mode.category=b.dataset.group
+      if(mode.category==='Lines'){select('Terrain');return}
       const ids=mode.category==='Land'?(terrainFamilies[mode.family]??landBrushes):mode.category==='Features'?(featureFamilies[mode.featureFamily]??groups.Features):groups[mode.category]
       if(!ids.includes(mode.biome))mode.biome=ids[0]
       select('Terrain');return

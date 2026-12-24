@@ -1,3 +1,4 @@
+import {linePanel} from './line-tool.js'
 import {onLand,onWater} from './bed-brushes.js'
 import {labelOptions} from './label-tool.js'
 import {featureFamilies} from './landscape-brushes.js'
@@ -43,17 +44,18 @@ function footprint(mode,features=false){
 }
 function badges(id){
   const land=onLand(id),water=onWater(id)
-  const label=land?water?'Land and water':'Land only':'Water only'
+  const label=id===54?'Hills and mountains only':land?water?'Land and water':'Land only':'Water only'
   const hills='<svg viewBox="0 0 18 16" class="dry"><path fill="currentColor" d="M0 14 6 3l3 5 3-7 6 13ZM4.5 9l1.6-1 1.7 1L6 5.8Z" fill-rule="evenodd"/></svg>'
   const waves='<svg viewBox="0 0 18 16" class="wet"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M1 5q2-3 5 0t6 0q2-3 5 0M1 10q2-3 5 0t6 0q2-3 5 0"/></svg>'
   return `<small class="habitats" role="img" aria-label="${label}" title="${label}">${land?hills:''}${water?waves:''}</small>`
 }
 function terrain(mode){
   const features=mode.category==='Features'
-  const tabs=group('Terrain',Object.keys(groups).map(g=>{
+  const tabs=group('Terrain',[...Object.keys(groups),'Lines'].map(g=>{
     const label=g==='Coast'?'Water':g
     return option('group',g,label,g===mode.category,'',label)
-  }),'tabs')
+  }),'tabs terrainTabs')
+  if(mode.category==='Lines')return tabs+linePanel(mode)
   const operations=features||mode.biome===51?group('Feature action',[
     option('feature','Add','Add',!mode.removeFeature,'plus'),
     option('feature','Remove','Remove',mode.removeFeature,'minus')]):''

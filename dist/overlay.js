@@ -1,3 +1,5 @@
+import {drawingLine} from './terrain-lines.js'
+import {showLine} from './line-tool.js'
 import {driftName} from './feature-sites.js'
 import {brushTint} from './landscape-brushes.js'
 import {peakLevels} from './peak-levels.js'
@@ -245,6 +247,7 @@ export function createOverlay(session,mode,view,canvas,pen){
   function cursor(p,mouse,answer){
     clear()
     pen.shadowBlur=0
+    if(drawingLine(mode))return showLine(pen,project,mode,session.drag,session.map,p,mouse,badge)
     if(mode.tool==='Erase')showErasure()
     if(p&&mode.segmentMode()){segmentCursor(p,mouse);return}
     if(mode.regionMode()){

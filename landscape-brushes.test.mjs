@@ -59,7 +59,7 @@ test('Painted layers survive a save and erase independently of canopy, mountains
   for(const id of landscapeIds)change(copy,id,undefined,2,true)
   assert.deepEqual(copy.features[k],before)
   assert.equal(copy.cells[k],0)
-  assert.equal(Object.keys(w.features[k].landscape).length,16)
+  assert.equal(Object.keys(w.features[k].landscape).length,19)
   assert(editCell(w,k,22).reason)
   assert(!editCell(w,'10,10',35,false,'Features').reason)
   for(const invalid of [{ridge:[0,1]},{ridge:[1,0,0,1,4,0,1,1]},{bogus:[1,1,1,1,1,1,1,1]}]){
@@ -94,6 +94,7 @@ test('Landforms affect real vertices and removing a brush restores the exact ter
 test('Scenery is deterministic and avoids blocked or submerged positions',()=>{
   const w=plain()
   for(const id of landscapeIds.filter(id=>id>=41)){
+    w.cells[k]=id===54?2:0
     change(w,id,2,3)
     function render(models,blocked=false,y=.36){
       const calls=[]

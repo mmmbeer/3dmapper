@@ -29,10 +29,17 @@ export function unpackModels(buffer){
   if(start!==buffer.byteLength)throw Error('Incomplete landscape data')
   return models
 }
-export async function loadModels(){
-  const response=await fetch(new URL('./landscape.bin',import.meta.url))
+async function modelPack(path){
+  const response=await fetch(new URL(path,import.meta.url))
   if(!response.ok)throw Error('Landscape download failed')
   return unpackModels(await response.arrayBuffer())
+}
+
+export async function loadModels(){
+  const [landscape,outcrops]=await Promise.all([
+    modelPack('./landscape.bin'),modelPack('./outcrops.bin').catch(error=>{console.warn(error);return {}})
+  ])
+  return {...landscape,...outcrops}
 }
 
 // Width, height, depth and the portion of the foundation below grade.

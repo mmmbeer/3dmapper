@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {generate,grids,validate,center,key,hex} from './dist/world.js'
+import {generate,grids,validate,center,key,hex,inGrid,gridExtent,root} from './dist/world.js'
 import {historyChange} from './dist/history-change.js'
 import {atmospherePanel} from './dist/atmosphere-settings.js'
 import {cloudBanks,cloudField} from './dist/cloud-banks.js'
@@ -24,7 +24,8 @@ test('Water alone stays clear. A first island, sea volcano or ice activates dist
     for(const id of [0,17,52]){
       w.cells['0,0']=id
       const banks=cloudBanks(w)
-      assert(banks.some(b=>b.amount===1))
+      // On Pocket the protected cells can partially clear every edge.
+      assert(banks.some(b=>b.amount>=(grid==='pocket'?.99:1)))
       assert(banks.length<400)
       assert.equal(new Set(banks.map(b=>b.id)).size,banks.length)
       for(const b of banks)if(b.amount)assert(Math.hypot(b.x,b.z)>b.radius+1.7)
@@ -125,12 +126,13 @@ test('Larger banks keep a wider clearing and stay within both instance buffers o
       const banks=cloudBanks(w)
       assert(banks.length<=400)
       if(grid!=='standard')continue
-      const rim=banks.filter(b=>b.rim===1)
-      assert(rim.length>100)
+      // The outer padded rows are gone. Check density along the actual edge.
+      const rim=banks.filter(b=>b.rim>=.9)
+      assert(rim.length>40)
       assert(rim.reduce((sum,b)=>sum+b.radius,0)/rim.length>2.75)
       for(const b of banks){
         if(b.amount>0)assert(Math.hypot(b.x,b.z)>b.radius+4.5)
-        if(b.rim===1)assert(banks.some(p=>p!==b&&Math.hypot(p.x-b.x,p.z-b.z)<6.5))
+        if(b.rim>=.9)assert(banks.some(p=>p!==b&&Math.hypot(p.x-b.x,p.z-b.z)<6.5))
       }
     }
   }
@@ -200,12 +202,13 @@ test('Clouds approach horizontally from both sides without crossing protected se
   const sites=Object.keys(w.cells).map(k=>center(...k.split(',').map(Number)))
   const banks=cloudBanks(w,()=>true).filter(b=>b.amount>0)
   const tones=new Set()
+  const edge=gridExtent(w)[0]-root/2-.01
   let left=0,right=0,blocked=0
   for(const b of banks){
     const start=b.x+b.travel
-    if(start<-30)left++
-    else if(start>30)right++
-    else blocked++
+    if(start<-edge&&b.travel<0)left++
+    else if(start>edge&&b.travel>0)right++
+    else if(Math.abs(start)<edge&&b.travel)blocked++
     assert(b.travel*b.x>=0)
     for(const [x,z] of sites){
       const nearest=Math.max(Math.min(start,b.x),Math.min(Math.max(start,b.x),x))
@@ -343,5 +346,30 @@ test('Horizontal flight bounds retain every bank that can enter the view',()=>{
       const a=active.attributes.bank
       assert(start.has(a.getX(i)+','+a.getZ(i)))
     }
+  }
+})
+
+test('Cloud centers stay over editable hexes throughout arrival while lobes can overhang',()=>{
+  for(const grid of Object.keys(grids)){
+    let overlaps=0,flights=0
+    for(const seed of [1,72,315,737,931]){
+      const w=generate(seed,'blank',grid)
+      w.cells['0,0']=0
+      const [width,height]=gridExtent(w)
+      for(const b of cloudBanks(w,()=>true)){
+        assert(inGrid(w,...hex(b.x,b.z)))
+        if(!b.amount)continue
+        if(Math.min(width-Math.abs(b.x),height-Math.abs(b.z))<b.radius*Math.sqrt(b.amount))overlaps++
+        if(!b.travel)continue
+        flights++
+        const steps=Math.ceil(Math.abs(b.travel)*8)
+        for(let i=0;i<=steps;i++){
+          const x=b.x+b.travel*i/steps
+          assert(inGrid(w,...hex(x,b.z)),grid+' '+seed+' '+b.id)
+        }
+      }
+    }
+    assert(overlaps>0,grid)
+    assert(flights>0,grid)
   }
 })
