@@ -12,11 +12,11 @@ export function routeMasks({width,height}){
   }
   // Capture the artist's local transform, including any mirroring, while
   // drawing the symbol. No pixel readback or second full-size canvas.
-  function add(c,{x,y,size,rise,front,vent},outline,lip){
+  function add(c,{x,y,size,rise,front,vent,ridge},outline,lip){
     if(vent&&lip)vents.set(vent,lip)
     if(front===undefined)return
-    const w=size*(rise?1.2:.95),h=(rise||size)*1.15
-    const mask={left:x-w,right:x+w,top:y-h,bottom:y,front,outline,transform:c.getTransform()}
+    const w=size*(rise?1.2:1.1),h=(rise||size)*1.25
+    const mask={left:x-w,right:x+w,top:y-h,bottom:y+size*(ridge?.8:.2),front,outline,transform:c.getTransform()}
     visit(mask.left,mask.top,mask.right,mask.bottom,key=>{
       if(!bins.has(key))bins.set(key,[])
       bins.get(key).push(mask)

@@ -1,3 +1,4 @@
+import {clipFootprint,maskFlank} from './brush-footprint.js'
 // Keep the surface and its shadows in the selected export palette.
 import {line,oval} from './map-pen.js'
 import {rand,clamp} from './world.js'
@@ -39,7 +40,7 @@ export function groundCut(c,m,p,mono){
   const {size,s,u,v,type,level}=m,{rim,face,edge}=stoneColors(m,p,mono)
   const r=i=>rand(i,s,473)
   const pen=clamp(20/size,.35,1.33)
-  c.save()
+  c.save();clipFootprint(c,m.clip)
   c.translate(m.x,m.y)
   c.scale(size/20,size/20)
   const at=(x,y)=>[u[0]*x+v[0]*y,u[1]*x+v[1]*y]
@@ -106,7 +107,7 @@ export function outcrop(c,m,p,mono,body,draw){
     case 'crystals':{
       const lit=mono?p.paper:mix(p.paper,p.river,.3)
       const dark=mono?p.paper:mix(p.stone,p.river,.66)
-      for(const [x,y,lean] of [[-5,-10,-5],[5,-12,5],[0,-18,1]]){
+      for(const [x,y,lean] of m.single?[[0,-18,1]]:[[-5,-10,-5],[5,-12,5],[0,-18,1]]){
         const top=x+lean
         body([x-3,0,top-3,y+4,top,y,top+3,y+4,x+3,0],lit,.85)
         draw([top-3,y+4,top,y+6,top+3,y+4,x+3,0,x,0,top,y+6],dark,.54)
@@ -116,7 +117,7 @@ export function outcrop(c,m,p,mono,body,draw){
     }
     case 'floating':
       draw([-6,0,0,-1,6,0,0,1,-6,0],face,.54)
-      for(const [x,y,k] of [[0,-13,1],[-9,-8,.34],[9,-11,.39]]){
+      for(const [x,y,k] of m.single?[[0,-13,1]]:[[0,-13,1],[-9,-8,.34],[9,-11,.39]]){
         const at=pts=>pts.map((v,i)=>v*k+(i%2?y:x))
         body(at([-7,-2,-4,-5,4,-6,7,-2,5,2,1,8,-4,4,-7,-2]),rim,.84)
         draw(at([-7,-2,0,0,7,-2,5,2,1,8,-4,4,-7,-2]),face,.63)
@@ -181,4 +182,39 @@ export function understory(c,m,p,mono,body,draw,pen,shape){
       oval(c,...shape([x,y]),2.3,2,mono?paper:p.flower,ink,pen*.73)
     }
   }
+}
+
+// Match the long axis and sinuous crest used by landscapeSample. A ridge
+// has two sloping flanks even when seen end-on or from directly above.
+export function ridgeInk(c,m,p,mono,masks){
+  const {u=[1,0],v=[0,1],level=2,size,s}=m
+  const {rim,face,edge}=stoneColors(m,p,mono)
+  const r=i=>rand(i,s,831)
+  const count=clamp(Math.ceil(size/7),8,24)
+  const right=[],left=[],crest=[]
+  const at=(x,z,h)=>[size*(u[0]*x+v[0]*z),size*(u[1]*x+v[1]*z-h)]
+  for(let i=0;i<=count;i++){
+    const t=i/count,x=t-.5,z=-.068*Math.sin(7.75*x)+.025*(r(i)-.5)
+    const fade=Math.sin(t*Math.PI)**.6
+    const width=fade*(.12+.04*level)
+    const height=width*(.38+.43*r(i+47))*Math.abs(v[1])
+    left.push(at(x,z-width*(.76+.24*r(i+65)),0))
+    right.push(at(x,z+width*(.77+.23*r(i+92)),0))
+    crest.push(at(x,z,height))
+  }
+  c.save();clipFootprint(c,m.clip);c.translate(m.x,m.y)
+  const pen=clamp(size*.022,.85,1.8)
+  for(const flank of v[1]>0?[left,right]:[right,left]){
+    const lit=flank===(v[1]>0?left:right)
+    const outline=[...crest,...flank.slice().reverse()].flat()
+    maskFlank(c,m,masks,outline)
+    line(c,outline,null,0,lit?rim:face)
+    for(let i=1;i<count;i++){
+      if(lit&&i%3)continue
+      const [x,y]=crest[i],[a,b]=flank[i],t=(lit?.32:.52)+r(i+134)*.32
+      line(c,[x,y,x+(a-x)*t,y+(b-y)*t],edge,pen*(lit?.44:.61))
+    }
+  }
+  line(c,crest.flat(),edge,pen)
+  c.restore()
 }

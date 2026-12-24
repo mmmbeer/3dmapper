@@ -131,10 +131,9 @@ function crag(c,m,{ink,paper},masks){
 }
 
 export function landform(c,m,p,masks){
-  if(!m.rise&&!['pine','oak','thicket','hill','drifts','ridge','grass'].includes(m.type))return false
+  if(!m.rise&&!['pine','oak','thicket','hill','drifts','grass'].includes(m.type))return false
   c.save();c.translate(m.x,m.y)
   if(m.rise)crag(c,m,p,masks)
-  else if(m.type==='ridge')crag(c,{...m,rise:m.size*.63},p,masks)
   else if(m.type==='hill'||m.type==='drifts')hillShape(c,m,p,masks,true)
   else if(m.type==='grass'){
     if(rand(8,m.s,51)>.45){

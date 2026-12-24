@@ -1,8 +1,10 @@
-import {lineInk,seaLines} from './line-ink.js'
+import {routes} from './route-ink.js'
+import {bedInk} from './seabed-ink.js'
+import {lineInk,lineLayers,seaLines} from './line-ink.js'
 import {drawClouds} from './cloud-ink.js'
 import {woodland,hillShape,profile} from './symbol-forms.js'
-import {mix,groundCut,outcrop,understory,stoneColors} from './landscape-symbols.js'
-import {atlasCoast,water,landscapeWash} from './atlas-ground.js'
+import {ridgeInk,mix,groundCut,outcrop,understory,stoneColors} from './landscape-symbols.js'
+import {atlasCoast,hexTerrain,water,landscapeWash} from './atlas-ground.js'
 import {atlasMark,atlasTown} from './atlas-symbols.js'
 import {styles,schemes} from './map-colors.js'
 import {drawGrid,drawScale} from './print-scale.js'
@@ -196,16 +198,18 @@ function terrainMark(c,m,p,mono,masks){
       body([-9,-10,-7,-15,-1,-14,-5,-19,-1,-17,0,-14,5,-19,3,-15,8,-15,10,-11,4,-13,1,-13,5,-9,0,-12,-3,-9,-2,-13,-6,-12,-9,-10],tint,.8)
       break
     case 'cave':case 'crystals':case 'floating':
-    case 'ridge':case 'ice':case 'rock':case 'boulders':case 'mesa':case 'columns':
+    case 'ice':case 'rock':case 'boulders':case 'mesa':case 'columns':
       outcrop(c,m,p,mono,body,draw)
       break
     case 'deadwood':case 'flowers':case 'fungi':
       understory(c,m,p,mono,body,draw,pen,shape)
       break
-    case 'reeds':case 'bog':case 'grass':
-      draw([-9,0,-3,-.3,-4-3*r(9),-4-3*r(6),-1,-1,2*r(7)-1,-6-4*r(8),1,-1,4+2*r(10),-4-3*r(5),3,0,8,0],tint,.9,mono?ink:ink+'bd')
+    case 'reeds':case 'bog':case 'grass':{
+      const tuft=type==='grass'?draw:body
+      tuft([-9,0,-3,-.3,-4-3*r(9),-4-3*r(6),-1,-1,2*r(7)-1,-6-4*r(8),1,-1,4+2*r(10),-4-3*r(5),3,0,8,0],tint,.9,mono?ink:ink+'bd')
       if(type!=='grass')draw([-6,3,3,3,9,2],null,1,p.marsh)
       if(type==='bog')draw([-4,5,0,6,6,5],null,.72,p.marsh)
+    }
   }
   c.restore()
 }
@@ -270,59 +274,6 @@ function town(c,m,p){
     }
   }
   c.restore()
-}
-
-function routes(c,m,p,mono,masks,probe){
-  if(m.lava.length){
-    c.save();clipLand(c,m)
-    const bands=[[p.ink,6],[mono?p.paper:p.lava,3]]
-    for(const flow of m.lava)masks.lava(c,flow,bands)
-    c.restore()
-  }
-  for(const ring of m.lakes){
-    c.beginPath();trace(c,ring,true)
-    if(ring[0]?.pond&&!mono&&!probe)stroke(c,p.paper+'a8',4)
-    c.fillStyle=probe?p.lake:mono?p.paper:mix(p.lake,p.paper,.35);c.fill();stroke(c,p.ink,mono?2.4:1.2)
-    if(mono)pen.lake(c,ring,p)
-  }
-  c.save()
-  c.beginPath()
-  for(const ring of m.sea)trace(c,ring,true)
-  c.clip('evenodd')
-  const bands=probe?[[p.river,1.8]]:mono?[[p.paper,2.4],[p.ink,0],[p.paper,-3.2]]:
-    [[p.paper,1.8],[p.river,0],[mix(p.river,p.paper,.56),-2.5]]
-  const reaches=m.rivers.flatMap(({a,b,size})=>
-    masks.behind(a,b,size/2+1.2).map(part=>({...part,size})))
-  for(const [color,extra] of bands){
-    for(const {a,b,size,cover} of reaches){
-      if(extra<0&&size<(mono?5:4))continue
-      const w=extra<0&&!mono?size*.34:size+extra
-      c.save();masks.clip(c,cover)
-      line(c,[a.x,a.y,b.x,b.y],color,w)
-      c.restore()
-    }
-  }
-  c.restore()
-  for(const {points,kind,size} of m.roads){
-    if(probe){masks.paint(c,points,[[p.road,size+2.3]]);continue}
-    const dash=kind==='stone'?null:kind==='trail'?[1,5]:[size*1.62,size*1.25]
-    const bands=[[p.paper,size+2.3],[p.road,mono?size*.79:size,dash]]
-    if(kind==='stone')bands.push([p.paper,size*.47])
-    masks.paint(c,points,bands)
-  }
-  for(const [a,b] of m.bridges){
-    if(!a.visible||!b.visible)continue
-    const k=clamp(a.scale*.13,6,23),d=Math.hypot(b.y-a.y,b.x-a.x)
-    for(const part of masks.behind(a,b,k*.5+1)){
-      c.save();masks.clip(c,part.cover)
-      c.translate(a.x,a.y);c.rotate(Math.atan2(b.y-a.y,b.x-a.x))
-      const start=Math.hypot(part.a.x-a.x,part.a.y-a.y),end=Math.hypot(part.b.x-a.x,part.b.y-a.y)
-      line(c,[start,0,end,0],probe?p.bridge:p.paper,k)
-      for(const y of [-k*.5,k*.5])line(c,[start,y,end,y],p.bridge,1.4)
-      for(let i=1;i<end;i+=Math.max(3,d/14))if(i>=start)line(c,[i,-k*.5,i,k*.5],p.bridge,.7)
-      c.restore()
-    }
-  }
 }
 
 function border(c,{width:w,height:h,north},p,style){
@@ -432,32 +383,31 @@ export function illustrate(canvas,m,p,{labels=true,frame=true,clouds=true,style=
 // The preview and the region picker share draw order, masks and placement.
 export function artwork(c,m,p,{labels,frame,clouds=true,style,grid,scale},mono,atlas,probe){
   const layout=shoreLayout(m)
+  for(const ring of m.lakes){
+    c.beginPath();trace(c,ring,true)
+    if(ring[0]?.pond&&!mono&&!probe)stroke(c,p.paper+'a8',4)
+    c.fillStyle=probe?p.lake:mono?p.paper:mix(p.lake,p.paper,.35);c.fill();stroke(c,p.ink,mono?2.4:1.2)
+    if(mono)pen.lake(c,ring,p)
+  }
+  bedInk(c,m,p,mono,probe)
   seaLines(c,m,p,mono,probe)
   if(clouds)drawClouds(c,m,p,mono,probe,frame)
   for(const mark of m.marks)if(mark.type==='iceberg')terrainMark(c,mark,probe?.stamp(mark)??p,mono)
   c.save()
   clipLand(c,m)
-  if(!atlas)for(const chain of m.ridges){
+  for(const chain of m.ridges??[]){
     c.beginPath();trace(c,chain);stroke(c,p.ink+'8a',1.6)
   }
   const masks=routeMasks(m)
+  if(style==='hexcrawl')hexTerrain(c,m,p,masks)
   // Ground marks share the shoreline clip. Draw cuts over surface texture
   // and below upright objects, without occluding routes across the floor.
   const ground=[],cuts=[],upright=[]
   for(const mark of m.marks){
-    if(probe&&!probe.near(mark))continue
+    if(mark.hidden||probe&&!probe.near(mark))continue
     if(mark.type==='crater'||mark.type==='ravine')cuts.push(mark)
     else if(['glacier','snowdrift','seaIce'].includes(mark.type))ground.push(mark)
-    else if(mark.type!=='iceberg')upright.push(layout.relief(mark))
-  }
-  for(const mark of ground)terrainMark(c,mark,probe?.stamp(mark)??p,mono,masks)
-  for(const mark of cuts)groundCut(c,mark,probe?.stamp(mark)??p,mono)
-  lineInk(c,m.terrainLines,p,mono,probe)
-  for(const mark of upright){
-    const colors=probe?.stamp(mark)??p
-    if(atlas&&atlasMark(c,mark,colors,style,masks))continue
-    if(mono&&pen.landform(c,mark,p,masks))continue
-    terrainMark(c,mark,colors,mono,masks)
+    else if(mark.type!=='iceberg')upright.push(mark.type==='ridge'?mark:layout.relief(mark))
   }
   for(const {shape,orchard} of m.fieldsOnMap){
     c.save();c.beginPath();trace(c,shape,true)
@@ -472,14 +422,32 @@ export function artwork(c,m,p,{labels,frame,clouds=true,style,grid,scale},mono,a
       line(c,[x,y,x+d,y+d],p.ink+'88',orchard?2:.65)
     c.restore()
   }
+  for(const mark of ground)terrainMark(c,mark,probe?.stamp(mark)??p,mono,masks)
+  for(const mark of cuts)groundCut(c,mark,probe?.stamp(mark)??p,mono)
+  const layers=lineLayers(m.terrainLines)
+  if(layers.length){
+    for(const layer of layers)upright.push(layer)
+    upright.sort((a,b)=>a.front-b.front)
+  }
+  for(const mark of upright){
+    if(mark.band){lineInk(c,[mark.band],p,mono,probe);continue}
+    const colors=probe?.stamp(mark)??p
+    if(mark.type==='ridge'){ridgeInk(c,mark,colors,mono,masks);continue}
+    if(atlas&&atlasMark(c,mark,colors,style,masks))continue
+    if(mono&&pen.landform(c,mark,p,masks))continue
+    terrainMark(c,mark,colors,mono,masks)
+  }
   c.restore()
   if(grid)drawGrid(c,m,p,!!probe)
   routes(c,m,p,mono,masks,probe)
   if(m.places.length){
     c.save();clipLand(c,m)
-    for(const place of m.places){
+    for(const place of [...m.places].sort((a,b)=>a.front-b.front)){
       const {x,y,scale}=layout.settlement(place,style)
-      c.save();c.translate(x,y);c.scale(scale,scale)
+      const anchor={x,y,front:place.front}
+      c.save()
+      masks.clip(c,masks.behind(anchor,anchor,place.size*scale*2.1)[0].cover)
+      c.translate(x,y);c.scale(scale,scale)
       const local={...place,x:0,y:0}
       if(!atlas||!atlasTown(c,local,p,style))town(c,local,p)
       c.restore()

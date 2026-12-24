@@ -117,25 +117,36 @@ export function openWater(c,m,p,style){
   }
 }
 
-function hexTerrain(c,m,p){
+export function hexTerrain(c,m,p,masks){
   for(const tile of m.hexes??[]){
     const {ring,shade,trees,relief,x,y,scale}=tile
-    const tint=mix(p.land,p[shade],shade==='stone'?.36:.64)
-    c.beginPath();trace(c,ring,true);c.fillStyle=tint;c.fill();stroke(c,tint,.85)
-    if(tile.volcano)continue
+    c.beginPath();trace(c,ring,true)
+    if(!masks){
+      const tint=mix(p.land,p[shade],shade==='stone'?.36:.64)
+      c.fillStyle=tint;c.fill();stroke(c,tint,.85)
+      continue
+    }
+    if(tile.volcano||tile.cut)continue
     c.save();c.clip();c.translate(x,y)
-    const k=Math.min(4,scale/30)
+    // Fit the symbol to the foreshortened hex as well as its width.
+    const k=Math.min(4,scale/30,Math.max(...ring.map(q=>Math.abs(q.y-y)))/26)
+    if(!(k>0)){c.restore();continue}
+    const mark={x,y,front:tile.front,size:38*k,ridge:true}
     c.scale(k,k)
     const pen=clamp(1.4/k,1,2)
     if(relief==='stone'){
       for(const [u,v,d] of [[0,4,17],[-10,10,10],[9,11,11]]){
-        line(c,[u-d,v,u,v-d*1.38,u+d,v,u-d,v],p.ink,pen,p.stone)
+        const outline=[u-d,v,u,v-d*1.38,u+d,v,u-d,v]
+        masks.add(c,mark,outline)
+        line(c,outline,p.ink,pen,p.stone)
         line(c,[u-d,v,u,v-d*1.38,u-.2*d,v-.53*d,u+.15*d,v],null,0,p.paper)
         line(c,[u-d*.4,v-d*.85,u,v-d*1.38,u+d*.4,v-d*.85,u+.08*d,v-d*.96,u-d*.15,v-d*.72],null,0,p.snow)
       }
     }else if(relief==='hill'){
       for(const [u,v] of [[0,0],[-8,9],[9,10]]){
-        c.beginPath();c.moveTo(u-11,v);c.quadraticCurveTo(u,v-20,u+11,v)
+        const arch=ctx=>{ctx.moveTo(u-11,v);ctx.quadraticCurveTo(u,v-20,u+11,v)}
+        masks.add(c,mark,arch)
+        c.beginPath();arch(c)
         c.fillStyle=p.hill;c.fill();stroke(c,p.ink,pen)
       }
     }else if(shade==='marsh'){
@@ -148,7 +159,9 @@ function hexTerrain(c,m,p){
     }
     if(trees)for(const [u,v] of (relief?[[-13,13],[11,14]]:[[0,0],[-9,12],[9,12]])){
       line(c,[u,v-5,u,v+4],p.ink,pen*1.6)
-      line(c,[u-8,v,u,v-16,u+8,v,u-8,v],p.ink,pen,p.forest)
+      const outline=[u-8,v,u,v-16,u+8,v,u-8,v]
+      masks.add(c,mark,outline)
+      line(c,outline,p.ink,pen,p.forest)
       line(c,[u-4,v-3,u,v-12],p.paper,pen*.7)
     }
     c.restore()

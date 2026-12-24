@@ -7,7 +7,9 @@ function summit(c,m,p,style,masks){
   const r=i=>rand(s,i,136)
   if(style==='survey'&&!vent){
     const k=clamp(size*.09,2.4,6)
-    line(c,[-k,-rise+k,k,-rise+k,0,-rise-k,-k,-rise+k],p.stone,1.4,p.paper)
+    const outline=[-k,-rise+k,k,-rise+k,0,-rise-k,-k,-rise+k]
+    masks.add(c,m,outline)
+    line(c,outline,p.stone,1.4,p.paper)
     oval(c,0,-rise+k*.26,k*.29,k*.29,p.ink)
     return
   }
@@ -26,11 +28,16 @@ function summit(c,m,p,style,masks){
     right.push(mid+radius,-2*i)
   }
   const ridge=[tip,-24,tip+1,-19,tip-.7,-16,tip+4,-8,tip+3,-7,8,0]
+  // Meet the foothills with a broken edge. The same contour closes the
+  // face, its shadow and its occlusion mask.
+  const foot=[-14,-.45-r(43),-8,-.33,1,-1.5*r(44),8,0,12,-.6-r(45),16,-.35]
   const slope=[...right]
   for(let i=left.length-2;i>=0;i-=2)slope.push(left[i],left[i+1])
-  masks.add(c,m,slope,vent?{x:m.x+tip*w/20,y:m.y-h}:null)
+  masks.add(c,m,[...slope,...foot],vent?{x:m.x+tip*w/20,y:m.y-h}:null)
   const block=style==='woodcut',gold=style==='illuminated',night=style==='moonlight'
   const face=mix(p.land,p.stone,night?.18:gold?.36:.26)
+  c.save()
+  line(c,[...slope,...foot]);c.clip()
   if(crag){
     const g=c.createLinearGradient(0,-24,0,0)
     g.addColorStop(0,snow?p.snow:p.stone);g.addColorStop(.37,p.stone+'d8');g.addColorStop(1,p.paper+'24')
@@ -55,10 +62,11 @@ function summit(c,m,p,style,masks){
     if(snow||rounded||gold){
       line(c,[...left.slice(16),right[24],-24,right[16],-16,tip+3,-18,tip,-14,tip-3,-17,left[16],-16],p.ink,.55*pen,snow?p.snow:p.paper)
     }
-    line(c,slope,p.ink,pen*(block?1.5:rounded?1.32:.93))
     if(night)line(c,ridge,p.ink,.62*pen)
-    if(gold)line(c,[-21,0,0,1,21,0],p.ink,.84*pen,p.sand)
   }
+  c.restore()
+  if(!crag)line(c,slope,p.ink,pen*(block?1.5:rounded?1.32:.93))
+  if(gold)line(c,[-20,0,...foot,20,0],p.ink,.84*pen)
   if(vent){
     oval(c,tip,-24,lip,1.4,cap,p.ink,pen)
     line(c,[tip,-26,tip+3,-29,tip-1,-31,tip+2,-35],p.ink,pen*1.3)
@@ -72,6 +80,7 @@ function grove(c,m,p,style,masks){
   c.scale(k,k)
   const tint=mix(p.forest,p.grass,r(5)*.36)
   if(style==='survey'){
+    masks.add(c,m,pine?[-3,1,0,-4,3,1]:ctx=>ctx.ellipse(0,0,2.5,2.5,0,0,Math.PI*2))
     if(pine)line(c,[-3,1,0,-4,3,1],p.forest,pen)
     else oval(c,0,0,2.5,2.5,p.forest+'95')
     return
@@ -117,7 +126,7 @@ function hill(c,m,p,style,masks){
   const h=6+rand(s,7,92)*5,b=style==='brush'?16:11,pen=clamp(26/size,.5,1.6)
   const fill=m.snow?p.snow:m.type==='drifts'?p.sand:p.hill
   const arch=ctx=>{ctx.moveTo(-b,0);ctx.bezierCurveTo(-b*.53,-h*1.3,b*.64,-h*1.3,b,0)}
-  if(style!=='brush')masks.add(c,m,arch)
+  masks.add(c,m,arch)
   c.beginPath();arch(c)
   c.fillStyle=style==='woodcut'?p.paper:mix(fill,p.land,.35);c.fill()
   stroke(c,style==='brush'?fill:p.ink,pen*(style==='storybook'?1.6:1))
@@ -130,8 +139,8 @@ function hill(c,m,p,style,masks){
 export function atlasMark(c,m,p,style,masks){
   const tree=['oak','pine','thicket'].includes(m.type)
   const mound=m.type==='hill'||m.type==='drifts'
-  if(style==='hexcrawl'&&(tree||m.type==='hill'||m.type==='peak'||m.type==='grass'))return true
-  if(style==='survey'&&(m.type==='hill'||m.type==='grass'))return true
+  if(style==='hexcrawl'&&!m.painted&&(tree||m.type==='hill'||m.type==='peak'||m.type==='grass'))return true
+  if(style==='survey'&&(m.type==='hill'&&!m.painted||m.type==='grass'))return true
   if(!m.rise&&!tree&&!mound)return false
   c.save();c.translate(m.x,m.y)
   if(m.rise)summit(c,m,p,style,masks)
