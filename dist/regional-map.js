@@ -87,6 +87,46 @@ export function contours(n,values,level,project,height=0,cells,pond){
   return rings
 }
 
+// A printed summit may be smaller than the terrain or shifted inland.
+// Test the actual slope as well as the symbol masks, once per camera view.
+function lavaLines({land,cam},project,step,highest){
+  const eye=cam.position,spacing=step/4
+  function hidden(x,z,h){
+    const dx=eye.x-x,dz=eye.z-z,dy=eye.y-h
+    const stride=spacing/Math.hypot(dx,dz)
+    for(let t=stride;t<1;t+=stride){
+      const u=x+t*dx,v=z+t*dz,y=h+t*dy
+      if(Math.max(Math.abs(u),Math.abs(v))>=span/2||dy>0&&y>highest+step)break
+      if(land.elevation(u,v)>y)return true
+    }
+    return false
+  }
+  return land.flows.map(flow=>{
+    const points=[],source=flow[0]
+    // Follow the molten surface over the caldera, including the longer
+    // first segment from its center to the lip. Leave gaps behind ridges.
+    for(let i=1;i<flow.length;i++){
+      const a=flow[i-1],b=flow[i],dx=b.x-a.x,dz=b.z-a.z
+      const count=Math.max(1,Math.ceil(Math.hypot(dx,dz)/spacing))
+      for(let j=i===1?0:1;j<=count;j++){
+        const x=a.x+dx*j/count,z=a.z+dz*j/count
+        const h=Math.max(land.elevation(x,z),a.level??-Infinity)+.012
+        const p=project(x,z,h)
+        if(p.visible&&hidden(x,z,h))p.visible=false
+        // The illustrator may fit the vent farther inland. Blend back
+        // to true map positions by the foot of the cone.
+        if(source.level!==undefined){
+          const distance=Math.hypot(x-source.x,z-source.z)
+          p.cone=clamp(Math.min((h-.36)/Math.max(.01,source.level-.36),1.5-distance))
+          if(!points.length)p.vent=source.x+','+source.z
+        }
+        points.push(p)
+      }
+    }
+    return points
+  })
+}
+
 export function regionalMap(world,view){
   const {land}=view
   land.finishPending()
@@ -122,11 +162,13 @@ export function regionalMap(world,view){
   function mark(type,p,size,s,extra){
     if(within(p,size*2))marks.push({...p,type,size,s,...extra})
   }
+  let highest=0
   // Sample the same continuous canopy and climate fields as the editor.
   // Displace candidates inside their grid square so rows never form.
   for(let j=1;j<n;j++)for(let i=1;i<n;i++){
     const k=i+j*(n+1),h=fields.base[k]
     if(h<.025||fields.pond?.[k])continue
+    highest=Math.max(highest,h)
     const x=(i-n/2)*step,z=(j-n/2)*step
     const a=project(x,z,h)
     if(!within(a,Math.min(a.scale*1.2,450)))continue
@@ -159,7 +201,8 @@ export function regionalMap(world,view){
     // Anchor the ink summit near its projected crest. At low viewing
     // angles extend the slopes down to the same foot as the terrain.
     const rise=Math.max(size*(.7+.27*rand(s,7,seed)),base.y-top.y+size*.15)
-    mark(type,{...top,y:top.y+rise-size*.12},size,s,{rise,anchor:project(x,z),snow:snowy||h>1.72})
+    const vent=type==='volcano'?x+','+z:undefined
+    mark(type,{...top,y:top.y+rise-size*.12},size,s,{rise,anchor:project(x,z),snow:snowy||h>1.72,vent})
   }
   // Small islets can fall between wash samples. Center a small wash and
   // one scale-limited symbol inside the projected shoreline.
@@ -287,7 +330,7 @@ export function regionalMap(world,view){
       mark(type,p,clamp(size*p.scale,10,124),Math.round(x*1789+z*137))
     }
   }
-  const rivers=[],roads=[],bridges=[],lava=[]
+  const rivers=[],roads=[],bridges=[]
   function line(samples){
     return samples.map(({x,z,width})=>({...ground(x,z),width}))
   }
@@ -306,7 +349,7 @@ export function regionalMap(world,view){
     const points=line(samples),p=points.find(a=>within(a,150))
     if(p)roads.push({points,kind,size:clamp(w*p.scale*.91,2.65,13)})
   }
-  for(const flow of land.flows)lava.push(line(flow))
+  const lava=lavaLines(view,project,step,highest)
   for(const {x,z,angle,len} of land.bridges){
     const u=Math.sin(angle)*len/2,v=Math.cos(angle)*len/2
     bridges.push([ground(x-u,z-v),ground(x+u,z+v)])

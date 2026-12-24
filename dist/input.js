@@ -196,6 +196,7 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
     if(e.key==='Escape'){finish(true);overlay.clear();menus();return}
     if(session.drag)return
     if(e.ctrlKey||e.metaKey){
+      if(e.key.toLowerCase()==='s'){e.preventDefault();if(!e.repeat)$('browserMaps').click()}
       if(e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
       if(e.key.toLowerCase()==='y'){e.preventDefault();$('redo').click()}
       return

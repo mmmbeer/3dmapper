@@ -46,7 +46,7 @@ export function mapStore(session,mode,view,overlay,select){
   }
   function saveStatus(saved){
     const status=$('saved')
-    status.title=status.lastElementChild.textContent=saved?'Saved locally':'Unsaved'
+    status.title=status.lastElementChild.textContent=saved?'Draft autosaved':'Unsaved'
     status.classList.toggle('unsaved',!saved)
   }
   function save(current=snapshot()){
@@ -55,7 +55,7 @@ export function mapStore(session,mode,view,overlay,select){
       localStorage.setItem(storeKey,current)
       saveStatus(true)
       try{sessionStorage.setItem(historyKey,edits.pack(current))}catch{}
-    }catch{saveStatus(false);toast('Storage unavailable. Export a map file to save.')}
+    }catch{saveStatus(false);toast('Draft not saved. Save a browser copy or export a map file.')}
   }
   function commit(before,current=snapshot()){
     if(edits.commit(before,current))save(current)

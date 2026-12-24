@@ -1,3 +1,4 @@
+import {showMapLibrary} from './map-library.js'
 import {hasScans} from './optional-corals.js'
 import {birds} from './optional-birds.js'
 import {sunPanel,bindSun} from './sun-panel.js'
@@ -95,6 +96,7 @@ export function bindFiles(session,view,store,canvas,select){
   })
   $('close').onclick=()=>$('dialog').close()
   const nameField='<label>Map name<input id="mapName" required maxlength="50" pattern=".*\\S.*" autofocus></label>'
+  $('browserMaps').onclick=()=>showMapLibrary(session,store)
   $('rename').onclick=()=>{
     modal('Rename map',nameField,'Save',()=>{const prev=store.snapshot();session.map.name=$('mapName').value.trim();store.commit(prev)})
     $('mapName').value=session.map.name;$('mapName').select()
@@ -118,7 +120,7 @@ export function bindFiles(session,view,store,canvas,select){
   $('sunButton').onclick=()=>openSettings(true)
   $('mapSettings').onclick=()=>openSettings()
   $('scale').onclick=()=>openSettings()
-  const replaceHint='<p>This replaces the current map in this browser. Export a map file first to keep a separate copy.</p>'
+  const replaceHint='<p>This replaces your current draft. Use Browser maps to save a copy first.</p>'
   $('new').onclick=()=>{
     const seed=Math.floor(Math.random()*1000000)
     let next=generate(seed,'blank')
@@ -168,6 +170,7 @@ export function bindFiles(session,view,store,canvas,select){
       <dt>Toggle grid</dt><dd>G</dd>
       <dt>Reset view</dt><dd>F</dd>
       <dt>Cancel stroke</dt><dd>Esc</dd>
+      <dt>Browser maps</dt><dd>Ctrl or ⌘ + S</dd>
       <dt>Undo</dt><dd>Ctrl or ⌘ + Z</dd>
       <dt>Redo</dt><dd>Ctrl or ⌘ + Shift + Z</dd>
     </dl>
@@ -215,7 +218,7 @@ export function bindFiles(session,view,store,canvas,select){
     ])}
     ${section('Touch and files',[
       ['hand','Move','Drag to tilt or rotate. Use two fingers to pan, pinch or twist.'],
-      ['save','Local save','This browser keeps your latest map. Use the map name menu to open a file.'],
+      ['save','Browser maps','Your draft autosaves as you edit. Select the map name, then Browser maps to save, open or delete named copies. Use a new name for another copy or the same name to replace it. Copies stay in this browser profile on this site. Export a file to keep a backup.'],
       ['download','Export','Choose Editable map for JSON, Map image for a 3D view or Hand-drawn map for a regional illustration. Choose a map style in the preview. Topographic survey traces terrain elevations. Classic hexcrawl pairs well with Top down and Hex grid. Each color style remembers its scheme. Editing a scheme updates all styles that use it. Select a feature under Edit color, then pick a swatch or enter a hex value. Original swatches stay available alongside colors you add. Set the PNG width and height in pixels. Top down looks straight at the map. North up rotates the view without changing its tilt. Fit to dimensions frames all land, including distant islands. Drag the preview or the center of the axis gizmo to pan. Drag the outer ring to rotate and Y to tilt. Click X for east, Y for overhead or Z for south. Shift-drag on the map to orbit. Scroll or pinch to zoom. The simplified preview updates in full detail when you finish. Reset view restores the editor camera and keeps your export settings. The editor view stays unchanged. In both PNG exports, water and the optional hex grid extend to the image edges. The distance scale uses the center of the view.']
     ])}
     ${hasScans?`<details class="birdCredits"><summary>Coral model credits</summary>

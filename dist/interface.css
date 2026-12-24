@@ -406,3 +406,31 @@ dialog:has(#sunPanel:not([hidden])):not(:has(#mapName))::backdrop{
   .lineSetting small{padding:0 3px}
   .lineTiles button{flex-basis:99px}
 }
+
+/* Named map copies */
+@media(max-height:360px){#files{max-height:calc(100dvh - var(--head) - 20px);overflow-y:auto}}
+dialog.panel:has(#mapLibrary){width:min(92vw,490px)}
+#form:has(#mapLibrary) #accept{display:none}
+#libraryPanel{margin:0;padding:0;min-width:0;border:0}
+#mapLibrary :is(p,label){display:block;margin:0}
+#mapLibrary .copyRow,#copyList li,#copyPrompt:not([hidden]){display:flex;align-items:center;gap:8px}
+#mapLibrary .copyRow{margin:6px 0 10px}
+#mapLibrary input{margin:0;min-width:0;font-size:1rem}
+#mapLibrary .primary{width:auto;margin:0;flex:none;padding-inline:16px}
+#mapLibrary h3{font-size:.9375rem;margin:20px 0 6px}
+#copyList{list-style:none;padding:0;margin:0;max-height:36dvh;overflow:auto;overscroll-behavior:contain}
+#copyList li{padding:10px 3px;border-top:1px solid var(--line);color:var(--muted);gap:4px}
+#copyList li div{flex:1;min-width:0}
+#copyList strong{color:var(--ink);overflow-wrap:anywhere}
+#copyList time{display:block;margin-top:4px;font-size:.8125rem}
+#copyList button{color:#ffd19b}
+#copyList .deleteCopy{color:#ffb6a6}
+#copyList button:hover{color:white}
+#mapLibrary .libraryHint{border-top:1px solid var(--line);padding-top:12px;font-size:.8125rem}
+#copyPrompt{flex-wrap:wrap;justify-content:flex-end}
+#copyPrompt p{width:100%;color:inherit;margin-bottom:12px;overflow-wrap:anywhere}
+#libraryStatus:not(:empty){margin-top:12px;line-height:1.5;color:#ffd19b;overflow-wrap:anywhere}
+@media(max-width:440px){
+  #copyList li{flex-wrap:wrap;justify-content:flex-end}
+  #copyList li div{flex-basis:100%}
+}
