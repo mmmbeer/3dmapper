@@ -1,5 +1,22 @@
 # Hexgrove performance review
 
+## Forest brushes at river crossings
+
+The alpine forest brush combines a mountain and a removable canopy. The mountain uses the same ridge solver as neighboring peaks. Newly generated maps use this combination too. Loading a saved snow forest keeps its original elevation. Repaint it with Alpine forest to raise it.
+
+When a crossing moves or a lake changes, the worker keeps distant trees. It checks the old and new lake and bridge footprints, changed terrain and graded roads, and blocks of pixels where route clearance changed. Road and settlement reuse still requires a matching surface. A brush that touches no old or new mountain reuses the ridge graph. Ridge edits update the area within reach of each added or removed segment, including branches that change away from the stroke.
+
+Run `node benchmark-forests.mjs /path/to/v131` with Node 24. The test paints a single hex near two roads, a river, a lake and a mountain range on a forested island. It alternates version order, restores the starting hex between edits, discards two warmups and measures ten placements per brush. Version 131 painted alpine forest as flat snow, so the comparison uses the equivalent mountain and forest layers submitted together in one update.
+
+| Brush | Median ready time before | Median ready time after | Preview before | Preview after | Terrain vertices sent before and after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Taiga | 359.8 ms | 188.8 ms | 10.0 ms | 8.7 ms | 1,221 to 1,221 |
+| Wooded mountain | 338.5 ms | 196.9 ms | 24.5 ms | 18.6 ms | 5,561 to 3,459 |
+
+The recorded timings use a private landscape pack. If either checkout lacks that pack, the benchmark uses procedural scenery for both runs. The preview measures the initial terrain patch. Ready time includes the final road, water and scenery updates. The worker fixture uses a synthetic route canvas and excludes GPU rendering, browser readback and storage. Host load varies. In the final paired run, the full update took 48% less time for taiga and 42% less time for the wooded mountain.
+
+The benchmark compares heights, bridges, channels, lake records and settlement plans after each change. Run `node --test generation.test.mjs ranges.test.mjs incremental-routes.test.mjs route-atlas.test.mjs` to check placement against clean generation, the shared crest, undo, shifted mask crops and separated edits.
+
 ## Local watershed updates in version 118
 
 An inland elevation edit invalidates the changed vertices and every upstream vertex whose old escape route passes through them. The worker starts a priority flood at the intact boundary. If a lower outlet improves drainage beyond the old catchment, the search follows it until no better route remains. It rebuilds affected depressions in grid order and checks lake capacity and river paths again. It sends the renderer only the changed flood entries and basin records when both sides have the same prior snapshot.

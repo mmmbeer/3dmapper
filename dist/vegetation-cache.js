@@ -1,3 +1,4 @@
+import {changedClearance} from './route-mask.js'
 import {center} from './world.js'
 // Keep one completed vegetation pass. Each forest bin and each hex has a
 // deterministic random stream. Revisit in original order to preserve the
@@ -29,16 +30,19 @@ export function vegetationCache(){
   function affected(changed,x,z){
     return Math.abs(x)>=32||Math.abs(z)>=32||changed?.[Math.floor((x+32)*2)+128*Math.floor((z+32)*2)]
   }
-  // The base height comparison misses fine road surfaces. Include both
-  // footprints so removing a cut also restores the plants along its verge.
-  function surface(old,next,box){
+  function crossings(bridges,lakes,field){
+    for(const {x,z,len,width} of bridges)mark(x,z,1.7+Math.hypot(len,width)/2)
+    for(const lake of lakes??[])for(const k of lake.cells)mark(...field.point(k),1.7+field.step/2)
+  }
+  // Compare fine road surfaces separately from the coarse terrain.
+  function surface(old,next,changes){
     compareZones=true
     function markTile(k,n){
       const step=64/n
       mark((k%n+.5)*step-32,(Math.floor(k/n)+.5)*step-32,1.5+step)
     }
     const before=old.patch,after=next.patch
-    if(before===after&&!box)return
+    if(before===after&&old.pixels===next.pixels)return
     if(before)for(const k of before.cache.keys())if(!after?.cache.has(k))markTile(k,before.n)
     if(after)for(const [k,start] of after.cache){
       const prior=before?.cache.get(k)
@@ -54,10 +58,9 @@ export function vegetationCache(){
     }
     const a=old.pixels,b=next.pixels
     if(a&&b&&a.scale!==b.scale){entries.clear();return}
-    if(box){
-      const {left,top,width,height}=box,scale=(a??b).scale
-      mark((left+width/2)/scale-32,(top+height/2)/scale-32,1.7+Math.max(width,height)/(2*scale))
-    }
+    // The accepted renderer and worker share the prior mask. Reuse the
+    // upload bounds. Null means identical pixels, undefined means unknown.
+    if(changes!==null)changedClearance(a,b,(x,z,r)=>mark(x,z,1.7+r),changes)
   }
   function exclusions(a,b){
     // The clearance sets use coordinates rounded to sevenths. Compare
@@ -95,5 +98,5 @@ export function vegetationCache(){
     }
     return visit
   }
-  return {begin,invalidate,surface}
+  return {begin,invalidate,surface,crossings}
 }

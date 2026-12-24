@@ -17,6 +17,9 @@ const legacy={
   8:[0,{forest:true,relief:2}],9:[4,{relief:2}],10:[5,{forest:true}],
   14:[4,{oasis:true}]
 }
+// Newly painted alpine forest joins the range as a full mountain. Keep
+// the snow-and-forest interpretation of legacy cells when editing old maps.
+const composites={...legacy,10:[3,{forest:true}]}
 export function layers(w,k){
   const id=w.cells?.[k]??7
   if(id===11&&!w.features?.[k])return [11,{forest:true}]
@@ -63,7 +66,7 @@ export function rerollFeature(w,k,id,index){
 export function splitGenerated(w){
   for(const [k,id] of Object.entries(w.cells)){
     if([11,25,26].includes(id))store(w,k,id,{forest:true})
-    else if(legacy[id])store(w,k,legacy[id][0],{...legacy[id][1]})
+    else if(composites[id])store(w,k,composites[id][0],{...composites[id][1]})
   }
   return w
 }
@@ -150,8 +153,8 @@ function changeLayer(w,k,id,remove,category,index){
   if(category==='Land'&&id===1&&(base===3||base===32||old.relief===3||old.peaks)){
     return changeLayer(w,k,id,false,'Features',index)
   }
-  if(category==='Land'&&legacy[id]&&id!==14){
-    const [soil,cover]=legacy[id]
+  if(category==='Land'&&composites[id]&&id!==14){
+    const [soil,cover]=composites[id]
     const next={...f,...cover}
     delete next.oasis;delete next.pools
     if(cover.forest){delete next.groves;delete next.gaps}

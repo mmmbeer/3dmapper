@@ -96,7 +96,7 @@ export function generationClient(events,fallback){
     status(true)
     stage=mask?'layout':'places'
     const data={type:'places',rural:world.rural,moves:world.moves,models}
-    if(mask)data.surface={pixels:mask.pixels,now:Date.now()}
+    if(mask)data.surface={pixels:mask.pixels,changes:mask.changes,now:Date.now()}
     queue.run(data,result=>{
       result.plan.rural.forEach((f,i)=>{f.item=world.rural[result.items[i]]})
       complete(result,data.models,accept)

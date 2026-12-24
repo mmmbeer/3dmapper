@@ -483,3 +483,19 @@ test('A river-fed lake preserves distant district work until its shoreline chang
   assert.equal(land.lakes.length,1)
   compare(land,copy)
 })
+
+test('Taiga, wooded mountain and undo at a river crossing match clean terrain, roads and scenery',async t=>{
+  const {forestCrossing}=await import('./forest-crossing.mjs')
+  const {land,run}=setup(t),initial=forestCrossing()
+  await run(()=>land.rebuild(initial))
+  const {bridges,lakes}=land
+  assert(bridges.length&&lakes.length)
+  for(const id of [25,0,10,0]){
+    const w=structuredClone(initial)
+    if(id)assert(paintCell(w,'0,0',editCell(w,'0,0',id,false,'Land')))
+    await run(()=>{land.brushGround(w);land.paths(w.paths)})
+    if(id===25)assert.notDeepEqual(land.lakes,lakes)
+    if(id===10)assert.notDeepEqual(land.bridges,bridges)
+    compare(land,w)
+  }
+})

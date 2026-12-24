@@ -24,12 +24,12 @@ import {regionProposal} from './regions.js'
 import {ruralProposal} from './rural.js'
 import {canMove} from './landmarks.js'
 import {generationClient} from './generation-client.js'
-import {solveRoutes,restoreRoutes,roadHeight,pondMask,sampleGrid,pondSampler} from './generation-core.js'
+import {seedHeadwaters,solveRoutes,restoreRoutes,roadHeight,pondMask,sampleGrid,pondSampler} from './generation-core.js'
 import * as T from './lib/three.module.min.js'
-import {center,hex,span,gridExtent,root} from './world.js'
+import {hex,span,gridExtent,root} from './world.js'
 import {watershed,drawLakes} from './lakes.js'
 import {currents} from './currents.js'
-import {drainage,drawRivers,rivers} from './rivers.js'
+import {drainage,drawRivers} from './rivers.js'
 import {roadNetwork,roadPlanner,drawRoads} from './roads.js'
 import {onBridge} from './bridges.js'
 import {deposits,volcanicEffects} from './basalt.js'
@@ -209,38 +209,9 @@ export function terrain(scene,events){
     const points=trace(point,width)
     return springLines(points,width,water,(x,z)=>elevation(x,z,field),hydrology().ocean,world,ponds)
   }
-  // New islands start with a few well-separated headwaters. Commit them
-  // as editable paths only once, so deleting a river survives reloads.
   function seedRivers(w){
     ground(w)
-    const peaks=[]
-    for(const id of Object.keys(w.cells)){
-      const [x,z]=center(...id.split(',').map(Number))
-      const h=elevation(x,z,field)
-      if(h>.7)peaks.push({x,z,h})
-    }
-    const chosen=[]
-    let draws=[]
-    const roads=roadNetwork(w.paths)
-    let drainageWater=ponds(roads)
-    // Favor peaks with room for a long valley over isolated coastal peaks.
-    const sources=peaks.sort((a,b)=>b.h-a.h).slice(0,18)
-    for(const p of sources){
-      const path=hydrology().trace([p.x,p.z],[],drainageWater)
-      p.trace=path
-      p.score=p.h+Math.min(48,path?.length||0)*.075
-    }
-    for(const p of sources.sort((a,b)=>b.score-a.score)){
-      if(chosen.some(a=>Math.hypot(a.x-p.x,a.z-p.z)<3.4))continue
-      const width=chosen.length ? .28 : defaultRiver
-      const points=chosen.length?hydrology().trace([p.x,p.z],draws,drainageWater,width):p.trace
-      if(!points||points.length<12)continue
-      w.paths.push({type:'River',linear:true,points,width})
-      chosen.push(p)
-      if(chosen.length===4)break
-      drainageWater=ponds(roads)
-      draws=rivers(w.paths,(x,z)=>elevation(x,z,field),hydrology().ocean,w.seed,w.villages,drainageWater,w)
-    }
+    seedHeadwaters(w,(x,z)=>elevation(x,z,field),hydrology(),ponds)
   }
   let wet=new Float32Array(base.length)
   let vents=[],flows=[],delta,heat

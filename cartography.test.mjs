@@ -53,7 +53,7 @@ test('Every land brush supports editing, adjacent blending and incremental regen
   for(const [i,id] of landBrushes.entries()){
     const c=[i%7-3,Math.floor(i/7)-2],k=key(...c)
     assert(paintCell(w,k,editCell(w,k,id,false,'Land')))
-    assert.equal(landform(w,k),id)
+    assert.equal(landform(w,k),id===10?3:id)
     assert.equal(wooded(w,k),[1,8,10,11,25,26].includes(id))
     assert(editCell(w,k,id,false,'Land').same)
     edits.push(c)

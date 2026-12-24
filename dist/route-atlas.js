@@ -23,7 +23,20 @@ export function changedRoutes(a,b){
   const old=new Uint32Array(a.data.buffer,a.data.byteOffset,a.data.length/4)
   const next=new Uint32Array(b.data.buffer,b.data.byteOffset,b.data.length/4)
   let left=Infinity,right=-1,top=Infinity,bottom=-1
+  // Most inland edits keep the crop. Only the first and last changed
+  // pixel on each row can expand the upload rectangle.
+  const aligned=a.left===b.left&&a.top===b.top&&a.width===b.width&&a.height===b.height
   for(let y=box.top;y<box.top+box.height;y++){
+    if(aligned){
+      const row=(y-box.top)*box.width
+      let lo=0,hi=box.width-1
+      while(lo<=hi&&old[row+lo]===next[row+lo])lo++
+      if(lo>hi)continue
+      while(hi>lo&&old[row+hi]===next[row+hi])hi--
+      left=Math.min(left,box.left+lo);right=Math.max(right,box.left+hi)
+      top=Math.min(top,y);bottom=y
+      continue
+    }
     const i=(y-a.top)*a.width-a.left,j=(y-b.top)*b.width-b.left
     const endA=y>=a.top&&y<a.top+a.height?a.left+a.width:0
     const endB=y>=b.top&&y<b.top+b.height?b.left+b.width:0
@@ -102,7 +115,8 @@ export function routeAtlas(texture,ctx){
   function capture(mask){
     const {pixels}=mask
     image=mask.image
-    dirty=union(dirty,changedRoutes(base,pixels))
+    mask.changes=changedRoutes(base,pixels)??null
+    dirty=union(dirty,mask.changes)
     base=pixels
   }
   function commit(plan,channels,flows){

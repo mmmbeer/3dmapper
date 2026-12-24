@@ -6,12 +6,12 @@ import {schemes} from './map-colors.js'
 import {mix} from './landscape-symbols.js'
 import {clamp} from './world.js'
 
-export function prepareDraft(map,land){
-  const {fields,n,roads}=land.cartography()
+export function prepareDraft(map,land,shared={}){
+  const {fields,n,roads}=shared.data??land.cartography()
   const point=(x,z,h)=>({x,z,h,visible:true})
   const onGround=({x,z})=>point(x,z,land.elevation(x,z))
-  const coast=contours(n,fields.depthBelow,0,point)
-  const lakes=land.lakes.flatMap(l=>contours(n,fields.base,l.surface,point,l.surface,l.cells))
+  const coast=shared.coast??contours(n,fields.depthBelow,0,point)
+  const lakes=shared.lakes??land.lakes.flatMap(l=>contours(n,fields.base,l.surface,point,l.surface,l.cells))
   // Use the full shoreline and a coarser inland mesh. Drop alternate
   // vertices on long contours before projecting them in the drag loop.
   const step=n%2===0?2:1,count=n/step

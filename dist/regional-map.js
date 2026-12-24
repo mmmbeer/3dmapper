@@ -1,6 +1,7 @@
 import {footprints} from './brush-footprint.js'
 import {bedPlate} from './seabed-ink.js'
-import {terrainSight,routePlate} from './export-depth.js'
+import {cloudBanks} from './cloud-banks.js'
+import {sightBounds,terrainSight,routePlate} from './export-depth.js'
 import {linePlate} from './line-ink.js'
 import {reliefIndex} from './terrain-lines.js'
 import {cloudMarks} from './cloud-ink.js'
@@ -90,17 +91,58 @@ export function contours(n,values,level,project,height=0,cells,pond){
   return rings
 }
 
-export function regionalMap(world,view){
+// An open export dialog owns a fixed map. Retain its world-space data
+// and one projected view. Never retain a history of camera positions.
+export function plateCache(world,cache={}){
+  let previous,plate
+  return view=>{
+    const {land,cam,W,H}=view
+    if(previous&&(previous.land!==land||land.pending)){
+      for(const k of Object.keys(cache))delete cache[k]
+      previous=plate=undefined
+    }
+    if(previous&&W*previous.H===H*previous.W&&cam.near===previous.near&&cam.far===previous.far&&
+      cam.matrixWorldInverse.equals(previous.matrix)&&cam.projectionMatrix.equals(previous.projection))return plate
+    const next=regionalMap(world,view,cache)
+    if(plate?.fibre){
+      next.fibre=plate.fibre
+      next.grainKey=plate.grainKey
+    }
+    previous={land,W,H,near:cam.near,far:cam.far,matrix:cam.matrixWorldInverse.clone(),
+      projection:cam.projectionMatrix.clone()}
+    plate=next
+    return plate
+  }
+}
+
+const location=(x,z,h)=>({x,z,h,visible:true})
+function projected(rings,project){
+  const result=[]
+  for(const ring of rings){
+    const points=ring.map(({x,z,h,pond})=>{
+      const p=project(x,z,h)
+      if(pond)p.pond=true
+      return p
+    })
+    if(points.some(p=>p.visible))result.push(points)
+  }
+  return result
+}
+
+export function regionalMap(world,view,cache={}){
   const {land}=view
-  land.finishPending()
+  if(!cache.data)land.finishPending()
   const {project,width,height,north}=framing(view)
-  const {fields,vents,n,roads:strokes,islets=[],outcrops=[]}=land.cartography(),step=span/n
+  cache.data??=land.cartography()
+  const {fields,vents,n,roads:strokes,islets=[],outcrops=[]}=cache.data,step=span/n
   const ground=(x,z)=>project(x,z,land.elevation(x,z))
   // Raised ponds share the sea mesh but need a lake edge, not a beach.
   // Keep mouths that connect to open water in the shoreline contour.
   const sea=[]
-  const lakes=land.lakes.flatMap(l=>contours(n,fields.base,l.surface,project,l.surface,l.cells))
-  for(const ring of contours(n,fields.depthBelow,0,project,0,null,fields.pond)){
+  cache.lakes??=land.lakes.flatMap(l=>contours(n,fields.base,l.surface,location,l.surface,l.cells))
+  cache.coast??=contours(n,fields.depthBelow,0,location,0,null,fields.pond)
+  const lakes=projected(cache.lakes,project)
+  for(const ring of projected(cache.coast,project)){
     if(!ring.every(p=>p.pond)){sea.push(ring);continue}
     // Round the short steps of the terrain grid without moving the bank
     // outside the sampled polygon's local corners.
@@ -112,9 +154,10 @@ export function regionalMap(world,view){
   }
   const water=[],marks=[],places=[],labels=[],wash=[],fieldsOnMap=[],ridges=[]
   const within=(p,pad=0)=>p.visible&&p.x>=-pad&&p.y>=-pad&&p.x<=width+pad&&p.y<=height+pad
-  const hidden=terrainSight(view,fields.base,step)
+  cache.bounds??=sightBounds(land,fields.base,n)
+  const hidden=terrainSight(view,fields.base,step,cache.bounds)
   const terrainLines=linePlate(world,project,land,within,hidden)
-  const relief=reliefIndex(world.terrainLines,n)
+  const relief=cache.relief??=reliefIndex(world.terrainLines,n)
   function inCut(x,z){
     const k=Math.round((z+32)/step)*(n+1)+Math.round((x+32)/step)
     for(let p=relief?.get(k);p;p=p.next)if(p.d<(p.line.kind==='scarp'?.33:.88))return true
@@ -142,7 +185,9 @@ export function regionalMap(world,view){
       const spot=shade==='glacier'||shade==='snow'||shade==='ash'?project(x,z):a
       wash.push({...spot,shade,r:spot.scale*(.57+.47*s)})
     }
-    if(h<.095)continue
+    // Reject impossible tree and ground-detail candidates before
+    // querying the fine surface or the river mask.
+    if(h<.095||s>=.03&&(trees<=.14||h>=1.85||s>=trees*(spacing<1?.97:.83)))continue
     const px=x+.19*(v-.5),pz=z+.19*(rand(i,j,seed+35)-.5)
     const p=ground(px,pz)
     if(!within(p,65)||land.onRiver(px,pz))continue
@@ -187,15 +232,15 @@ export function regionalMap(world,view){
     mark('iceberg',p,clamp(p.scale*b.size*1.65,5,170),b.s,{shape:b.shape})
   }
   const seen=new Set()
-  for(const bin of rangeBins(world).values())for(const edge of bin.items){
+  for(const bin of (cache.ranges??=rangeBins(world)).values())for(const edge of bin.items){
     if(seen.has(edge))continue
     seen.add(edge)
     if(edge.secondary||(!edge.dx&&!edge.dz))continue
     const chain=[]
     for(let i=0;i<=12;i++){
       const t=i/12-.5,x=edge.x+t*edge.dx,z=edge.z+t*edge.dz
-      const p=ground(x,z)
-      if(inCut(x,z)||hidden(x,z,land.elevation(x,z)+.04))p.visible=false
+      const h=land.elevation(x,z),p=project(x,z,h)
+      if(inCut(x,z)||hidden(x,z,h+.04))p.visible=false
       chain.push({...p,y:p.y+rand(i,seen.size,seed)*4})
       if(i===6)peak(x,z,(edge.small?.49:.83)*spacing,seen.size+941,'peak',undefined,
         fields.snowfield[Math.round(z/step+n/2)*(n+1)+Math.round(x/step+n/2)]>80)
@@ -316,7 +361,7 @@ export function regionalMap(world,view){
   // Height shifts the projected base upward, but does not change which
   // side of another object it stands on. Include worker-placed outcrops.
   marks.sort((a,b)=>a.front-b.front||a.y-b.y)
-  const {rivers,roads,bridges,lava}=routePlate(land,strokes,project,within,hidden,step)
+  const {rivers,roads,bridges,lava}=routePlate(land,strokes,project,within,hidden,step,cache)
   for(const {poly,orchard} of land.plan.fields){
     const shape=poly.map(point)
     if(shape.every(p=>p.visible)&&shape.some(p=>within(p,80))&&
@@ -343,8 +388,9 @@ export function regionalMap(world,view){
   // for palette edits and the final PNG, without rerunning the terrain job.
   let bands,tiles
   function survey(){
-    return [.18,.32,.46,.60,.75,.90,1.05,1.2,1.4,1.6,1.8,2,2.25,2.5,2.75,3,3.5,4].map(level=>
-      contours(n,fields.base,level,project,level))
+    cache.survey??=[.18,.32,.46,.60,.75,.90,1.05,1.2,1.4,1.6,1.8,2,2.25,2.5,2.75,3,3.5,4].map(level=>
+      contours(n,fields.base,level,location,level))
+    return cache.survey.map(rings=>projected(rings,project))
   }
   function hexes(){
     const points=[[0,-1],[root/2,-.5],[root/2,.5],[0,1],[-root/2,.5],[-root/2,-.5]]
@@ -363,7 +409,7 @@ export function regionalMap(world,view){
     }
     return cells
   }
-  return {width,height,north,bed:bedPlate(world,land,project,within),clouds:cloudMarks(world,project,width,height),
+  return {width,height,north,bed:bedPlate(world,land,project,within),clouds:cloudMarks(world,project,width,height,cache.banks??=cloudBanks(world)),
     get elevationBands(){return bands??=survey()},
     get hexes(){return tiles??=hexes()},
     get grid(){return hexLines(project,width,height,corners)},

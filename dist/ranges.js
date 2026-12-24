@@ -23,7 +23,13 @@ export function peakHeight(x,z,q,r,seed,local,level){
 // instead of enclosing a triangular basin between every three summits.
 const directions=[[1,0],[0,1],[-1,1]]
 const reach=2.85
-export function rangeBins(w){
+export function rangeBins(w,previous,changes){
+  // The ridge graph depends only on mountain cells and their variants.
+  // Look up both memberships because a new biome may remove a summit.
+  if(changes&&previous&&previous.seed===w.seed&&!changes.some(([q,r])=>{
+    const k=key(q,r)
+    return previous.peaks.has(k)||w.cells[k]===3||w.features?.[k]?.relief===3
+  }))return previous
   const nodes=new Map(),edges=[],ridges=[]
   for(const k of Object.keys(w.cells)){
     if(w.cells[k]!==3&&w.features?.[k]?.relief!==3)continue
@@ -75,7 +81,27 @@ export function rangeBins(w){
   const isolated=[...nodes.values()].filter(a=>!a.joined)
   for(const a of isolated.sort((a,b)=>a.q-b.q||a.r-b.r))link(a,a)
   // Include both endpoints and the maximum displacement of the sample.
-  return featureBins(ridges,reach+1.6)
+  const segments=new Map()
+  const bins=featureBins(ridges,reach+1.6,segments)
+  bins.seed=w.seed
+  bins.peaks=new Set(nodes.keys())
+  bins.segments=segments
+  return bins
+}
+
+// Index bins include the longest possible half-segment plus a full bin
+// of padding. For edits use each changed segment's actual endpoints and
+// the maximum sample displacement (.44 / 2 + .1 / 2). A rerouted branch
+// can be far from the brush, so check removed and added edges globally.
+export function changedRidges(before,after,mark){
+  if(before===after)return
+  for(const [a,b] of [[before.segments,after.segments],[after.segments,before.segments]]){
+    for(const [signature,p] of a){
+      if(b.has(signature))continue
+      const rx=Math.abs(p.dx)/2+reach+.27,rz=Math.abs(p.dz)/2+reach+.27
+      mark(p.x-rx,p.z-rz,2*rx,2*rz)
+    }
+  }
 }
 
 // Warp the sampling coordinates once for the whole range so branches

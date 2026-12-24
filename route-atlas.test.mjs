@@ -78,3 +78,22 @@ test('An atlas reuses its mask, merges unrendered edits and erases the last rout
   atlas.upload(renderer)
   assert.equal(copies.length,4)
 })
+
+test('Worker clearance uses the exact changed rows at a nonzero crop origin and ignores color-only edits',async()=>{
+  const {changedClearance}=await import('./dist/route-mask.js')
+  const a=mask(100,80,128,48,[]).pixels,b=structuredClone(a)
+  a.scale=b.scale=16
+  const alpha=(x,y)=>4*((y-80)*128+x-100)+3
+  a.data[alpha(118,95)]=16
+  b.data[alpha(118,95)]=15
+  b.data[alpha(214,95)]=255
+  b.data[alpha(146,99)-1]=128
+  const box=changedRoutes(a,b)
+  assert.deepEqual(box,{left:118,top:95,width:97,height:5})
+  const marks=[]
+  changedClearance(a,b,(x,z,r)=>marks.push([x,z,r]),box)
+  assert.equal(marks.length,2)
+  for(const i of [118,214]){
+    assert(marks.some(([x,z,r])=>Math.abs(x-(i/16-32))<=r&&Math.abs(z-(95/16-32))<=r))
+  }
+})

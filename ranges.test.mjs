@@ -196,3 +196,57 @@ test('High ground descends on its own side and levels out before the next center
     delete w.features
   }
 })
+
+test('Alpine forest joins a range and clearing its trees preserves the ridge and chosen height',t=>{
+  const {w,land,paint}=plain(t,74)
+  const k='0,0'
+  paint(-1,0)
+  paint(1,0)
+  land.ground(w)
+  const gap=land.elevation(0,0)
+  assert(paintCell(w,k,editCell(w,k,10,false,'Land')))
+  assert.equal(w.cells[k],3)
+  assert.equal(w.features[k].forest,true)
+  land.ground(w,[[0,0]])
+  assert(land.elevation(0,0)>gap+1)
+  for(let i=-10;i<=10;i++)assert(land.elevation(i*Math.sqrt(3)/10,0)>1.55)
+  const heights=land.snapshot().array
+  assert(paintCell(w,k,editCell(w,k,1,true,'Features')))
+  land.ground(validate(structuredClone(w)))
+  assert.deepEqual(land.snapshot().array,heights)
+  assert(paintCell(w,k,editCell(w,k,3,false,'Land',undefined,4)))
+  assert(paintCell(w,k,editCell(w,k,10,false,'Land')))
+  assert.equal(validate(structuredClone(w)).features[k].heights.land,4)
+  assert(editCell(w,k,10,false,'Land').same)
+})
+
+test('Existing snow forests stay flat until explicitly repainted as alpine forest',t=>{
+  const {w,land}=plain(t)
+  const k='0,0'
+  w.cells[k]=5
+  w.features={[k]:{forest:true}}
+  const loaded=validate(structuredClone(w))
+  land.ground(loaded)
+  assert(land.elevation(0,0)<.6)
+  assert(paintCell(loaded,k,editCell(loaded,k,10,false,'Land')))
+  land.ground(loaded,[[0,0]])
+  assert(land.elevation(0,0)>1.6)
+})
+
+test('Taiga beside a mountain keeps the ridge graph, replacing or adding a summit refreshes it',async()=>{
+  const {rangeBins}=await import('./dist/ranges.js')
+  const w=generate(931,'blank')
+  w.cells={'0,0':3,'1,0':0}
+  const initial=rangeBins(w)
+  const draw=(k,id)=>assert(paintCell(w,k,editCell(w,k,id,false,'Land')))
+  draw('1,0',25)
+  assert.equal(rangeBins(w,initial,[[1,0]]),initial)
+  draw('1,0',10)
+  const both=rangeBins(w,initial,[[1,0]])
+  assert.notEqual(both,initial)
+  assert.deepEqual(both,rangeBins(w))
+  draw('0,0',25)
+  const single=rangeBins(w,both,[[0,0]])
+  assert.notEqual(single,both)
+  assert.deepEqual(single,rangeBins(w))
+})

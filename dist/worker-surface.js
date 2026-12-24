@@ -22,9 +22,16 @@ export function districtLayout(world,ground,n,basin,routes,mesh,{pixels,now},gra
   const pos=lattice(heights,n)
   const reads=layoutInputs(n)
   const raw=(x,z)=>{reads.sample(x,z);return sampleGrid(x,z,pos,n)}
-  const inPond=pondSampler(ground,n)
-  const lakes=water?.lakes.size?water:null
-  const lake=(x,z)=>lakes?.wet(x,z)||inPond(x,z)
+  const inPond=ground.pond.includes(1)?pondSampler(ground,n):()=>false
+  // Repeated road and canopy probes need only the flooded vertices.
+  // Use the same nearest-vertex lookup as reservoirs.wet.
+  let lake=inPond
+  if(water?.lakes.size){
+    const flooded=new Uint8Array(heights.length)
+    for(const pool of water.lakes)for(const k of pool.cells)flooded[k]=1
+    const {index}=routes.field
+    lake=(x,z)=>!!flooded[index(x,z)]||inPond(x,z)
+  }
   const river=(x,z)=>lake(x,z)||mask.river(x,z)
   const keepGrade=!!prior?.districts&&(!prior.patch||!!grades.tints)
   const patch=keepGrade?prior.patch:gradeRoads(colors,{strokes},raw,river,world.villages,n,grades)
