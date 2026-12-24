@@ -65,7 +65,8 @@ export function routeCache(){
   let last,previous,inputs
   return function solve(world,ground,n,changed,data){
     const {base,vents}=ground
-    const samePaths=last&&last.world.hexMiles===world.hexMiles&&same(last.world.paths,world.paths)
+    const samePaths=last&&last.world.hexMiles===world.hexMiles&&same(last.world.paths,world.paths)&&
+      same(last.world.terrainLines,world.terrainLines)
     // Keep graph and channel references aligned with routeSnapshot.paths.
     if(samePaths)world.paths=last.world.paths
     const network=samePaths?last.routes.network:undefined

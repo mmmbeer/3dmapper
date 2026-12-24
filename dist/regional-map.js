@@ -1,3 +1,5 @@
+import {linePlate} from './line-ink.js'
+import {reliefIndex} from './terrain-lines.js'
 import {cloudMarks} from './cloud-ink.js'
 import {hasReef,reefColonies} from './reef-sites.js'
 import {seaCorners} from './export-view.js'
@@ -89,7 +91,7 @@ export function regionalMap(world,view){
   const {land}=view
   land.finishPending()
   const {project,width,height,north}=framing(view)
-  const {fields,vents,n,roads:strokes,islets=[]}=land.cartography(),step=span/n
+  const {fields,vents,n,roads:strokes,islets=[],outcrops=[]}=land.cartography(),step=span/n
   const ground=(x,z)=>project(x,z,land.elevation(x,z))
   // Raised ponds share the sea mesh but need a lake edge, not a beach.
   // Keep mouths that connect to open water in the shoreline contour.
@@ -107,6 +109,13 @@ export function regionalMap(world,view){
   }
   const water=[],marks=[],places=[],labels=[],wash=[],fieldsOnMap=[],ridges=[]
   const within=(p,pad=0)=>p.visible&&p.x>=-pad&&p.y>=-pad&&p.x<=width+pad&&p.y<=height+pad
+  const terrainLines=linePlate(world,project,land,within)
+  const relief=reliefIndex(world.terrainLines,n)
+  function inCut(x,z){
+    const k=Math.round((z+32)/step)*(n+1)+Math.round((x+32)/step)
+    for(let p=relief?.get(k);p;p=p.next)if(p.d<(p.line.kind==='scarp'?.33:.88))return true
+    return false
+  }
   const point=([x,z])=>ground(x,z)
   const seed=world.seed,detail=landscapeScale(world)
   const spacing=Math.min(1,detail.spacing)
@@ -143,6 +152,7 @@ export function regionalMap(world,view){
   }
 
   function peak(x,z,amount,s,type='peak',level,snowy=false){
+    if(relief&&type!=='volcano'&&inCut(x,z))return
     const h=level??land.elevation(x,z)
     const top=project(x,z,h),base=project(x,z,Math.min(h,.36))
     const size=clamp(top.scale*amount,10,260)
@@ -173,6 +183,7 @@ export function regionalMap(world,view){
     for(let i=0;i<=12;i++){
       const t=i/12-.5,x=edge.x+t*edge.dx,z=edge.z+t*edge.dz
       const p=ground(x,z)
+      if(relief&&inCut(x,z))p.visible=false
       chain.push({...p,y:p.y+rand(i,seen.size,seed)*4})
       if(i===6)peak(x,z,(edge.small?.49:.83)*spacing,seen.size+941,'peak',undefined,
         fields.snowfield[Math.round(z/step+n/2)*(n+1)+Math.round(x/step+n/2)]>80)
@@ -222,6 +233,7 @@ export function regionalMap(world,view){
       const tops=detail.blend===1&&summitPlan(world,k,q,r,detail,step)
       if(tops){
         for(const [i,t] of tops.entries()){
+          if(relief&&inCut(t.x,t.z))continue
           const p=ground(t.x,t.z)
           if(t.peak)summit(t.x,t.z,t.radius*(i?.86:1.12),salt+i)
           else mark('hill',p,clamp(p.scale*t.radius*.78,8,110),salt+i,{snow})
@@ -235,7 +247,9 @@ export function regionalMap(world,view){
         // Leave the painted feature clear of decorative relief.
         const count=paints.length&&!f.relief&&[15,27,28,29,32].includes(id)?0:3
         for(let b=0;b<count;b++){
-          const p=ground(x+local.dx+(b-1)*.48,z+local.dz+.78*(rand(b,salt,s)-.5))
+          const u=x+local.dx+(b-1)*.48,v=z+local.dz+.78*(rand(b,salt,s)-.5)
+          if(relief&&inCut(u,v))continue
+          const p=ground(u,v)
           mark(kind,p,clamp(p.scale*(.5+.36*rand(b,r,s)),9,132),salt+b,surface)
         }
       }
@@ -262,6 +276,17 @@ export function regionalMap(world,view){
   }
   for(const v of vents)peak(v.x,v.z,1.36,v.seed,'volcano',v.level)
   marks.sort((a,b)=>a.y-b.y)
+  // Use actual worker placements after road, water and settlement clearance.
+  // Keep these painted landmarks legible on top of decorative ridge stamps.
+  for(const mesh of outcrops){
+    const type=mesh.name,data=mesh.instanceMatrix.array
+    for(let i=0;i<mesh.count;i++){
+      const j=i*16,x=data[j+12],z=data[j+14],p=project(x,z)
+      const width=Math.hypot(data[j],data[j+2])
+      const size=type==='crystals'?data[j+5]*.91:width*(type==='floating'?1.32:1.08)
+      mark(type,p,clamp(size*p.scale,10,124),Math.round(x*1789+z*137))
+    }
+  }
   const rivers=[],roads=[],bridges=[],lava=[]
   function line(samples){
     return samples.map(({x,z,width})=>({...ground(x,z),width}))
@@ -335,5 +360,5 @@ export function regionalMap(world,view){
     get elevationBands(){return bands??=survey()},
     get hexes(){return tiles??=hexes()},
     get grid(){return hexLines(project,width,height,corners)},
-    ruler:ruler(view,world,width,height),seed,sea,water,lakes,wash,marks,ridges,rivers,roads,bridges,lava,fieldsOnMap,places,labels}
+    ruler:ruler(view,world,width,height),seed,sea,water,lakes,wash,marks,ridges,terrainLines,rivers,roads,bridges,lava,fieldsOnMap,places,labels}
 }

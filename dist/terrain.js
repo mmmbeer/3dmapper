@@ -1,3 +1,5 @@
+import {cutCaves} from './cave-cut.js'
+import {rockShadows} from './floating-rocks.js'
 import {reefLayer} from './reef-layer.js'
 import {seabed,floorColor} from './seabed.js'
 import {restorePatch} from './ground-patch.js'
@@ -120,7 +122,10 @@ export function terrain(scene,events){
     currentReads=renderInputs(pos,N,elevation)
     current=currents(scene,channels,currentReads.sample,tex)
   }
+  let restoreCaves
   function clearSurface(){
+    restoreCaves?.()
+    restoreCaves=undefined
     waves.hide()
     current?.dispose()
     current=undefined
@@ -317,6 +322,9 @@ export function terrain(scene,events){
     planner=null
     bridges=data.bridges
     clipped={...network,strokes:data.strokes}
+    if(world.terrainLines?.some(l=>l.kind==='fjord')){
+      clipped.junctions=network.junctions.filter(({p})=>elevation(...p)>.025)
+    }
     if(reused||replanned)return
     paintRoutes()
     mask=routeMask(ctx,atlas.width,scale,clipped,channels,water?.lakes,fieldWater)
@@ -389,10 +397,13 @@ export function terrain(scene,events){
   const cover=coverSamplers(fields,sampleField)
   function scenery(data,indices){
     if(client.pending||!plan)return
+    restoreCaves?.()
     objects.children.forEach(m=>m.dispose?.());objects.clear()
     data??=buildScenery(world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.clearance,sampleField(wet),cover)
     reefs.refresh(world,nearPath,plan.ports,indices)
     const mills=displayScenery(objects,models,data,waves.ice)
+    restoreCaves=cutCaves(objects,mesh,surface,N)
+    rockShadows(objects,data.parts.get('floating'),elevation)
     const plume=smoke(objects,vents,elevation)
     motion={
       visible:camera=>waves.visible(camera)||mills?.visible(camera)||plume?.visible(camera)||heat?.visible(camera)||current?.visible(camera),
@@ -493,7 +504,8 @@ export function terrain(scene,events){
     get lakes(){return [...(water?.lakes??[])]},get channels(){return channels},
     // Read the committed terrain once for the illustrated export. Keep the
     // full-resolution grids here and retain only projected marks in the dialog.
-    cartography:()=>({fields,vents,n:N,roads:clipped.strokes,islets:coast?.islets}),
+    cartography:()=>({fields,vents,n:N,roads:clipped.strokes,islets:coast?.islets,
+      outcrops:objects.children.filter(m=>['cave','crystals','floating'].includes(m.name))}),
     snapshot:()=>Object.assign(pos.clone(),{surface}),
     mesh,grid,printOcean:printOcean(ocean,grid,gridLimit),elevation,ground,paths,scenery,rebuild,replay
   }

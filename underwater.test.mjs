@@ -20,7 +20,7 @@ function apply(w,id,remove=false,index,level=2){
   assert(paintCell(w,k,e))
 }
 
-test('Feature badges match the actual brushes on plain land and every water base',()=>{
+test('Feature badges match the actual brushes on suitable land and every water base',()=>{
   const m=Object.assign(toolState({}),{category:'Features'})
   const html=toolOptions(m,{})
   for(const id of groups.Features){
@@ -28,9 +28,9 @@ test('Feature badges match the actual brushes on plain land and every water base
     assert.equal(card.includes('class="dry"'),onLand(id))
     assert.equal(card.includes('class="wet"'),onWater(id))
     const w=generate(312,'blank')
-    for(const base of [7,18,19,20,id===14?4:0]){
+    for(const base of [7,18,19,20,id===14?4:id===54?2:0]){
       w.cells[k]=base
-      assert.equal(!editCell(w,k,id,false,'Features').reason,base===0||base===4?onLand(id):onWater(id),id+' on '+base)
+      assert.equal(!editCell(w,k,id,false,'Features').reason,[0,2,4].includes(base)?onLand(id):onWater(id),id+' on '+base)
     }
   }
   assert.match(html,/Kelp forest/)

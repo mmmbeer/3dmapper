@@ -1,3 +1,4 @@
+import {lineInk} from './line-ink.js'
 import {drawClouds} from './cloud-ink.js'
 import {woodland,hillShape,profile} from './symbol-forms.js'
 import {mix,groundCut,outcrop,understory,stoneColors} from './landscape-symbols.js'
@@ -194,6 +195,7 @@ function terrainMark(c,m,p,mono,masks){
       body([-2,0,0,-9,-2,-15,1,-10,0,0],paper)
       body([-9,-10,-7,-15,-1,-14,-5,-19,-1,-17,0,-14,5,-19,3,-15,8,-15,10,-11,4,-13,1,-13,5,-9,0,-12,-3,-9,-2,-13,-6,-12,-9,-10],tint,.8)
       break
+    case 'cave':case 'crystals':case 'floating':
     case 'ridge':case 'ice':case 'rock':case 'boulders':case 'mesa':case 'columns':
       outcrop(c,m,p,mono,body,draw)
       break
@@ -459,6 +461,7 @@ export function artwork(c,m,p,{labels,frame,style,grid,scale},mono,atlas,probe){
   }
   for(const mark of ground)terrainMark(c,mark,probe?.stamp(mark)??p,mono,masks)
   for(const mark of cuts)groundCut(c,mark,probe?.stamp(mark)??p,mono)
+  lineInk(c,m.terrainLines,p,mono,probe)
   for(const mark of upright){
     const colors=probe?.stamp(mark)??p
     if(atlas&&atlasMark(c,mark,colors,style,masks))continue

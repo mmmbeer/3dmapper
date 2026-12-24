@@ -1,3 +1,4 @@
+import {validLines} from './terrain-lines.js'
 import {validSun} from './sun.js'
 import {validAtmosphere} from './atmosphere-settings.js'
 import {validLabel,labelLimit} from './banners.js'
@@ -60,7 +61,7 @@ export function fitsGrid(w,gridSize){
   const ok=([u,v])=>inGrid(next,...hex(u,v))
   const site=p=>ok(p)&&(p[5]??(Array.isArray(p[3])?p[3]:[])).every(ok)
   return Object.keys(w.cells).every(k=>w.autoWater?.[k]!==undefined||inGrid(next,...k.split(',').map(Number)))&&
-    w.paths.every(p=>p.points.every(ok))&&w.villages.every(site)&&(w.rural??[]).every(site)&&
+    (w.terrainLines??[]).every(l=>l.points.every(ok))&&w.paths.every(p=>p.points.every(ok))&&w.villages.every(site)&&(w.rural??[]).every(site)&&
     (w.labels??[]).every(l=>ok([l.x,l.z]))&&Object.values(w.moves??{}).every(ok)
 }
 export function setGrid(w,gridSize){
@@ -189,6 +190,7 @@ export function generate(seed=931,mode='example',gridSize='standard'){
   return fillShelf(splitGenerated(world),true)
 }
 export function validate(w){
+  if(w?.terrainLines!==undefined&&!validLines(w.terrainLines))throw Error('Invalid terrain lines')
   if(w?.sun!==undefined&&!validSun(w.sun))throw Error('Invalid sun settings')
   if(w?.atmosphere!==undefined&&!validAtmosphere(w.atmosphere))throw Error('Invalid atmosphere settings')
   if(!w||w.version!==1||typeof w.name!=='string'||w.name.length>50||!Number.isSafeInteger(w.seed)||!w.cells||!Array.isArray(w.paths)||w.paths.length>2500)throw Error()

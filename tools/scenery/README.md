@@ -40,3 +40,7 @@ blender -b --factory-startup --python-exit-code 1 --python tools/scenery/birds.p
 ```
 
 The bake writes indexed triangles, colors and source IDs to `dist/bird-models.js`. The app animates these models in `dist/bird-flight.js` without loading rigs or external textures.
+
+## Caves and crystals
+
+Place the original Fairway FBX files listed in `outcrops.py` in a private directory. Run `blender -b --factory-startup --python-exit-code 1 --python tools/scenery/outcrops.py -- /path/to/fbx` from the project root. The bake adapts the two entrances to the overhead camera, closes their backs and colors the crystal facets for instance tinting. Keep the generated `dist/outcrops.bin` local alongside `dist/landscape.bin`. Open the editor with `?models=1` to load both packs.

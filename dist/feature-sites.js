@@ -20,7 +20,12 @@ const hints={
   fungi:'Choose sheltered soil for mushrooms',
   ice:'Choose ground away from hot lava'
 }
-export function unsuitable(base,name){
+export function caveMask(base,f){
+  if(f?.volcano)return 0
+  return [2,3,8,9].includes(base)||f?.relief?127:(f?.hills|f?.peaks)
+}
+export function unsuitable(base,name,f,index){
+  if(name==='cave'&&!(caveMask(base,f)&(index===undefined?127:1<<index)))return 'Choose a hill or mountain for the cave'
   if(exclusions[name]?.includes(base))return hints[name]
 }
 export function driftName(base){

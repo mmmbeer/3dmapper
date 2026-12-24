@@ -48,7 +48,7 @@ function click(map,biome,{segmentBrush=false,radius=0,moved=false,cancel=false}=
 test('Repeat clicks regenerate every feature and save the new version without rerolling the base terrain',()=>{
   const g=groundField()
   for(const id of groups.Features){
-    const w=plain(id===51||id===53?7:id===14?4:0)
+    const w=plain(id===51||id===53?7:id===14?4:id===54?2:0)
     add(w,id)
     const render=()=>{
       if(id===53)return seafloorSites(w,()=>.26,()=>false)

@@ -16,7 +16,10 @@ export const landscapes={
   47:['fungi','Mushrooms','Vegetation','Density'],
   48:['boulders','Boulders','Rock & ice','Density'],
   49:['columns','Stone pillars','Rock & ice','Height'],
-  50:['ice','Ice spires','Rock & ice','Height']
+  50:['ice','Ice spires','Rock & ice','Height'],
+  54:['cave','Cave entrance','Rock & ice','Size'],
+  55:['crystals','Crystal spires','Rock & ice','Height'],
+  56:['floating','Floating rocks','Rock & ice','Height']
 }
 export const landscapeIds=Object.keys(landscapes).map(Number)
 export const featureFamilies={'Landforms':[2,3,22],'Water & wetlands':[14,51],Vegetation:[1,53],'Rock & ice':[]}
@@ -54,9 +57,11 @@ export function editLandscape(base,f,id,remove,index,level){
 export const landscapeTints={ridge:0x797875,ravine:0x644d38,mesa:0xbf7746,crater:0x695455,drifts:0xedc377,
   pond:0x72a55d,bog:0x356558,reeds:0x739247,flowers:0x9bc34e,thicket:0x52823a,deadwood:0x8c7456,
   palms:0x6fa844,fungi:0x7a693d,boulders:0x908a7a,columns:0x777178,ice:0xbce4ee}
+// These features have a footprint in scenery only. Keep the original soil.
+const accents={cave:0x665954,crystals:0xa67bf3,floating:0x736994}
 export function brushTint(id){
   if(+id===53)return '#54ae73'
   if(+id===51)return '#87d9f0'
   const name=landscapes[id]?.[0]
-  return name?'#'+landscapeTints[name].toString(16).padStart(6,'0'):'#ff662a'
+  return name?'#'+(accents[name]??landscapeTints[name]).toString(16).padStart(6,'0'):'#ff662a'
 }

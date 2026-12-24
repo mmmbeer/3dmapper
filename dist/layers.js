@@ -44,6 +44,7 @@ export function validFeatures(base,f){
   if(groups.Coast.includes(base))return f.volcano===true&&Object.keys(f).length===1
   if(!groups.Land.includes(base)||!validSegments(base,f))return false
   return Object.keys(f).length>0&&Object.entries(f).every(([name,v])=>
+    name==='crystalCount'||name==='floatingCount'?f.landscape?.[name==='crystalCount'?'crystals':'floating']?.[0]===1&&Number.isInteger(v)&&v>=1&&v<=4:
     name==='forest'&&base===11&&v===false?true:
     name==='landscape'?validLandscape(v)&&!(f.volcano&&v.pond):name==='heights'?validHeights(base,f):masks.includes(name)||(name==='relief'?[2,3].includes(v):v===true&&(
       name==='forest'||name==='volcano'||name==='oasis'&&base===4&&!f.relief&&!f.volcano)))
@@ -93,8 +94,25 @@ export function editCell(w,k,id,remove=false,category,index,level=0,flowLimit=0,
     if(!groups.Land.includes(base))return {reason:'Paint land first'}
     const level=settings[id]??2
     const edit=editLandscape(base,{...old},id,remove,index,level)
-    if(remove||edit.reason)return edit
-    const reason=unsuitable(base,landscapes[id][0])||(id===40&&obstruction(w,k,id,index,level))
+    if(edit.reason)return edit
+    if(id===55||id===56){
+      const name=landscapes[id][0],field=id===55?'crystalCount':'floatingCount'
+      if(!edit.f.landscape?.[name])delete edit.f[field]
+      else if(index===undefined){
+        const count=settings[field]||0
+        if(count!==(old[field]??0))edit.same=false
+        if(count)edit.f[field]=count
+        else delete edit.f[field]
+        // A new whole-hex stamp replaces all previous segment overrides.
+        if(old.variations?.[name]?.slice(1).some(Boolean)){
+          const roll=old.variations[name][0]
+          edit.f.variations={...old.variations,[name]:[roll,0,0,0,0,0,0,0]}
+          edit.same=false
+        }
+      }
+    }
+    if(remove)return edit
+    const reason=unsuitable(base,landscapes[id][0],old,index)||(id===40&&obstruction(w,k,id,index,level))
     return reason?{reason}:edit
   }
   const edit=changeLayer(w,k,id,remove,category,index)

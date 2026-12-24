@@ -1,3 +1,5 @@
+import {drawingLine} from './terrain-lines.js'
+import {traceLine,commitLine} from './line-tool.js'
 import {landscapes} from './landscape-brushes.js'
 import {drawnRoad,resurface,styles} from './roads.js'
 import {distance} from './landmarks.js'
@@ -68,7 +70,9 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     const spacing=mode.segmentMode()?0:mode.tool==='Road' ? (mode.routing ? .065 : .012) : .09
     if(session.drag.last&&distance(p,prev)<spacing)return
     session.drag.last=p
-    if(mode.groundBrush()){
+    if(drawingLine(mode)){
+      traceLine(session.drag,mode,session.map,p)
+    }else if(mode.groundBrush()){
       paint(p,prev)
     }else if(mode.tool==='Road'){
       if(mode.resurfacing){
@@ -297,6 +301,11 @@ export function createStroke(session,mode,view,overlay,store,canvas,select){
     store.commit(drag.before,current)
   }
   function commitStroke(drag){
+    if(drag.line||drag.lineTarget){
+      const reason=commitLine(drag,session.map,view.land)
+      if(reason){toast(reason);return}
+      if(!view.land.brushGround?.(session.map))view.land.ground(session.map)
+    }
     flushGround(drag)
     if(drag.removed?.size)applyErasure(drag.removed)
     if(drag.plots?.length)(session.map.rural??=[]).push(...drag.plots.map(plot=>plot.item))

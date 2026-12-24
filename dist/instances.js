@@ -1,10 +1,12 @@
 import {biomeTrees} from './biome-trees.js'
 import * as T from './lib/three.module.min.js'
 import {sceneryShapes} from './details.js'
+import {floatingRock,hover} from './floating-rocks.js'
 import {bergShape} from './ice-geometry.js'
 const bergs=Object.fromEntries([1,2,3,4].map(i=>['berg'+i,bergShape(i)]))
 const iceMaterial=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specular:0x81c4d2,shininess:45})
 const shapes={
+ floating:floatingRock(),
  ...bergs,
  ...sceneryShapes,
  millCap:new T.ConeGeometry(1,1,8),
@@ -15,6 +17,10 @@ const shapes={
  cube:new T.BoxGeometry(),
  roof:new T.ConeGeometry(1,1,4).rotateY(Math.PI/4),
 }
+// The animation pass restores color but retains the static terrain depth.
+// Test against the mountain without leaving last frame's bob in the buffer.
+const hovering=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specular:0,depthWrite:false})
+const jewel=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide,specular:0xb9b4fc,shininess:23,emissive:0x180e2c})
 const material=new T.MeshPhongMaterial({flatShading:true,specular:0x000000,side:T.DoubleSide})
 const detailed=new T.MeshPhongMaterial({vertexColors:true,flatShading:true,specular:0x000000,side:T.DoubleSide})
 
@@ -79,17 +85,24 @@ export function instanceBatch(){
 
 // The worker transfers these buffers. Bind the active ranges directly.
 export function attachInstances(group,models,parts,ice){
+  let floating
   for(const [name,{count,matrices,colors}] of parts){
     if(ice&&bergs[name]){
       ice.attach(group,bergs[name],{count,matrices})
       continue
     }
     const model=models?.[name]??biomeTrees[name]
-    const mesh=new T.InstancedMesh(model??shapes[name],bergs[name]?iceMaterial:model?detailed:material,0)
+    const gem=name.startsWith('crystal'),cave=name.startsWith('cave')
+    const geometry=model??shapes[name]??(gem?shapes.pine:cave?shapes.crag:null)
+    const surface=name==='floating'?hovering:bergs[name]?iceMaterial:gem&&model?jewel:model?detailed:material
+    const mesh=new T.InstancedMesh(geometry,surface,0)
+    if(gem||cave||name==='floating')mesh.name=gem?'crystals':cave?'cave':'floating'
     mesh.instanceMatrix=new T.InstancedBufferAttribute(matrices.subarray(0,count*16),16)
     mesh.instanceColor=new T.InstancedBufferAttribute(colors.subarray(0,count*3),3)
     mesh.count=count
     mesh.castShadow=mesh.receiveShadow=true
     group.add(mesh)
+    if(name==='floating')floating=hover(mesh)
   }
+  return floating
 }

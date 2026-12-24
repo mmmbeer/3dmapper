@@ -1,3 +1,4 @@
+import {drawingLine} from './terrain-lines.js'
 import {distance} from './landmarks.js'
 import {$,toast} from './editor-dom.js'
 import {tools} from './tool-state.js'
@@ -72,7 +73,7 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
         else overlay.hover(x,y)
         return
       }
-      if(e.pointerType==='touch'&&(mode.tool==='Places'||mode.tool==='River'&&mode.spring||mode.tool==='Terrain')){
+      if(e.pointerType==='touch'&&(mode.tool==='Places'||mode.tool==='River'&&mode.spring||mode.tool==='Terrain'&&!drawingLine(mode))){
         session.drag.positioning=true
         overlay.hover(x,y)
         return
@@ -124,7 +125,7 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
     if(session.drag.marker){overlay.markers([x,y],view.hit(x,y));return}
     if(session.drag.mode==='edit'){
       // Browsers may batch several pen or touch samples into one move.
-      if((mode.tool==='Road'&&!mode.routing||mode.farming())&&e.getCoalescedEvents){
+      if((mode.tool==='Road'&&!mode.routing||mode.farming()||drawingLine(mode))&&e.getCoalescedEvents){
         for(const event of e.getCoalescedEvents())stroke(view.hit(...xy(event)))
       }
       const point=view.hit(x,y)
@@ -168,6 +169,10 @@ export function bindInput(session,mode,view,overlay,store,canvas,select,menus,{s
       stroke(p)
     }
     if((mode.farming()||mode.segmentMode())&&session.drag.mode==='edit'&&session.drag.moved&&!session.drag.positioning)stroke(view.hit(...xy(e)))
+    if(session.drag.mode==='edit'&&drawingLine(mode)){
+      const p=view.hit(...xy(e))
+      if(p)stroke(p)
+    }
     if(session.drag.marker)session.drag.destination=view.hit(...xy(e))
     if(session.drag.path?.type==='River'&&!mode.spring){
       const p=view.hit(...xy(e))

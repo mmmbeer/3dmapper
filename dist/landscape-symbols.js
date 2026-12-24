@@ -96,6 +96,33 @@ export function outcrop(c,m,p,mono,body,draw){
   const r=i=>rand(m.s,i,1159)
   const shade=(pts,w=.6)=>draw(pts,face,w,edge)
   switch(m.type){
+    case 'cave':
+      body([-11,0,-8,-8,-4,-12,2,-14,7,-10,11,0],rim,1,edge)
+      shade([-11,0,-8,-8,-4,-12,1,-13,-5,-8,-7,-1,-11,0])
+      draw([-6,0,-4,-6,-1,-9,2,-8,5,-4,6,0,-6,0],p.ink,.84)
+      draw([4,-10,6,-7,8,-2],null,.72)
+      draw([-7,1,-2,.3,6,1],null,.65)
+      break
+    case 'crystals':{
+      const lit=mono?p.paper:mix(p.paper,p.river,.3)
+      const dark=mono?p.paper:mix(p.stone,p.river,.66)
+      for(const [x,y,lean] of [[-5,-10,-5],[5,-12,5],[0,-18,1]]){
+        const top=x+lean
+        body([x-3,0,top-3,y+4,top,y,top+3,y+4,x+3,0],lit,.85)
+        draw([top-3,y+4,top,y+6,top+3,y+4,x+3,0,x,0,top,y+6],dark,.54)
+      }
+      draw([-9,1,-5,.5,1,1,8,.3],null,.68)
+      break
+    }
+    case 'floating':
+      draw([-6,0,0,-1,6,0,0,1,-6,0],face,.54)
+      for(const [x,y,k] of [[0,-13,1],[-9,-8,.34],[9,-11,.39]]){
+        const at=pts=>pts.map((v,i)=>v*k+(i%2?y:x))
+        body(at([-7,-2,-4,-5,4,-6,7,-2,5,2,1,8,-4,4,-7,-2]),rim,.84)
+        draw(at([-7,-2,0,0,7,-2,5,2,1,8,-4,4,-7,-2]),face,.63)
+        draw(at([0,0,1,7]),null,.53)
+      }
+      break
     case 'ice':
       body([-10,0,-12,-10,-9,-8,-5,-3,-5,-15,-1,-20,2,-14,1,-5,7,-12,10,-11,6,0],rim,.92,edge)
       shade([-1,-20,2,-14,1,-5,-1,-1,-2,-14,-1,-20])

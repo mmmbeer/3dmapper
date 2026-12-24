@@ -98,7 +98,7 @@ export function shoreLayout(m){
     if(rise)p=fit(mark,size*1.09,rise*1.06,0,true)
     else if(type==='hill'||type==='drifts')p=fit(mark,size*.62,size*.56,0,false)
     else if(['oak','pine','thicket','palms'].includes(type))p=fit(mark,size*.45,size*1.1,0,false)
-    else if(['columns','mesa','ridge','ice','boulders'].includes(type))p=fit(mark,size*.68,size,.08*size,false)
+    else if(['columns','mesa','ridge','ice','boulders','cave','crystals','floating'].includes(type))p=fit(mark,size*.68,size,.08*size,false)
     else return mark
     if(p.scale===1&&p.x===mark.x&&p.y===mark.y)return mark
     const result={...mark,x:p.x,y:p.y,size:size*p.scale}

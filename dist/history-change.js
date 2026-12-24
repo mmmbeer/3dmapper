@@ -1,9 +1,22 @@
+import {samples} from './terrain-lines.js'
+import {hex,key} from './world.js'
 // Saved snapshots contain plain JSON. Preserve references for unchanged
 // layers, since erasing and selecting use identity in the rendered graph.
 const equal=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b)
 export function groundChange(previous,next){
   if(previous.gridSize!==next.gridSize||previous.hexMiles!==next.hexMiles||previous.sceneryPercent!==next.sceneryPercent||previous.seed!==next.seed||!equal(previous.climate,next.climate))return {layer:'world'}
   const changed=new Set()
+  if(!equal(previous.terrainLines,next.terrainLines)){
+    // Dirty both the old and the new footprint, also for undo and erase.
+    const before=previous.terrainLines??[],after=next.terrainLines??[]
+    for(const [a,b] of [[before,after],[after,before]]){
+      const keys=new Set(b.map(l=>JSON.stringify(l)))
+      for(const l of a)if(!keys.has(JSON.stringify(l))){
+        for(const p of samples(l.points,.75))changed.add(key(...hex(...p)))
+      }
+    }
+    if(!changed.size||changed.size>128)return {layer:'world'}
+  }
   for(const layer of ['cells','features','variants']){
     const a=previous[layer]??{},b=next[layer]??{}
     for(const key of new Set([...Object.keys(a),...Object.keys(b)])){

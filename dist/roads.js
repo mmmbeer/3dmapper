@@ -1,3 +1,4 @@
+import {reliefIndex} from './terrain-lines.js'
 import {onCrater} from './feature-clearance.js'
 import {reliefAt} from './relief.js'
 import {landform,wooded} from './layers.js'
@@ -30,6 +31,8 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
     const ground=height
     height=(x,z)=>onCrater(world,x,z)?0:ground(x,z)
   }
+  const resolution=Math.round(64/step)
+  const passField=reliefIndex(world.terrainLines?.filter(l=>l.kind==='pass'),resolution)
   const saddle=new Float32Array(total),exposure=new Float32Array(total)
   const river=new Float32Array(total),grades=new Float64Array(total).fill(NaN)
   const cost=new Float32Array(total),rough=new Float32Array(total),variation=new Float32Array(total)
@@ -75,6 +78,15 @@ export function roadPlanner(world,height,channels=[],network=roadNetwork(world.p
         saddle[i]=clamp(2.8*local.pass+1.7*wide.pass)
         exposure[i]=(1-saddle[i])*(1.9*local.ridge+.8*wide.ridge+.58*Math.max(0,h-.8))
         rough[i]*=1-.72*saddle[i]
+      }
+      if(passField){
+        const k=Math.round((z+32)/step)*(resolution+1)+Math.round((x+32)/step)
+        for(let p=passField.get(k);p;p=p.next){
+          const opening=clamp((.88-p.d)*1.8)
+          saddle[i]=Math.max(saddle[i],opening)
+          rough[i]*=1-.91*opening
+          exposure[i]*=1-opening
+        }
       }
       cost[i]=1+Math.max(0,.22-h)*6+river[i]*1.9
     }

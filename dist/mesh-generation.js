@@ -5,7 +5,7 @@ import {noise,rand,clamp} from './world.js'
 import {sampleGrid} from './generation-core.js'
 import {heightfield,resolution} from './heightfield.js'
 import {valleyPatch} from './valleys.js'
-import {planBridges} from './bridges.js'
+import {terrainCrossings} from './line-crossings.js'
 
 const C=h=>new T.Color(h)
 const fertile=C('#61ac42'),bank=C('#9ac556'),sand=C('#ffdc93'),shallows=C('#46d7cf')
@@ -53,13 +53,13 @@ export function shapeMesh(world,{base,dryColors,arid,pond},{channels,network,wat
   gradeChannels(channels,base,heights,N)
   colorBanks()
   levelTowns()
-  const crossing=planBridges(network,channels,(x,z)=>{
+  const crossing=terrainCrossings(network,channels,(x,z)=>{
     if(footprint){
       const k=Math.floor((x+32)/step)+stride*Math.floor((z+32)/step)
       footprint[k]=footprint[k+1]=footprint[k+stride]=footprint[k+stride+1]=1
     }
     return sampleGrid(x,z,pos,N)
-  })
+  },world.terrainLines)
   return {heights,colors:color.array,wet,natural,protectedBank,bridges:crossing.bridges,strokes:crossing.network.strokes}
 
   function colorBanks(){

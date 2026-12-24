@@ -231,7 +231,7 @@ export function attachRoads(scene,geometry,material,data){
     attribute.array.set(rgb)
     attribute.needsUpdate=true
   }
-  return {sample,dispose,clearance,patch,recolor}
+  return {sample,dispose,clearance,patch,recolor,geometry:refined}
 }
 
 export function roadSampler({cache,xyz,div,n}){
