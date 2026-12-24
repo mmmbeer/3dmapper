@@ -8,7 +8,8 @@ import {groundField} from './dist/mesh-generation.js'
 import {useScale,hexMiles,roadWeight,riverWeight,laneWidth} from './dist/scale.js'
 import {historyChange} from './dist/history-change.js'
 import {editHistory} from './dist/history.js'
-import {fonts,banners,colors,styleOf,drawBanner} from './dist/banners.js'
+import {handleAt,handles,resizeBanner} from './dist/label-handles.js'
+import {fonts,banners,colors,styleOf,drawBanner,letteringScale} from './dist/banners.js'
 import {labelTool} from './dist/label-tool.js'
 import {PerspectiveCamera} from './dist/lib/three.module.min.js'
 
@@ -77,12 +78,54 @@ test('Labels validate across all styles and remain an independent undo layer',()
   for(const bad of [{x:31},{z:NaN},{text:'  '},{color:'red'},{font:'constructor'},{banner:'X'},{text:'A'.repeat(49)}]){
     assert.throws(()=>validate({...map,labels:[{...label,...bad}]}))
   }
+  validate({...map,labels:[{...label,width:200,height:72}]})
+  for(const size of [{width:120},{height:44},{width:56,height:0},{width:NaN,height:60},
+    {width:120,height:Infinity},{width:120,height:35,extra:1},{width:'99',height:22}]){
+    assert.throws(()=>validate({...map,labels:[{...label,...size}]}))
+  }
   const next={...map,labels:[label]}
   assert.equal(historyChange(map,next).layer,'metadata')
   const stack=editHistory()
   stack.commit(JSON.stringify(map),JSON.stringify(next))
   assert.deepEqual(stack.step(false,JSON.stringify(next)),map)
   assert.deepEqual(stack.step(true,JSON.stringify(map)),next)
+})
+test('Every resize handle respects the current proportions or its own axis',()=>{
+  const box={x:400,y:300,radius:103,above:37,below:55,span:200,height:86}
+  const controls=handles(box,600)
+  assert.equal(controls.length,9)
+  for(const h of controls){
+    assert.equal(handleAt(controls,h.x,h.y),h)
+    if(h.move)continue
+    const size=resizeBanner(box,h,h.dx*50||71,h.dy===-1?-17:h.dy?26:37)
+    assert.equal(size.width,h.dx?300:200)
+    assert.equal(size.height,h.dy?129:86)
+    if(h.dx&&h.dy)for(const d of [-1e4,1e4]){
+      const {width,height}=resizeBanner(box,h,h.dx*d,h.dy*d)
+      assert(width>=56&&height>=22&&width<=1240&&height<=258)
+      assert(Math.abs(width/height-box.span/box.height)<1e-9)
+    }
+  }
+  assert(handles({...box,y:30},600).at(-1).y>30+box.below)
+})
+test('Map, inline and illustrated type size follow the tighter of width and height',()=>{
+  const pen=new Proxy({measureText:()=>({width:400,actualBoundingBoxLeft:203,
+    actualBoundingBoxRight:208,actualBoundingBoxAscent:12,actualBoundingBoxDescent:8})},
+    {get:(o,k)=>o[k]??(()=>{})})
+  for(const banner of banners){
+    const item={text:'W'.repeat(48),color:'#334455',font:'Georgia',banner}
+    const base=drawBanner(pen,item,0,0)
+    const large={...item,width:2*base.span,height:2*base.height}
+    const scaled=drawBanner(pen,large,0,0)
+    assert.equal(scaled.fit,2*base.fit)
+    assert.equal(letteringScale(pen,large),2)
+    for(const size of [{width:56,height:200},{width:400,height:22},large]){
+      const label={...item,...size},box=drawBanner(pen,label,0,0)
+      assert(box.fit*416<=box.width)
+      assert(box.fit*11<=box.height*12/base.height)
+      assert.equal(drawBanner(pen,label,0,0,310,true,true).inputFont,'bold '+16*box.fit+'px Georgia, serif')
+    }
+  }
 })
 test('Custom colors persist and deduplicate. Drag, cancellation and PNG use map coordinates',t=>{
   const saved=new Map(),names=[],strip={items:[],replaceChildren(){this.items=[]},append(el){this.items.push(el)}}
@@ -119,6 +162,32 @@ test('Custom colors persist and deduplicate. Drag, cancellation and PNG use map 
   assert.equal(redraws,1)
   const item=session.map.labels[0]
   assert.equal(item.text,'Twin Lakes')
+  // The new label stays selected after Enter. Its first corner drag
+  // previews without changing snapshots, terrain, or label position.
+  const dragHandle=(from,to,cancel=false)=>{
+    const before=store.snapshot()
+    session.drag={before,moved:true}
+    tool.begin(...from)
+    tool.move(...to)
+    assert.equal(store.snapshot(),before)
+    tool.finish(cancel)
+  }
+  assert.equal(tool.cursor(482,329),'nwse-resize')
+  dragHandle([482,329],[561,355],true)
+  assert(!('width' in item))
+  const original=store.snapshot()
+  dragHandle([482,329],[561,355])
+  assert.equal(item.width,316);assert.equal(item.height,86)
+  assert.equal(item.x,0);assert.equal(item.z,0)
+  assert.equal(JSON.stringify(history.step(false,store.snapshot())),original)
+  assert.deepEqual(history.step(true,original).labels,[item])
+  assert.equal(tool.cursor(561,309),'ew-resize')
+  dragHandle([561,309],[531,370])
+  assert.equal(item.width,256);assert.equal(item.height,86)
+  assert.equal(tool.cursor(400,355),'ns-resize')
+  dragHandle([400,355],[435,329])
+  assert.equal(item.width,256);assert.equal(item.height,43)
+  assert.equal(redraws,1)
   const savedMap=store.snapshot()
   ui.toggleLabels.onclick()
   assert(ui.labels.hidden)
@@ -149,7 +218,9 @@ test('Custom colors persist and deduplicate. Drag, cancellation and PNG use map 
   drag(500,350,true)
   assert.equal(item.x,0)
   assert.equal(redraws,1)
-  drag(500,350)
+  assert.equal(tool.cursor(400,257),'grab')
+  dragHandle([400,257],[500,307])
+  assert.equal(item.width,256);assert.equal(item.height,43)
   assert.equal(redraws,2)
   assert.equal(item.x,2);assert(Math.abs(item.z-1)<1e-9)
   names.length=0

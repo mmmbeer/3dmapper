@@ -12,11 +12,11 @@ export function groundCache(){
       field.adopt(world,source)
       ground={...field.fields,coast:source.coast,vents:source.vents}
     }else{
-      const change=previous?groundChange(previous,world):{layer:'world'}
+      const change=previous?groundChange(previous,world,true):{layer:'world'}
       if(change){
         all||=!change.cells
         if(change.cells&&!all)centers.push(...change.cells)
-        ground={...field.fields,...field.update(world,change.cells,dirty,false,cover)}
+        ground={...field.fields,...field.update(world,change.cells,dirty,false,cover,change.patch)}
       }
     }
     previous=world

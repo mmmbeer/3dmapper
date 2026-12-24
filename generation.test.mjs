@@ -499,3 +499,67 @@ test('Taiga, wooded mountain and undo at a river crossing match clean terrain, r
     compare(land,w)
   }
 })
+
+test('Ponds, lava, overlapping terrain cuts and erase preserve distant stands and match fresh grading',async t=>{
+  const {forestCrossing}=await import('./forest-crossing.mjs')
+  const {land,run,updates}=setup(t),w=forestCrossing()
+  await run(()=>land.rebuild(w))
+  async function commit(){
+    await run(()=>{land.brushGround(w);land.paths(w.paths)})
+    compare(land,w)
+  }
+  for(const id of [40,22]){
+    assert(paintCell(w,'3,0',editCell(w,'3,0',id,false,'Features')))
+    await commit()
+    if(id===22){
+      assert(land.flows.length)
+      w.cells['0,0']=23
+      await commit()
+      w.cells['0,0']=0
+    }
+    delete w.features['3,0']
+    await commit()
+  }
+  w.terrainLines=[]
+  for(const kind of ['canyon','pass','scarp','fjord']){
+    w.terrainLines.push({kind,width:2,strength:2,points:[[-2,2],[1,-1],[2.5,-4]]})
+    await commit()
+    assert(updates.at(-1).vertices<1500)
+  }
+  w.terrainLines.splice(1,2)
+  await commit()
+  delete w.terrainLines
+  await commit()
+})
+
+test('Landscape strokes and rerolls stay local, mixed edits still blend neighboring cells',async()=>{
+  const {groundCache}=await import('./dist/worker-ground.js')
+  const {landscapeIds}=await import('./dist/landscape-brushes.js')
+  const {rerollFeature}=await import('./dist/layers.js')
+  const {forestCrossing}=await import('./forest-crossing.mjs')
+  const cache=groundCache(),w=forestCrossing()
+  cache.commit(structuredClone(w),true)
+  function local(){
+    const ground=cache.commit(structuredClone(w),true)
+    assert(cache.changed.size>0&&cache.changed.size<=144)
+    return ground
+  }
+  function verify(ground){
+    const fresh=groundCache().commit(w,true)
+    for(const name of Object.keys(fresh))assert.deepEqual(ground[name],fresh[name],name)
+  }
+  for(const [i,id] of landscapeIds.entries()){
+    const k=id===54?'1,-1':id===46?'0,0':key(3+i%4,Math.floor(i/4))
+    const segment=i%2?undefined:i%7
+    assert(paintCell(w,k,editCell(w,k,id,false,'Features',segment)))
+    local()
+    rerollFeature(w,k,id,segment)
+    local()
+  }
+  verify(cache.commit(structuredClone(w),true))
+  assert(paintCell(w,'3,0',editCell(w,'3,0',35,true,'Features',0)))
+  assert(paintCell(w,'0,0',editCell(w,'0,0',10,false,'Land')))
+  const ground=cache.commit(w,true)
+  assert(cache.changed.size>144)
+  verify(ground)
+})

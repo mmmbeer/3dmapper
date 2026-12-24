@@ -1,4 +1,4 @@
-import {terrainPatch} from './ground-patch.js'
+import {terrainPatch,linePatch,stampPatch,updatePatch} from './ground-patch.js'
 import {reliefIndex,sculpt} from './terrain-lines.js'
 import {hasReef} from './reef-sites.js'
 import {surfaceColors,capIslet,palette,woodlandTint} from './ground-colors.js'
@@ -443,8 +443,16 @@ export function heightfield(pos,color){
       return base[k]
     }}
   }
-  function update(w,changes,edited,bedOnly=false,coverChanges){
+  function update(w,changes,edited,bedOnly=false,coverChanges,patch){
+    const oldLines=lines
     prepareLines(w)
+    // Keep the forest, coast, joins and ridge graph for isolated stamps and lines.
+    if(patch&&cells.length&&bins&&edited){
+      world=w
+      const dirty=patch==='lines'?linePatch(oldLines,lines):stampPatch(w,N,changes,setCell)
+      updatePatch(dirty,fields,stride,compute,edited,coverChanges,false)
+      return {coast,vents:cells.filter(cell=>cell?.vent).map(cell=>cell.vent)}
+    }
     const nextCoast=coastPlan(w)
     // Explicit Water can cover a procedurally placed islet, or cause
     // one to move. That changes land and needs the regular rebuild.
@@ -471,15 +479,7 @@ export function heightfield(pos,color){
       for(let j=0;j<=N;j++)for(let i=0;i<=N;i++)compute(i,j)
     }else{
       const dirty=terrainPatch(w,N,changes,bedOnly,!!edited,setCell,previous,bins,previousRanges,ranges)
-      for(const k of dirty){
-        if(bedOnly&&shoreDepth[k]<=0)continue
-        const trees=treeCover[k],rain=rainCover[k],dry=arid[k]
-        const cold=frost[k],swamp=marsh[k],open=savanna[k]
-        compute(k%stride,Math.floor(k/stride),bedOnly)
-        if(coverChanges&&(trees!==treeCover[k]||rain!==rainCover[k]||dry!==arid[k]||
-          cold!==frost[k]||swamp!==marsh[k]||open!==savanna[k]))coverChanges.add(k)
-        edited?.add(k)
-      }
+      updatePatch(dirty,fields,stride,compute,edited,coverChanges,bedOnly)
     }
     if(!bedOnly)pos.needsUpdate=true
     color.needsUpdate=true

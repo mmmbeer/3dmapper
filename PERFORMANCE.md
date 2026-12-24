@@ -1,5 +1,36 @@
 # Hexgrove performance review
 
+## Brush performance at a river crossing
+
+A landscape brush such as Ridge, Pond or Wildflowers now recomputes up to 144 terrain vertices per hex on a warm worker. The earlier one-hex test at the origin recomputed 841. The worker still checks for changes to the finished riverbanks and roads beyond that area. Changes to the base biome, canopy, climate, scale or mountain layers still use the broader terrain calculation.
+
+For terrain lines, the worker compares the old and new effects on each vertex, including overlaps and the direction of an escarpment. The vegetation pass checks both the old and new pond, lava, bridge and lake footprints so that erasing a feature can restore plants. Moving a crossing still requires new grading and may require a new route texture. The grading loop reuses segment lengths and squares the distance ratio twice.
+
+### Reproduce the measurements
+
+Run `node benchmark-brushes.mjs /path/to/v132` with Node 24. Each version runs in its own worker on the same forested island. The recorded timings use a private landscape pack. If either checkout lacks the pack, both runs use procedural scenery. The map contains a river, a lake, a mountain range and two roads. Each trial paints the feature and restores the original map. The benchmark alternates version order, discards two warmups and reports the median of eight placements. Add `--all` for a 77-case sweep covering the terrain palette, seabed, lines, a seven-hex brush and a segment. The sweep uses one measured placement per case, so use it for coverage only.
+
+The preview column measures time until the first terrain patch. Ready time includes roads, water and scenery. Kelp updates the seabed directly and has no separate preview. The fixture uses synthetic route pixels. These measurements exclude browser canvas readback, GPU rendering and storage. Host load varies, particularly for short operations.
+
+| Brush | Ready before (ms) | Ready after (ms) | Preview before (ms) | Preview after (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Canyon | 349.1 | 223.4 | 18.3 | 12.1 |
+| Mountain pass | 241.7 | 142.9 | 12.8 | 11.5 |
+| Escarpment | 292.3 | 218.5 | 17.1 | 9.1 |
+| Fjord | 265.8 | 195.4 | 14.7 | 8.6 |
+| Pond | 244.8 | 67.4 | 9.0 | 4.6 |
+| Volcano | 292.6 | 113.6 | 11.2 | 9.7 |
+| Ridge | 133.4 | 123.9 | 11.7 | 2.1 |
+| Wildflowers | 43.7 | 25.8 | 15.5 | 2.3 |
+| Taiga | 190.7 | 171.5 | 10.0 | 8.8 |
+| Mountains | 194.5 | 181.0 | 18.7 | 20.5 |
+| Ice | 155.7 | 154.8 | 8.0 | 11.6 |
+| Kelp forest | 8.8 | 9.2 | N/A | N/A |
+| Seven hills | 177.4 | 178.4 | 23.0 | 21.8 |
+| Ridge segment | 97.1 | 98.8 | 8.5 | 2.3 |
+
+The paired runner compares the terrain positions and colors, seabed depth, road heights, crossings, river channels, lakes, lava flows and settlement plans after each placement and restore. The generation tests also compare instance transforms and colors to fresh generation and check that all 19 landscape brushes and rerolls stay local.
+
 ## Forest brushes at river crossings
 
 The alpine forest brush combines a mountain and a removable canopy. The mountain uses the same ridge solver as neighboring peaks. Newly generated maps use this combination too. Loading a saved snow forest keeps its original elevation. Repaint it with Alpine forest to raise it.

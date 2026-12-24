@@ -1,5 +1,6 @@
+import {letteringScale} from './banners.js'
 import {Vector3} from './lib/three.module.min.js'
-import {center,root} from './world.js'
+import {center,root,clamp} from './world.js'
 import {defaultMiles} from './scale.js'
 
 // An off-axis camera can put the target off center. Intersect the actual
@@ -106,4 +107,26 @@ export function drawScale(c,m,p,frame){
   for(let i=0;i<4;i+=2)c.fillRect(-length/2+i*length/4,-15,length/4,9)
   c.restore()
   return {left,right:left+w,top:bottom-70}
+}
+
+// Leave room for enlarged lettering on the plate, including mixed sizes,
+// the frame and the scale bar. Positions stay in logical export units.
+export function placeLettering(c,m,frame,bar,ink=false){
+  const used=[],pad=ink?(frame?30:6):(frame?24:5)
+  const half=ink?19:14,step=ink?34:28
+  return (label,natural)=>{
+    const base=Math.max(1,Math.min(natural,m.width-2*pad,ink?520:430))
+    const k=Math.min(letteringScale(c,label),(m.width-2*pad)/base,(m.height-2*pad)/(2*half))
+    const w=base*k,h=half*k
+    const x=clamp(label.x,w/2+pad,m.width-w/2-pad)
+    const nearBar=bar&&x+w/2>bar.left-6&&x-w/2<bar.right+6
+    const maxY=nearBar?bar.top-h-6:m.height-pad-h
+    let y
+    for(const i of [0,-1,1,-2,2]){
+      y=clamp(label.y+i*step*k,pad+h,maxY)
+      if(!used.some(b=>Math.abs(b.y-y)<(step-1)*(b.k+k)/2&&Math.abs(b.x-x)<(b.w+w)/2+9))break
+    }
+    used.push({x,y,w,k})
+    return {x,y,k,base}
+  }
 }

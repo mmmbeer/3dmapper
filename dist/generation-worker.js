@@ -43,7 +43,11 @@ function routesFor(data){
   // Painted ponds affect the wet test independently of elevation.
   // Keep a committed copy because brush previews mutate ground in place.
   let samePonds=!!pond&&!!terrain.changed
-  if(samePonds)for(const k of terrain.changed)if(pond[k]!==ground.pond[k]){samePonds=false;break}
+  if(samePonds)for(const k of terrain.changed)if(pond[k]!==ground.pond[k]){
+    // A wet footprint may move even if the final height did not.
+    terrain.plants.cover.add(k)
+    samePonds=false
+  }
   if(!samePonds)pond=ground.pond.slice()
   const solved=solve(world,ground,n,terrain.changed,data)
   basin=solved.basin
@@ -93,8 +97,9 @@ function routesFor(data){
   // can advance the worker while the editor still shows the previous map.
   // Both reuse paths depend on the same clipped lake triangles and wet
   // cells. A changed shoreline requires new pixels from the renderer.
-  const stableWater=samePonds&&data.full&&plan&&data.revision===revision&&
+  const stableLakes=data.full&&plan&&data.revision===revision&&
     sameLakeMask(old.routes,routes,terrain.changed,solved.sameElevation)
+  const stableWater=samePonds&&stableLakes
   if(stableWater&&reusableLayout(old,{world,ground,basin,routes,mesh})){
     trees.invalidate(terrain.plants,n,old.mesh,mesh,shaped.local)
     // Road sampling closures retain the lattice from the original layout.
@@ -109,26 +114,29 @@ function routesFor(data){
   }
   // A local change may require new streets or farms without affecting
   // distant forests. Carry the cache only to the matching surface pass.
-  if(samePonds&&accepted&&data.base===true&&terrain.plants&&
-    !ground.vents.length&&!old.ground.vents.length&&
-    old.routes.network===routes.network&&old.world.seed===world.seed&&
+  // A terrain line rebuilds crossings, including clipped fjord roads.
+  // The original road alignment still governs vegetation setbacks.
+  const sameGraph=old.routes?.network===routes.network
+  if(accepted&&data.base===true&&terrain.plants&&old.world.seed===world.seed&&
+    (sameGraph||JSON.stringify(old.world.paths)===JSON.stringify(world.paths))&&
     JSON.stringify(old.world.villages)===JSON.stringify(world.villages)){
     trees.invalidate(terrain.plants,n,old.mesh,mesh,shaped.local)
     // Decks and lake interiors exclude trees independently of atlas pixels.
     // Only the placement cache can survive a change to either footprint.
     const sameBridges=JSON.stringify(old.mesh.bridges)===JSON.stringify(mesh.bridges)
-    if(!sameBridges||!stableWater)for(const state of [old,{mesh,routes}]){
-      trees.crossings(sameBridges?[]:state.mesh.bridges,stableWater?[]:state.routes.water?.lakes,state.routes.field)
+    if(!sameBridges||!stableLakes)for(const state of [old,{mesh,routes}]){
+      trees.crossings(sameBridges?[]:state.mesh.bridges,stableLakes?[]:state.routes.water?.lakes,state.routes.field)
     }
     // The atlas contains only the road graph, clipped strokes, rivers
     // and lakes. A changed district can use identical placement pixels.
-    const sameMask=stableWater&&sameBridges&&(old.routes.channels===routes.channels||JSON.stringify(old.routes.channels)===JSON.stringify(routes.channels))&&
+    const sameMask=sameGraph&&stableLakes&&sameBridges&&!ground.vents.length&&!old.ground.vents.length&&
+      (old.routes.channels===routes.channels||JSON.stringify(old.routes.channels)===JSON.stringify(routes.channels))&&
       (old.mesh.strokes===mesh.strokes||JSON.stringify(old.mesh.strokes)===JSON.stringify(mesh.strokes))
-    const keepDistricts=sameMask&&layout.reads.matches(old.world,world,old.basin.sea,basin.sea,old.mesh,mesh,layout.districtInputs)
-    pendingLayout={trees,patch:layout.patch,pixels:layout.pixels,
+    const keepDistricts=sameMask&&samePonds&&layout.reads.matches(old.world,world,old.basin.sea,basin.sea,old.mesh,mesh,layout.districtInputs)
+    pendingLayout={trees,flows:layout.flows,patch:layout.patch,pixels:layout.pixels,
       districts:keepDistricts?layout.districts:undefined,districtInputs:keepDistricts?layout.districtInputs:undefined}
     if(sameMask){
-      pendingLayout.sites={farms:layout.inputs[4].farms,entries:layout.entries,world:old.world,sea:old.basin.sea,mesh:old.mesh,patch:layout.patch}
+      if(samePonds)pendingLayout.sites={farms:layout.inputs[4].farms,entries:layout.entries,world:old.world,sea:old.basin.sea,mesh:old.mesh,patch:layout.patch}
       const surface={pixels:layout.pixels,now:layout.now}
       const places=placesFor({surface,rural:world.rural,moves:world.moves,models:data.models})
       return {...output,...places,replanned:true}

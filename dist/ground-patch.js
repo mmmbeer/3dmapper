@@ -88,3 +88,45 @@ export function terrainPatch(w,N,changes,bedOnly,worker,setCell,previous,bins,pr
   }
   return dirty
 }
+
+// Compare every overlapping contribution used by sculpt(), including
+// direction for escarpments. A removed stroke restores the ground below it.
+export function linePatch(before,after){
+  const dirty=new Set()
+  for(const k of before?.keys()??[])if(!after?.has(k))dirty.add(k)
+  for(const [k,hit] of after??[]){
+    let a=before?.get(k),b=hit
+    while(a&&b&&a.d===b.d&&a.side===b.side&&a.line.kind===b.line.kind&&a.line.strength===b.line.strength){
+      a=a.next;b=b.next
+    }
+    if(a||b)dirty.add(k)
+  }
+  return dirty
+}
+
+// landscapeSample is gated by a radius of one map unit. Keep a margin
+// at the lattice boundary for the rounded coordinates of PlaneGeometry.
+export function stampPatch(w,n,changes,setCell){
+  const dirty=new Set(),step=64/n
+  for(const [q,r] of changes){
+    setCell(q,r,w.cells[key(q,r)])
+    const [x,z]=center(q,r)
+    const lo=v=>Math.max(0,Math.floor((v+31)/step))
+    const hi=v=>Math.min(n,Math.ceil((v+33)/step))
+    for(let j=lo(z);j<=hi(z);j++)for(let i=lo(x);i<=hi(x);i++)dirty.add(j*(n+1)+i)
+  }
+  return dirty
+}
+
+export function updatePatch(dirty,fields,stride,compute,edited,coverChanges,bedOnly){
+  const {shoreDepth,treeCover,rainCover,arid,frost,marsh,savanna}=fields
+  for(const k of dirty){
+    if(bedOnly&&shoreDepth[k]<=0)continue
+    const trees=treeCover[k],rain=rainCover[k],dry=arid[k]
+    const cold=frost[k],swamp=marsh[k],open=savanna[k]
+    compute(k%stride,Math.floor(k/stride),bedOnly)
+    if(coverChanges&&(trees!==treeCover[k]||rain!==rainCover[k]||dry!==arid[k]||
+      cold!==frost[k]||swamp!==marsh[k]||open!==savanna[k]))coverChanges.add(k)
+    edited?.add(k)
+  }
+}

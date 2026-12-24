@@ -1,3 +1,4 @@
+import {limits} from './label-handles.js'
 export const fonts={
   Fraunces:'600 17px Fraunces, Georgia, serif',
   Inter:'600 15px Inter, sans-serif',
@@ -12,7 +13,12 @@ export const colors=['#20354d','#186454','#4a6d37','#7c3843','#674279','#265d9a'
 export const isColor=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)
 export const labelLimit=500
 export function validLabel(l){
-  return !!l&&Object.keys(l).length===6&&[l.x,l.z].every(v=>Number.isFinite(v)&&Math.abs(v)<=30)&&
+  if(!l)return false
+  const {minWidth,maxWidth,minHeight,maxHeight}=limits
+  const sized=Object.hasOwn(l,'width')||Object.hasOwn(l,'height')
+  if(sized&&!(Number.isFinite(l.width)&&l.width>=minWidth&&l.width<=maxWidth&&
+    Number.isFinite(l.height)&&l.height>=minHeight&&l.height<=maxHeight))return false
+  return Object.keys(l).length===(sized?8:6)&&[l.x,l.z].every(v=>Number.isFinite(v)&&Math.abs(v)<=30)&&
     typeof l.text==='string'&&l.text.trim().length>0&&l.text.length<=48&&!/[\r\n]/.test(l.text)&&
     typeof l.font==='string'&&Object.hasOwn(fonts,l.font)&&banners.includes(styleOf(l.banner))&&isColor(l.color)
 }
@@ -81,32 +87,63 @@ function sprite(style,color,width){
   return canvas
 }
 
-export function drawBanner(ctx,label,x,y,maxWidth=310,selected=false,editing=false){
-  const {text,color,font}=label,style=styleOf(label.banner)
+// Measure at the typeface's original size, then scale both text axes equally.
+// Even long names and italic overhangs stay clear of the decorative ends.
+function layout(ctx,label,maxWidth,editing){
+  const {text,font}=label,style=styleOf(label.banner)
   const [cap,above,below]=styles[style]
+  ctx.font=fonts[font]
+  ctx.textAlign='center';ctx.textBaseline='middle'
+  const m=ctx.measureText(text||'Type here')
+  const extent=Math.max(m.width,2*(m.actualBoundingBoxLeft??0),2*(m.actualBoundingBoxRight??0),1)
+  const tall=Math.max(1,(m.actualBoundingBoxAscent??0)-1,(m.actualBoundingBoxDescent??0)+1)
+  const natural=Math.max(1,Math.min(Math.max(editing&&!text?96:50,Math.ceil(m.width)+8),maxWidth-cap*2))
+  const span=label.width??(natural+2*cap),height=label.height??(above+below)
+  const sy=height/(above+below)
+  // Assemble the entire tinted banner before applying its shadow. Extend
+  // the center strip for wide signs, bounding the cached bitmap size.
+  const artWidth=Math.max(natural+2*cap,Math.min(620,Math.round(span/sy)))
+  const sx=span/artWidth,width=span-2*cap*sx
+  const fit=Math.min(sy,sy*12/tall,(width-4*sx)/extent)
+  return {style,artWidth,natural,span,height,above:above*sy,below:below*sy,sy,width,fit,extent,tall}
+}
+
+// Illustrated exports substitute their own lettering for the banner. Apply
+// the same relative change in type size while keeping that style's default.
+export function letteringScale(ctx,label){
+  if(!label.width)return 1
+  ctx.save()
+  const {fit,natural,extent,tall}=layout(ctx,label,310,false)
+  ctx.restore()
+  return fit/Math.min(1,12/tall,(natural-4)/extent)
+}
+
+export function drawBanner(ctx,label,x,y,maxWidth=310,selected=false,editing=false){
+  const {text,color,font}=label
   ctx.save()
   ctx.translate(x,y)
-  ctx.font=fonts[font]
-  const width=Math.min(Math.max(editing?96:50,Math.ceil(ctx.measureText(text).width)+8),maxWidth-cap*2)
-  const span=width+2*cap
-  const image=sprite(style,color,span)
+  const {style,artWidth,span,height,above,below,sy,width,fit}=layout(ctx,label,maxWidth,editing)
+  const image=sprite(style,color,artWidth)
   ctx.imageSmoothingQuality='high'
   ctx.shadowColor='#031018a8';ctx.shadowBlur=4;ctx.shadowOffsetY=2
-  if(image)ctx.drawImage(image,-span/2,-30,span,74)
+  if(image)ctx.drawImage(image,-span/2,-30*sy,span,74*sy)
   ctx.shadowColor='transparent'
   if(!editing){
-    ctx.textAlign='center';ctx.textBaseline='middle'
+    ctx.save()
+    ctx.scale(fit,fit)
     ctx.fillStyle=ink(color)
     if(!image){
       ctx.strokeStyle=ctx.fillStyle==='#ffffff'?'#142335':'#fff5d6'
-      ctx.lineWidth=3;ctx.strokeText(text,0,1,width-4)
+      ctx.lineWidth=3;ctx.strokeText(text,0,1)
     }
-    ctx.fillText(text,0,1,width-4)
+    ctx.fillText(text,0,1)
+    ctx.restore()
   }
   if(selected){
     ctx.strokeStyle='#ffbf72';ctx.lineWidth=1.5
-    ctx.beginPath();ctx.roundRect(-span/2-3,-above-3,span+6,above+below+6,8);ctx.stroke()
+    ctx.beginPath();ctx.roundRect(-span/2-3,-above-3,span+6,height+6,4);ctx.stroke()
   }
   ctx.restore()
-  return {x,y,radius:span/2+3,width,above:above+3,below:below+3}
+  const inputFont=editing&&fonts[font].replace(/(\d+)px/,(_,px)=>px*fit+'px')
+  return {x,y,radius:span/2+3,width,span,height,above:above+3,below:below+3,inputFont,fit}
 }

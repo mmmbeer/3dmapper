@@ -7,7 +7,7 @@ import {ridgeInk,mix,groundCut,outcrop,understory,stoneColors} from './landscape
 import {atlasCoast,hexTerrain,water,landscapeWash} from './atlas-ground.js'
 import {atlasMark,atlasTown} from './atlas-symbols.js'
 import {styles,schemes} from './map-colors.js'
-import {drawGrid,drawScale} from './print-scale.js'
+import {drawGrid,drawScale,placeLettering} from './print-scale.js'
 import {line,oval,trace,stroke} from './map-pen.js'
 import {clipLand} from './shore-stamps.js'
 import {illustrationPlan} from './illustration-plan.js'
@@ -338,19 +338,13 @@ function lettering(c,m,p,frame,bar,style){
   c.font=letteringFonts[style]??'600 23px Fraunces,Georgia,serif'
   c.textAlign='center';c.textBaseline='middle'
   c.lineWidth=6;c.strokeStyle=p.paper;c.fillStyle=p.label
-  const used=[],pad=frame?24:5
-  for(const {x,y,text} of m.labels){
-    const w=Math.min(c.measureText(text).width,m.width-2*pad,430)
-    const u=clamp(x,w/2+pad,m.width-w/2-pad)
-    let v
-    const nearBar=bar&&u+w/2>bar.left-6&&u-w/2<bar.right+6
-    const maxY=nearBar?bar.top-20:m.height-pad-14
-    for(const dy of [0,-28,28,-56,56]){
-      v=clamp(y+dy,pad+14,maxY)
-      if(!used.some(b=>Math.abs(b.y-v)<27&&Math.abs(b.x-u)<(b.w+w)*.5+9))break
-    }
-    used.push({x:u,y:v,w})
-    c.strokeText(text,u,v,w);c.fillText(text,u,v,w)
+  const place=placeLettering(c,m,frame,bar)
+  for(const label of m.labels){
+    const {text}=label
+    const {x,y,k,base}=place(label,c.measureText(text).width)
+    c.save();c.translate(x,y);c.scale(k,k)
+    c.strokeText(text,0,0,base);c.fillText(text,0,0,base)
+    c.restore()
   }
 }
 

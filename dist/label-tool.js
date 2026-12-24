@@ -1,3 +1,4 @@
+import {handles,handleAt,drawHandles,resizeBanner} from './label-handles.js'
 import {Vector3} from './lib/three.module.min.js'
 import {banners,artReady,styleOf,colors,fonts,drawBanner,isColor,labelLimit,ink} from './banners.js'
 import {$,toast} from './editor-dom.js'
@@ -32,7 +33,7 @@ export function labelTool(session,mode,view,store){
     layer.hidden=!visible
     toggle.title=visible?'Hide labels':'Show labels'
     toggle.setAttribute('aria-label',toggle.title)
-    selection=null;draft.text='';boxes=[];dirty=true
+    selection=null;draft.text='';boxes=[];controls=[];selectedBox=null;dirty=true
     remove.hidden=true
     if(mode.tool==='Label')refresh()
     else draw()
@@ -56,11 +57,12 @@ export function labelTool(session,mode,view,store){
     }
     choose(null)
   }
-  function positionRemove({x,y,radius,above,below}){
+  function positionRemove({x,y,radius,above,below},row){
     const top=y-above
     if(x+radius<0||x-radius>view.W||top>view.H||y+below<0)return
-    remove.style.left=Math.max(14,Math.min(view.W-14,x+radius+4))+'px'
-    remove.style.top=Math.max(14,Math.min(view.H-14,top-4))+'px'
+    const right=x+radius>view.W-14&&x-radius>=14?x-radius:x+radius
+    remove.style.left=Math.max(14,Math.min(view.W-14,right))+'px'
+    remove.style.top=Math.max(14,Math.min(view.H-14,row??top-4))+'px'
     remove.title=selection?'Remove label':'Cancel new label'
     remove.setAttribute('aria-label',remove.title)
     remove.hidden=false
@@ -72,11 +74,18 @@ export function labelTool(session,mode,view,store){
     if(v.z< -1||v.z>1)return
     return [(1+v.x)*view.W/2,(1-v.y)*view.H/2]
   }
-  let dirty=false
+  let dirty=false,controls=[],selectedBox
+  function showControls(box){
+    selectedBox=box
+    controls=handles(box,view.H)
+    drawHandles(ctx,controls)
+    if(!session.drag?.labelDrag)positionRemove(box,controls.at(-1).y)
+  }
   function draw(target=ctx,exporting=false){
     if(layer.hidden&&!exporting)return
     if(!exporting){
       remove.hidden=true
+      controls=[];selectedBox=null
       if(!boxes.length&&!session.map.labels?.length&&!editing&&!dirty)return
       dirty=!!editing
       const canvas=$('view')
@@ -88,14 +97,18 @@ export function labelTool(session,mode,view,store){
       ctx.clearRect(0,0,view.W,view.H)
     }
     const drag=session.drag?.labelDrag
-    for(const l of session.map.labels??[]){
+    const labels=session.map.labels??[]
+    const selected=!exporting&&mode.tool==='Label'&&selection
+    // Paint the selected sign last so another sign cannot cover its grips.
+    for(const l of selected?[...labels.filter(l=>l!==selected),selected]:labels){
       if(!exporting&&editing&&l===selection)continue
-      const active=!exporting&&mode.tool==='Label'&&l===selection
+      const active=l===selected
       const at=project(!exporting&&drag?.item===l&&drag.to?drag.to:l)
-      if(!at||at[0]<-165||at[0]>view.W+165||at[1]<-55||at[1]>view.H+55)continue
-      const label=active&&draft.color!==l.color?{...l,color:draft.color}:l
+      const label=active?{...l,color:draft.color,...drag?.size}:l
+      const marginX=(label.width??310)/2+16,marginY=(label.height??43)+36
+      if(!at||at[0]<-marginX||at[0]>view.W+marginX||at[1]<-marginY||at[1]>view.H+marginY)continue
       const box=drawBanner(target,label,...at,Math.min(310,view.W-12),active)
-      if(active&&!drag)positionRemove(box)
+      if(active)showControls(box)
       if(!exporting)boxes.push({...box,item:l})
     }
     if(editing&&!exporting){
@@ -103,10 +116,11 @@ export function labelTool(session,mode,view,store){
       if(!at){name.style.visibility='hidden';return}
       name.style.visibility='visible'
       const [x,y]=at
-      const box=drawBanner(ctx,draft,x,y,Math.min(310,view.W-12),true,true)
-      positionRemove(box)
+      const box=drawBanner(ctx,{...selection,...draft},x,y,Math.min(310,view.W-12),true,true)
+      if(selection)showControls(box)
+      else positionRemove(box)
       Object.assign(name.style,{left:x+'px',top:y+'px',width:box.width+'px',
-        color:ink(draft.color),font:fonts[draft.font]})
+        color:ink(draft.color),font:box.inputFont,height:26*box.fit+'px'})
     }
   }
   function exportImage(canvas,include=!layer.hidden){
@@ -119,7 +133,8 @@ export function labelTool(session,mode,view,store){
     draw(pen,true)
     return image
   }
-  const pick=(x,y)=>boxes.findLast(b=>Math.abs(b.x-x)<=b.radius&&y>=b.y-b.above&&y<=b.y+b.below)?.item
+  const pick=(x,y)=>handleAt(controls,x,y)?selection:boxes.findLast(b=>Math.abs(b.x-x)<=b.radius&&y>=b.y-b.above&&y<=b.y+b.below)?.item
+  const cursor=(x,y)=>handleAt(controls,x,y)?.cursor??(pick(x,y)?'grab':null)
   function preview(){
     const pen=$('labelPreview').getContext('2d')
     pen.setTransform(2,0,0,2,0,0);pen.clearRect(0,0,220,74)
@@ -151,7 +166,7 @@ export function labelTool(session,mode,view,store){
     $('deleteLabel').disabled=!selection
     $('addLabel').disabled=!selection&&!editing
     $('labelHint').textContent=layer.hidden?'Use the eye beside Undo to show labels before editing.':editing?'Enter to save. Esc to cancel.':selection?
-      'Click the banner to edit. Drag it to move. Click elsewhere for a new label.':
+      'Drag a corner to scale, an edge to stretch or the grip to move. Click the text to edit.':
       'Choose a style, click the map and type.'
   }
   function swatches(){
@@ -225,9 +240,7 @@ export function labelTool(session,mode,view,store){
       if(e.isComposing||!['Escape','Enter'].includes(e.key))return
       e.preventDefault()
       e.stopPropagation()
-      const placing=!selection
       end(e.key==='Enter')
-      if(placing&&selection)choose(null)
       name.blur()
     }
     $('labelFont').onchange=e=>change({font:e.target.value})
@@ -254,22 +267,35 @@ export function labelTool(session,mode,view,store){
       toast('Use the eye beside Undo to show labels.')
       return
     }
-    const item=pick(x,y),at=item&&project(item)
-    if(item)choose(item)
-    session.drag.labelDrag={item,dx:at?at[0]-x:0,dy:at?at[1]-y:0}
-    $('view').style.cursor=item?'grabbing':'crosshair'
+    const handle=handleAt(controls,x,y),item=pick(x,y),at=item&&project(item)
+    if(item&&item!==selection)choose(item)
+    session.drag.labelDrag={item,handle,box:selectedBox,x,y,dx:at?at[0]-x:0,dy:at?at[1]-y:0}
+    $('view').style.cursor=handle&&!handle.move?handle.cursor:item?'grabbing':'crosshair'
   }
   function move(x,y){
     const drag=session.drag.labelDrag
+    if(drag.handle&&!drag.handle.move){
+      const dx=x-drag.x,dy=y-drag.y
+      drag.size=resizeBanner(drag.box,drag.handle,dx,dy)
+      draw()
+      return
+    }
+    if(drag.item&&!session.drag.moved)return
     const p=view.hit(x+drag.dx,y+drag.dy)
     drag.to=p&&p.every(v=>Math.abs(v)<=30)?{x:p[0],z:p[1]}:null
     if(drag.item)draw()
   }
   function finish(cancel){
-    const {labelDrag:{item,to},before,moved}=session.drag
+    const {labelDrag:{item,to,handle,size,box:handleBox},before,moved}=session.drag
     session.drag=null
     if(!cancel){
-      if(item&&!moved)start(item)
+      if(handle&&!handle.move){
+        if(size&&(size.width!==handleBox.span||size.height!==handleBox.height)){
+          Object.assign(item,size)
+          store.commit(before)
+        }
+      }
+      else if(item&&!moved){if(!handle)start(item)}
       else if(!to)toast('Choose a point inside the map.')
       else if(item){
         Object.assign(item,to)
@@ -296,5 +322,5 @@ export function labelTool(session,mode,view,store){
     }
     pen.restore()
   }
-  return {draw,bind,pick,begin,move,finish,exportImage,printLabels}
+  return {draw,bind,pick,cursor,begin,move,finish,exportImage,printLabels}
 }

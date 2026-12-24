@@ -170,10 +170,10 @@ export function createOverlay(session,mode,view,canvas,pen){
     pendingHover=requestAnimationFrame(()=>{
       pendingHover=null
       if(view.land.pending&&mode.tool!=='Terrain')return
-      const sign=session.labels?.pick(x,y)
+      const sign=session.labels?.cursor(x,y)
       if(sign||mode.tool==='Label'){
         clear()
-        canvas.style.cursor=sign?'grab':'crosshair'
+        canvas.style.cursor=sign||'crosshair'
         return
       }
       if(mode.moving())canvas.style.cursor=markers([x,y])?'grab':'default'
