@@ -82,7 +82,7 @@ function mountain(c,m,p,masks){
   fill.addColorStop(.7,snow?mix(p.snow,paper,.42):paper)
   fill.addColorStop(1,paper+'00')
   const outline=[...left,...side]
-  masks.add(c,m,outline)
+  masks.add(c,m,outline,vent?{x:m.x+x,y:m.y-h}:null)
   line(c,outline,null,0,p.picking?p.stone:fill)
   line(c,[...mid,...side],null,0,(snow?mix(p.snow,p.stone,.3):mix(paper,p.stone,.48))+'ce')
   line(c,left,ink,lw);line(c,side,ink,lw*1.25)
@@ -273,8 +273,11 @@ function town(c,m,p){
 }
 
 function routes(c,m,p,mono,masks,probe){
-  for(const flow of m.lava){
-    c.beginPath();trace(c,flow);stroke(c,p.ink,6);stroke(c,mono?p.paper:p.lava,3)
+  if(m.lava.length){
+    c.save();clipLand(c,m)
+    const bands=[[p.ink,6],[mono?p.paper:p.lava,3]]
+    for(const flow of m.lava)masks.lava(c,flow,bands)
+    c.restore()
   }
   for(const ring of m.lakes){
     c.beginPath();trace(c,ring,true)
@@ -301,24 +304,11 @@ function routes(c,m,p,mono,masks,probe){
   }
   c.restore()
   for(const {points,kind,size} of m.roads){
-    const runs=masks.road(points,size/2+1.15)
-    const dash=kind==='trail'?[1,5]:[size*1.62,size*1.25]
-    function paint(color,w,dashed=false){
-      for(const run of runs){
-        c.save();masks.clip(c,run.cover)
-        c.beginPath();trace(c,run.points)
-        if(dashed){
-          c.setLineDash(dash)
-          c.lineDashOffset=run.distance
-        }
-        stroke(c,color,w)
-        c.restore()
-      }
-    }
-    if(probe){paint(p.road,size+2.3);continue}
-    paint(p.paper,size+2.3)
-    paint(p.road,mono?size*.79:size,kind!=='stone')
-    if(kind==='stone')paint(p.paper,size*.47)
+    if(probe){masks.paint(c,points,[[p.road,size+2.3]]);continue}
+    const dash=kind==='stone'?null:kind==='trail'?[1,5]:[size*1.62,size*1.25]
+    const bands=[[p.paper,size+2.3],[p.road,mono?size*.79:size,dash]]
+    if(kind==='stone')bands.push([p.paper,size*.47])
+    masks.paint(c,points,bands)
   }
   for(const [a,b] of m.bridges){
     if(!a.visible||!b.visible)continue
@@ -414,7 +404,7 @@ function lettering(c,m,p,frame,bar,style){
 }
 
 // Render the same logical plate at preview or download resolution.
-export function illustrate(canvas,m,p,{labels=true,frame=true,style='watercolor',grid=false,scale=false,width,height}={}){
+export function illustrate(canvas,m,p,{labels=true,frame=true,clouds=true,style='watercolor',grid=false,scale=false,width,height}={}){
   const mono=style==='ink',atlas=!mono&&style!=='watercolor'&&Object.hasOwn(styles,style)
   if(mono)p={ink:p.ink,paper:p.paper,wall:p.paper,roof:p.ink,bridge:p.ink,road:p.ink,river:p.ink,
     forest:p.ink,marsh:p.ink,stone:p.ink,flower:p.ink}
@@ -427,7 +417,7 @@ export function illustrate(canvas,m,p,{labels=true,frame=true,style='watercolor'
   if(mono)pen.coast(c,m,p)
   else if(atlas)atlasCoast(c,m,p,style)
   else coast(c,m,p)
-  artwork(c,m,p,{labels,frame,style,grid,scale},mono,atlas)
+  artwork(c,m,p,{labels,frame,clouds,style,grid,scale},mono,atlas)
   if(mono||style==='hexcrawl'||style==='survey'||style==='moonlight')c.globalAlpha=.33
   const grainKey=p.paper+p.ink
   if(m.grainKey!==grainKey){
@@ -440,10 +430,10 @@ export function illustrate(canvas,m,p,{labels=true,frame=true,style='watercolor'
 }
 
 // The preview and the region picker share draw order, masks and placement.
-export function artwork(c,m,p,{labels,frame,style,grid,scale},mono,atlas,probe){
+export function artwork(c,m,p,{labels,frame,clouds=true,style,grid,scale},mono,atlas,probe){
   const layout=shoreLayout(m)
   seaLines(c,m,p,mono,probe)
-  drawClouds(c,m,p,mono,probe,frame)
+  if(clouds)drawClouds(c,m,p,mono,probe,frame)
   for(const mark of m.marks)if(mark.type==='iceberg')terrainMark(c,mark,probe?.stamp(mark)??p,mono)
   c.save()
   clipLand(c,m)

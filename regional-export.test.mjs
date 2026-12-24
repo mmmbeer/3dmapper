@@ -66,11 +66,19 @@ test('Illustration uses the current solved geography and leaves editor state unt
   ctx.measureText=()=>({width:85})
   ctx.fillText=text=>names.push(text)
   const canvas={getContext:()=>ctx}
+  let cloudReads=0
+  const marks=first.clouds
+  Object.defineProperty(first,'clouds',{get(){cloudReads++;return marks}})
   illustrate(canvas,first,pigments)
+  assert.ok(cloudReads>0)
+  cloudReads=0
   assert.deepEqual(names,['N','Whitewater'])
   assert.equal(canvas.width,3200)
   assert.equal(canvas.height,1920)
-  illustrate(canvas,first,{...pigments,ink:'#202020'},{labels:false,frame:false})
+  illustrate(canvas,first,{...pigments,ink:'#202020'},{labels:false,frame:false,clouds:false})
+  assert.equal(cloudReads,0)
+  illustrate(canvas,first,pigments,{style:'survey',labels:false,frame:false,clouds:true})
+  assert.ok(cloudReads>0)
   assert.deepEqual(names,['N','Whitewater'])
   assert.equal(JSON.stringify(world),before)
   assert.equal(sent.length,calls)
@@ -165,4 +173,33 @@ test('A wider mountain hex exports the smaller summits in the regenerated terrai
   assert(wide.length>before.length)
   assert(Math.max(...wide.map(m=>m.size))<Math.max(...before.map(m=>m.size)))
   assert.deepEqual(await peaks(60),before)
+})
+
+test('A ridge hides only the middle of a lava flow, reversing the camera reveals it',t=>{
+  const {land}=setup(t),world=generate(47,'blank')
+  land.rebuild(world)
+  land.finishPending()
+  // A low strip of lava runs east to west, with an intervening ridge
+  // to its south. There is no mountain stamp to mask the line.
+  const surface=Object.create(land,{
+    flows:{value:[[{x:-1,z:0,level:.3},{x:-.8,z:0},{x:1,z:0}]]},
+    elevation:{value:(x,z)=>Math.abs(x)<.35&&Math.abs(z-1)<.25?1.6:.15}
+  })
+  const {fields,n}=land.cartography()
+  for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
+    fields.base[j*(n+1)+i]=surface.elevation(64*i/n-32,64*j/n-32)
+  }
+  const view=viewOf(surface,1200,800,0,.45,12)
+  function draw(z){
+    view.cam.position.set(0,6,z)
+    view.cam.lookAt(0,0,0)
+    view.cam.updateMatrixWorld()
+    return regionalMap(world,view).lava[0]
+  }
+  const south=draw(12)
+  assert.equal(south[0].y,framing(view).project(-1,0,.312).y)
+  assert.ok(south[0].visible&&south.at(-1).visible)
+  assert.ok(!south[Math.floor(south.length/2)].visible)
+  assert.ok(draw(-12).every(p=>p.visible))
+  assert.ok(draw(0).every(p=>p.visible))
 })

@@ -5,7 +5,7 @@
 <link rel="preload" href="./brush-wash.webp?v=93" as="image">
 <link rel="preload" href="./brush-meter.webp?v=93" as="image">
 <link rel="stylesheet" href="./style.css?v=105">
-<link rel="stylesheet" href="./interface.css?v=126">
+<link rel="stylesheet" href="./interface.css?v=128">
 <!-- Pin module dependencies together across cached releases. -->
 <script type="importmap">
 {
@@ -48,13 +48,13 @@
     "./export-view.js": "./export-view.js?v=101",
     "./map-colors.js": "./map-colors.js?v=101",
     "./color-picker.js": "./color-picker.js?v=109",
-    "./regional-export.js": "./regional-export.js?v=109",
-    "./regional-map.js": "./regional-map.js?v=126",
+    "./regional-export.js": "./regional-export.js?v=128",
+    "./regional-map.js": "./regional-map.js?v=129",
     "./landscape-symbols.js": "./landscape-symbols.js?v=124",
-    "./engraving.js": "./engraving.js?v=127",
+    "./engraving.js": "./engraving.js?v=129",
     "./print-scale.js": "./print-scale.js?v=109",
     "./map-pen.js": "./map-pen.js?v=93",
-    "./black-ink.js": "./black-ink.js?v=101",
+    "./black-ink.js": "./black-ink.js?v=129",
     "./map-script.js": "./map-script.js?v=93",
     "./feature-variants.js": "./feature-variants.js?v=105",
     "./feature-relief.js": "./feature-relief.js?v=93",
@@ -107,14 +107,14 @@
     "./history-change.js": "./history-change.js?v=126",
     "./history.js": "./history.js?v=93",
     "./homestead.js": "./homestead.js?v=93",
-    "./input.js": "./input.js?v=126",
+    "./input.js": "./input.js?v=128",
     "./instances.js": "./instances.js?v=125",
     "./islands.js": "./islands.js?v=93",
     "./lakes.js": "./lakes.js?v=118",
     "./landmarks.js": "./landmarks.js?v=93",
     "./layers.js": "./layers.js?v=125",
-    "./map-files.js": "./map-files.js?v=127",
-    "./map-store.js": "./map-store.js?v=120",
+    "./map-files.js": "./map-files.js?v=128",
+    "./map-store.js": "./map-store.js?v=128",
     "./mesh-generation.js": "./mesh-generation.js?v=126",
     "./models.js": "./models.js?v=124",
     "./outlines.js": "./outlines.js?v=93",
@@ -150,7 +150,7 @@
     "./roads.js": "./roads.js?v=126",
     "./route-mask.js": "./route-mask.js?v=93",
     "./shore-stamps.js": "./shore-stamps.js?v=124",
-    "./route-masks.js": "./route-masks.js?v=126",
+    "./route-masks.js": "./route-masks.js?v=129",
     "./rural.js": "./rural.js?v=93",
     "./scale.js": "./scale.js?v=93",
     "./scenery.js": "./scenery.js?v=124",
@@ -181,7 +181,7 @@
     "./worker-surface.js": "./worker-surface.js?v=117",
     "./world.js": "./world.js?v=126",
     "./atlas-ground.js": "./atlas-ground.js?v=109",
-    "./atlas-symbols.js": "./atlas-symbols.js?v=109",
+    "./atlas-symbols.js": "./atlas-symbols.js?v=129",
     "./graphics.js": "./graphics.js?v=101",
     "./optional-corals.js": "./optional-corals.js?v=101",
     "./print-ocean.js": "./print-ocean.js?v=101",
@@ -203,7 +203,9 @@
     "./sun.js": "./sun.js?v=108",
     "./color-hit.js": "./color-hit.js?v=109",
     "./feature-menu.js": "./feature-menu.js?v=109",
-    "./kelp.js": "./kelp.js?v=110"
+    "./kelp.js": "./kelp.js?v=110",
+    "./browser-maps.js": "./browser-maps.js?v=128",
+    "./map-library.js": "./map-library.js?v=128"
   }
 }
 </script>
@@ -213,6 +215,7 @@
 <div id="brand"><svg width="36" height="38" viewBox="0 0 36 38" fill="none"><path d="M18 1 34 10V28L18 37 2 28V10Z" fill="#ffb259"/><path d="M4 26L14 9 20 19 24 14 33 27 18 35Z" fill="#1b2630"/><path d="M9 21 14 12 18 19 14 17ZM15 30 24 17 30 27 24 22Z" fill="#ffca82"/></svg><span>Hexgrove</span></div>
 <div class="anchor map-menu"><button id="file" aria-expanded="false" aria-controls="files"><span id="name">Emerald Reach</span><i data-lucide="chevron-down"></i></button>
 <div id="files" class="popup panel" hidden>
+<button id="browserMaps" aria-haspopup="dialog" aria-keyshortcuts="Control+s Meta+s"><i data-lucide="save"></i>Browser maps</button>
 <button id="rename"><i data-lucide="pencil"></i>Rename map</button>
 <button id="new"><i data-lucide="map"></i>New map</button>
 <button id="import"><i data-lucide="folder-open"></i>Open map file</button>
@@ -221,7 +224,7 @@
 <button id="mapSettings" type="button" aria-haspopup="dialog" title="Map settings" aria-label="Map settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg></button>
 </div>
 
-<div id="saved" role="status" title="Saved locally"><i data-lucide="check"></i><span>Saved locally</span></div>
+<div id="saved" role="status" title="Draft autosaved"><i data-lucide="check"></i><span>Draft autosaved</span></div>
 <nav id="tools" aria-label="Map tools"></nav>
 <div class="utilities">
 <div class="history">

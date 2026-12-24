@@ -29,14 +29,14 @@ test('A route can cross a peak in either direction without restarting its dashes
   const masks=routeMasks({width:240,height:200})
   masks.add(ctx,mark,shape)
   const far=point(60,-1,30),near=point(180,1,60)
-  const runs=masks.road([far,near],3)
+  const runs=masks.runs([far,near],3)
   assert.deepEqual(runs.map(r=>r.cover.length),[1,0])
   assert.equal(runs[0].points.at(-1).x,100)
   assert.equal(runs[1].distance,40)
-  const reverse=masks.road([near,far],3)
+  const reverse=masks.runs([near,far],3)
   assert.deepEqual(reverse.map(r=>r.cover.length),[0,1])
   assert.equal(reverse[1].distance,80)
-  assert.equal(masks.road([far,{...near,visible:false},far],3).length,0)
+  assert.equal(masks.runs([far,{...near,visible:false},far],3).length,0)
 })
 
 test('Both styles clip all river, road and bridge strokes behind overlapping peaks only',()=>{
@@ -66,4 +66,37 @@ test('Both styles clip all river, road and bridge strokes behind overlapping pea
     assert.ok(routes.slice(3).every(count=>count===n))
     assert.equal(stack.length,0)
   }
+})
+
+test('Lava casing and center both disappear behind overlapping terrain and reappear in front',()=>{
+  for(const style of ['watercolor','ink','woodcut','storybook'])for(const front of [-1,1]){
+    const colors=style==='ink'?inkColors:pigments
+    const stack=[],strokes=[]
+    let clips=0
+    const c=new Proxy({...ctx,
+      save(){stack.push(clips)},restore(){clips=stack.pop()},
+      clip(rule){if(rule==='evenodd')clips++},
+      stroke(){strokes.push([this.lineWidth,this.strokeStyle,clips])},
+      createLinearGradient:()=>({addColorStop(){}})
+    },{get:(obj,key)=>obj[key]??(()=>{})})
+    const m={width:240,height:200,seed:0,water:[],sea:[],wash:[],ridges:[],fieldsOnMap:[],
+      marks:[mark,{...mark,x:130,s:10,type:'volcano'}],lava:[[point(90,front),point(140,front)]],
+      lakes:[],rivers:[],roads:[],bridges:[],places:[],labels:[],grainKey:colors.paper+colors.ink,fibre:{}}
+    illustrate({getContext:()=>c},m,colors,{style,frame:false})
+    const n=front<0?3:1 // land clip and, when behind, two silhouettes
+    assert.deepEqual(strokes.slice(-2),[[6,colors.ink,n],[3,style==='ink'?colors.paper:colors.lava,n]])
+    assert.equal(stack.length,0)
+  }
+})
+
+test('Lava starts at the fitted vent, keeps gaps and returns to the original valley',()=>{
+  const masks=routeMasks({width:240,height:200}),moves=[]
+  masks.add(ctx,{...mark,vent:'0,0'},shape,{x:114,y:30})
+  const flow=[{...point(115,1),vent:'0,0',cone:1,y:10},{...point(118,1),cone:.5,y:60},
+    {...point(120,1),visible:false},point(141,1),point(150,1)]
+  const before=structuredClone(flow)
+  masks.lava({...ctx,save(){},restore(){},stroke(){},beginPath(){},
+    moveTo(x,y){moves.push(['move',x,y])},lineTo(x,y){moves.push(['line',x,y])}},flow,[['red',3]])
+  assert.deepEqual(moves,[['move',114,30],['line',116,70],['move',141,100],['line',150,100]])
+  assert.deepEqual(flow,before)
 })

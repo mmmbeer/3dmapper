@@ -1,3 +1,4 @@
+import {cloudsEnabled} from './cloud-banks.js'
 import {$,modal} from './editor-dom.js'
 import {framing,regionalMap} from './regional-map.js'
 import {illustrate} from './engraving.js'
@@ -27,7 +28,9 @@ function exportDialog(map,view,download,illustrated,initial,banners){
     const {width,height,labels,grid,scale}=options
     const shot=camera.frame(width,height)
     if(illustrated&&shot!==lastShot){
-      plate=regionalMap(map,shot)
+      // Cache the cloud marks with the geography so the export can toggle
+      // them without changing the editor or rebuilding the plate.
+      plate=regionalMap(cloudsEnabled(map)?map:{...map,atmosphere:{...map.atmosphere,activity:1,clouds:true}},shot)
       lastShot=shot
     }
     const ratio=options.preview??1
@@ -59,6 +62,7 @@ function exportDialog(map,view,download,illustrated,initial,banners){
           ${illustrated?'<label><input type="checkbox" checked id="printFrame">Border &amp; compass</label>':''}
           <label><input type="checkbox" id="printGrid">Hex grid</label>
           <label><input type="checkbox" id="printScale">Scale bar</label>
+          ${illustrated?`<label><input type="checkbox" id="printClouds" ${cloudsEnabled(map)?'checked':''}>Show clouds</label>`:''}
         </div>
         <small class="printHint">${map.hexMiles??defaultMiles} mi per hex · Scale measured at map center</small>
         ${illustrated?picker:''}
@@ -108,7 +112,7 @@ function exportDialog(map,view,download,illustrated,initial,banners){
   function options(){
     return {...settings(),width:w.valueAsNumber,height:h.valueAsNumber,
       labels:$('printLabels').checked,frame:$('printFrame')?.checked,
-      grid:$('printGrid').checked,scale:$('printScale').checked}
+      clouds:$('printClouds')?.checked,grid:$('printGrid').checked,scale:$('printScale').checked}
   }
   function draw(){
     if(!active()||!ready||saving)return

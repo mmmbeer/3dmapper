@@ -28,7 +28,7 @@ function summit(c,m,p,style,masks){
   const ridge=[tip,-24,tip+1,-19,tip-.7,-16,tip+4,-8,tip+3,-7,8,0]
   const slope=[...right]
   for(let i=left.length-2;i>=0;i-=2)slope.push(left[i],left[i+1])
-  masks.add(c,m,slope)
+  masks.add(c,m,slope,vent?{x:m.x+tip*w/20,y:m.y-h}:null)
   const block=style==='woodcut',gold=style==='illuminated',night=style==='moonlight'
   const face=mix(p.land,p.stone,night?.18:gold?.36:.26)
   if(crag){
@@ -61,7 +61,6 @@ function summit(c,m,p,style,masks){
   }
   if(vent){
     oval(c,tip,-24,lip,1.4,cap,p.ink,pen)
-    line(c,[tip,-23,tip-2,-19,tip,-16,tip-6,-8],p.lava,pen*1.45)
     line(c,[tip,-26,tip+3,-29,tip-1,-31,tip+2,-35],p.ink,pen*1.3)
   }
 }

@@ -98,7 +98,7 @@ function crag(c,m,{ink,paper},masks){
     rib.push([x+w*t*t*base+variation*(r(i+72)-.7),y])
   }
   const outline=[...left.slice().reverse(),...right].flat()
-  masks.add(c,m,outline)
+  masks.add(c,m,outline,volcano?{x:m.x+lean,y:m.y-h}:null)
   line(c,outline,ink,pen*.8,paper)
   const lower=snow?4:1
   // The shadow side is built from fans of variable-length descending
