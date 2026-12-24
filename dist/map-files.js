@@ -214,7 +214,7 @@ export function bindFiles(session,view,store,canvas,select){
       ['move','Landmarks','Drag a gold marker to move it. Reset positions with the circular arrow.']
     ])}
     ${section('Labels',[
-      ['banner','Label','Choose a style, click the map and type. Press Enter to save or Escape to cancel. Click a label to rename it or use its × to remove it. Drag to move. The eye beside Undo toggles labels on the map and in PNG exports. Custom colors stay in this browser.']
+      ['banner','Label','Choose a style, click the map and type. Press Enter to save or Escape to cancel. Select a label, then drag a corner to scale it or an edge to change only its width or height. Text fits automatically. Drag the grip or banner to move it. Click the selected text to rename it or × to delete it. The eye beside Undo toggles labels on the map and in PNG exports. Custom colors stay in this browser.']
     ])}
     ${section('Touch and files',[
       ['hand','Move','Drag to tilt or rotate. Use two fingers to pan, pinch or twist.'],

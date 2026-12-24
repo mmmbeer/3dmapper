@@ -1,3 +1,4 @@
+import {letteringScale} from './banners.js'
 // Cache a simplified world-space drawing once per dialog. All projection
 // uses the new camera, including locations outside the original image.
 import {contours,framing} from './regional-map.js'
@@ -39,7 +40,7 @@ export function prepareDraft(map,land,shared={}){
   const line=({samples})=>samples.filter((_,i)=>i%3===0||i===samples.length-1).map(onGround)
   const rivers=land.channels.map(({samples})=>line({samples:samples.filter(p=>p.h>.001)}))
   const places=map.villages.map(([x,z,type])=>({...onGround({x,z}),type}))
-  const labels=(map.labels??[]).map(l=>({...onGround(l),text:l.text}))
+  const labels=(map.labels??[]).map(l=>({...l,...onGround(l)}))
   return {coast,lakes,features,rivers,roads:roads.map(line),places,labels}
 }
 
@@ -117,7 +118,10 @@ export function drawDraft(canvas,cache,shot,map,options){
     for(const label of cache.labels){
       const q=at(label)
       if(!q.visible||q.x<0||q.y<0||q.x>width||q.y>height)continue
-      c.strokeText(label.text,q.x,q.y,430);c.fillText(label.text,q.x,q.y,430)
+      const k=letteringScale(c,label)
+      c.save();c.scale(k,k)
+      c.strokeText(label.text,q.x/k,q.y/k,430);c.fillText(label.text,q.x/k,q.y/k,430)
+      c.restore()
     }
   }
   if(options.frame){

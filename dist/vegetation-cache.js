@@ -37,6 +37,13 @@ export function vegetationCache(){
   // Compare fine road surfaces separately from the coarse terrain.
   function surface(old,next,changes){
     compareZones=true
+    // Lava blocks planting along the flow and can lift terrain around
+    // its outlet. Revisit both banks even after the last vent is erased.
+    for(const state of [old,next])for(const flow of state.flows??[]){
+      for(const p of flow)mark(p.x,p.z,1.9)
+      const contact=flow.at(-1)?.contact
+      if(contact)mark(contact.x,contact.z,2.3)
+    }
     function markTile(k,n){
       const step=64/n
       mark((k%n+.5)*step-32,(Math.floor(k/n)+.5)*step-32,1.5+step)

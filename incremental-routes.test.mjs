@@ -401,4 +401,12 @@ test('Distant changes to masks, bridges and lake cells retain the forest between
   cache.surface(a,b)
   grow()
   assert.deepEqual(built,[-20,-10,10,20])
+
+  // Even with identical route pixels, lava and a raised outlet can move.
+  built.length=0
+  cache.invalidate({centers:[],cover:[]},320,null,null,new Set())
+  cache.surface({...b,flows:[[{x:-10,z:0}]]},
+    {...b,flows:[[{x:10,z:0,contact:{x:10.2,z:0}}]]})
+  grow()
+  assert.deepEqual(built,[-10,10])
 })

@@ -1,4 +1,5 @@
-import {rand,clamp} from './world.js'
+import {placeLettering} from './print-scale.js'
+import {rand} from './world.js'
 
 // Pen skeletons on a 16-unit cap line. The optional second stroke
 // represents the broad edge of the nib on each downstroke.
@@ -73,20 +74,11 @@ export function lettering(c,m,p,frame,bar){
   c.font='italic 600 24px Fraunces,Georgia,serif'
   c.textAlign='center';c.textBaseline='middle'
   c.lineWidth=6;c.strokeStyle=p.paper;c.fillStyle=p.ink
-  const used=[],pad=frame?30:6
-  for(const {x,y,text} of m.labels){
-    const face=script(text)
-    const w=Math.max(1,Math.min(face?.width??c.measureText(text).width,m.width-2*pad,520))
-    const u=clamp(x,w/2+pad,m.width-w/2-pad)
-    let v
-    const nearBar=bar&&u+w/2>bar.left-6&&u-w/2<bar.right+6
-    const maxY=nearBar?bar.top-20:m.height-pad-14
-    for(const dy of [0,-34,34,-68,68]){
-      v=clamp(y+dy,pad+19,maxY-5)
-      if(!used.some(b=>Math.abs(b.y-v)<33&&Math.abs(b.x-u)<(b.w+w)*.5+9))break
-    }
-    used.push({x:u,y:v,w})
-    c.save();c.translate(u,v)
+  const place=placeLettering(c,m,frame,bar,true)
+  for(const label of m.labels){
+    const {text}=label,face=script(text)
+    const {x,y,k,base:w}=place(label,face?.width??c.measureText(text).width)
+    c.save();c.translate(x,y);c.scale(k,k)
     if(face)write(c,face,w,p)
     else{c.strokeText(text,0,0,w);c.fillText(text,0,0,w)}
     c.restore()

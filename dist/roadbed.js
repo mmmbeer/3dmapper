@@ -82,7 +82,7 @@ export function gradeRoads(color,network,height,wet,villages,n,memo){
       const strength=ease(clamp((Math.max(cross,slope,Math.abs(a.h-a.bed)*6)-.16)/.32))
       if(!strength||wet(x,z)||inTown(x,z))continue
       const reach=half+(trail?.125:.18)+Math.min(.16,Math.abs(a.h-a.bed)*.55)
-      const seg={a,b,dx,dz,sq:len*len,half,reach,strength}
+      const seg={a,b,dx,dz,sq:len*len,len,half,reach,strength}
       for(let row=Math.floor((32+Math.min(a.z,b.z)-reach)/step);row<=(32+Math.max(a.z,b.z)+reach)/step;row++)
       for(let col=Math.floor((32+Math.min(a.x,b.x)-reach)/step);col<=(32+Math.max(a.x,b.x)+reach)/step;col++){
         if(row<0||row>=n||col<0||col>=n)continue
@@ -137,7 +137,8 @@ export function gradeRoads(color,network,height,wet,villages,n,memo){
         const influence=ease(clamp((reach-d)/(reach-half)))*strength
         // Weight by projected distance and sample spacing. Intersections
         // share the same surface even when the profiles differ in height.
-        const w=influence*Math.sqrt(s.sq)/(1+(d/(half*.62))**4)
+        const ratio=d/(half*.62),square=ratio*ratio
+        const w=influence*s.len/(1+square*square)
         sum+=w
         weight=Math.max(weight,influence)
         bed=Math.max(bed,half-d)

@@ -379,9 +379,9 @@ export function regionalMap(world,view,cache={}){
   for(const l of land.plan.landmarks??[])place(l.p,l.role)
   for(const {p,item,reason} of land.plan.rural)if(!reason&&['Farm','Windmill'].includes(item[2]))place(p,item[2])
   for(const [x,z,type,walled] of world.villages)place([x,z],type??'Village',walled)
-  for(const {x,z,text} of world.labels??[]){
+  for(const {x,z,...label} of world.labels??[]){
     const p=ground(x,z)
-    if(within(p))labels.push({...p,text})
+    if(within(p))labels.push({...p,...label})
   }
   const corners=view.corners??seaCorners(view.cam)
   // Only these two styles need additional projected geometry. Keep it
