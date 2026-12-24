@@ -1,4 +1,4 @@
-import {lineTypes,lineRadius,lineHit,lineLength,samples,validLines} from './terrain-lines.js'
+import {cutsSeabed,lineTypes,lineRadius,lineHit,lineLength,samples,validLines} from './terrain-lines.js'
 import {simplifyStroke} from './road-geometry.js'
 
 const ink={canyon:'#ffba75',pass:'#bcf293',scarp:'#ffe2a3',fjord:'#73e5ff'}
@@ -18,7 +18,7 @@ export function linePanel(mode){
   if(mode.removeLine)return action+'<small class="lineHint">Select a line to remove the entire stroke.</small>'
   const tiles=Object.entries(lineTypes).map(([id,name])=>
     `<button data-line="kind" data-kind="${id}" aria-pressed="${id===kind}"><svg class="tile" viewBox="0 0 100 72" aria-hidden="true">${profiles[id]}</svg><span>${name}</span></button>`).join('')
-  const hint={fjord:'Drag between open sea and land in either direction.',scarp:'The low side follows the direction you draw.',pass:'Drag across a ridge to cut a gentler route.',canyon:'Drag along the valley floor. Crossings can form bridges.'}
+  const hint={fjord:'Drag between open sea and land in either direction.',scarp:'On land or underwater, choose the low side relative to your stroke.',pass:'Drag across a ridge to cut a gentler route.',canyon:'Drag over land or water to cut a canyon. Roads can bridge it on land.'}
   return action+'<div class="samples lineTiles">'+tiles+'</div>'+
     group('Width','width',['Narrow','Medium','Wide'],width)+
     (kind==='scarp'?group('Height','strength',['Low','Medium','High'],strength):group('Depth','strength',['Shallow','Medium','Deep'],strength))+
@@ -62,7 +62,7 @@ export function commitLine(drag,w,land){
     const {ocean}=land.atmosphereSites
     if(!ocean(...curve[0])&&!ocean(...curve.at(-1)))return 'Start or end the fjord in open sea.'
   }
-  if(!samples(curve).some(p=>land.elevation(...p)>.025))return 'Draw across land.'
+  if(!cutsSeabed(line)&&!samples(curve).some(p=>land.elevation(...p)>.025))return 'Draw across land.'
   w.terrainLines=next
 }
 

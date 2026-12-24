@@ -179,7 +179,7 @@ export function bindFiles(session,view,store,canvas,select){
       ['tree-pine','Erase forest','Choose Forest under Erase to clear trees from a segment, one hex or seven hexes. The ground stays in place.'],
       ['minus','Remove','Select the feature you want to clear.'],
       ['layers','Landscape features','Combine features on land. Click again with the same brush and setting to rearrange that feature. Choose Remove to clear only that layer.'],
-      ['route','Terrain lines','Choose Lines and drag to cut a canyon or mountain pass. For escarpments, choose the low side relative to the direction you draw. Start or end a fjord in open sea. Choose Remove and click a line to restore the underlying terrain.'],
+      ['route','Terrain lines','Choose Lines and drag to cut a mountain pass on land. Canyons and escarpments work on land, underwater and across the shore. For escarpments, choose the low side relative to the direction you draw. Start or end a fjord in open sea. Choose Remove and click a line to restore the underlying terrain.'],
       ['segment','Local detail','Paint a segment for a small landform or a whole hex for a larger one. Hover or hold a tile to choose its size, density, height or depth.'],
       ['mountain','Peak height','Hover over Mountains or press and hold to compare heights. Choose a height and paint a new or existing mountain. Natural restores the generated height. Paint Snow for flat snowfields, then add hills or mountains for snowy slopes.'],
       ['waves','Coral reefs','Choose Coral reef in Water to paint a reef that follows the shoreline and thins in deep water. Click the same hex again to reshape it. Enable the equator in Climate to grow reefs in some shallow waters. Zoom in to see schools of fish with Wildlife on.'],
