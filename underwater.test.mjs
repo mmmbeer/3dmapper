@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {existsSync,readFileSync} from 'node:fs'
 import {generate,validate,center} from './dist/world.js'
 import {editCell,paintCell,rerollFeature,landform} from './dist/layers.js'
 import {bedNames,onWater,onLand} from './dist/bed-brushes.js'
@@ -9,6 +9,7 @@ import {toolState} from './dist/tool-state.js'
 import {toolOptions} from './dist/palette-options.js'
 import {optionPanel} from './dist/brush-options.js'
 import {seafloorSites} from './dist/bed-scenery.js'
+import {unpackModels} from './dist/models.js'
 import {reefColonies} from './dist/reef-sites.js'
 import {setup} from './worker-fixture.mjs'
 import {createStroke} from './dist/edit-stroke.js'
@@ -33,6 +34,7 @@ test('Feature badges match the actual brushes on suitable land and every water b
       assert.equal(!editCell(w,k,id,false,'Features').reason,[0,2,4].includes(base)?onLand(id):onWater(id),id+' on '+base)
     }
   }
+  assert(onWater(42)&&onLand(42))
   assert.match(html,/Kelp forest/)
   assert.match(optionPanel(53,m),/Sparse.*Medium.*Dense/s)
   for(const category of ['Land','Coast','Features']){
@@ -71,6 +73,67 @@ test('Submerged features stack, persist through changing depth and erase indepen
   assert(paintCell(w,k,editCell(w,k,0,false,'Land')))
   assert(!w.features[k])
   validate(w)
+})
+
+test('Water reeds follow density and segment erasure, including on the automatic shelf',()=>{
+  const w=generate(113,'blank')
+  const sites=()=>seafloorSites(w,()=>.04,()=>false).get(k)
+  const sizes=[]
+  for(const level of [1,2,3]){
+    apply(w,42,false,2,level)
+    sizes.push(sites().length)
+    assert(sites().every(p=>p.name==='reeds'&&segmentAt(p.x,p.z)===2))
+  }
+  assert(sizes[0]<sizes[1]&&sizes[1]<sizes[2])
+  assert.equal(seafloorSites(w,()=>0,()=>false).size,0)
+  assert.equal(seafloorSites(w,()=>.25,()=>true).size,0)
+  apply(w,42)
+  const before=sites()
+  apply(w,42,true,0)
+  assert.deepEqual(sites(),before.filter(p=>segmentAt(p.x,p.z)!==0))
+  rerollFeature(w,k,42)
+  assert.notDeepEqual(sites(),before.filter(p=>segmentAt(p.x,p.z)!==0))
+  assert.equal(w.autoWater[k],7)
+  validate(JSON.parse(JSON.stringify(w)))
+  apply(w,42,true)
+  assert.equal(w.cells[k],undefined)
+  assert.equal(w.features[k],undefined)
+})
+
+test('Reeds cross the waterline at every depth with or without the scenery pack',async t=>{
+  const {land,run,sent}=setup(t),w=generate(172,'blank')
+  await run(()=>land.rebuild(w))
+  const mesh=()=>land.mesh.parent.getObjectByName('Reed bed')
+  apply(w,42)
+  assert(land.paintBed(w))
+  assert(mesh().count>0)
+  const pack=new URL('./dist/landscape.bin',import.meta.url)
+  const models=existsSync(pack)?unpackModels(new Uint8Array(readFileSync(pack)).buffer):null
+  if(models)await run(()=>land.setModels(models))
+  for(const id of [7,18,19,20]){
+    if(id!==7){
+      assert(paintCell(w,k,editCell(w,k,id,false,'Coast')))
+      await run(()=>land.rebuild(w))
+    }
+    const m=mesh()
+    if(models)assert.equal(m.geometry,models.reeds)
+    else assert.equal(m.geometry.type,'CylinderGeometry')
+    assert(m.count>0)
+    for(let i=0;i<m.count;i++){
+      const a=m.instanceMatrix.array,j=i*16
+      // The optional model starts at its base. Fallback stalks center on their origin.
+      const base=a[j+13]-(models?0:a[j+5]*.5)
+      assert(base<0&&base+a[j+5]>.08)
+    }
+    const drop=land.mesh.geometry.attributes.floorDrop.array.slice(),calls=sent.length
+    apply(w,42,true)
+    assert(land.paintBed(w))
+    assert(!mesh())
+    assert.deepEqual(land.mesh.geometry.attributes.floorDrop.array,drop)
+    apply(w,42)
+    assert(land.paintBed(w))
+    assert.equal(sent.length,calls)
+  }
 })
 
 test('Coral tracks curved shorelines and thins toward the abyss and the tideline',()=>{

@@ -51,7 +51,7 @@ export function sculptBed(w,n,drop,sand){
   const step=64/n
   bedPatches(w,p=>{
     const {name,level,x,z,cx,cz,size,roll,seed}=p
-    if(['kelp','columns','boulders'].includes(name))return
+    if(['kelp','reeds','columns','boulders'].includes(name))return
     const a=roll(3)*Math.PI*2,c=Math.cos(a),s=Math.sin(a)
     const i0=Math.round((x+32)/step),j0=Math.round((z+32)/step),reach=Math.ceil(size*1.3/step)
     for(let j=j0-reach;j<=j0+reach;j++)for(let i=i0-reach;i<=i0+reach;i++){

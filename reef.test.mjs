@@ -207,7 +207,7 @@ test('Reef fish use a bounded wildlife pass below the waves and disappear with t
   const air=atmosphere(scene,{map:w},land,cam)
   await new Promise(resolve=>air.prepare(900,false,false,resolve))
   air.update(1)
-  const fish=scene.getObjectByName('Reef fish')
+  const fish=scene.getObjectByName('Marine wildlife')
   assert(fish.visible&&fish.renderOrder<scene.getObjectByName('Ocean and lake surfaces').renderOrder)
   air.suspend()
   assert(!fish.visible)
