@@ -6,7 +6,7 @@ import {isColor} from './dist/banners.js'
 
 test('each scheme keeps all original swatches as well as current custom colors',()=>{
   const state=colorState()
-  assert.equal(Object.keys(roles).length,30)
+  assert.equal(Object.keys(roles).length,33)
   for(const [id,{colors}] of Object.entries(schemes)){
     if(id==='ink')state.setStyle('ink')
     else {state.setStyle('watercolor');state.setScheme(id)}
@@ -84,7 +84,7 @@ function strokes(p){
   const marks=['oak','grass','hill','flowers','ice','reeds','drifts'].map(type=>({...a,type,size:16}))
   marks.push({...b,type:'peak',snow:true,size:20,rise:35})
   const plate={width:500,height:350,seed:1,sea:[ring],water:[18,20].map(id=>({...a,id})),
-    wash:['sand','snow','grass','forest','stone','marsh'].map(shade=>({...a,shade,r:10})),
+    wash:['badlands','plateau','salt','sand','snow','grass','forest','stone','marsh'].map(shade=>({...a,shade,r:10})),
     ridges:[ring],marks,fieldsOnMap:[true,false].map(orchard=>({shape:ring,orchard})),
     grid:[[0,0,100,100]],lava:[ring],lakes:[ring],rivers:[{a,b,size:6}],
     roads:[{points:ring,size:3,kind:'dirt'}],bridges:[[a,b]],places:[{...b,type:'Town',size:22}],

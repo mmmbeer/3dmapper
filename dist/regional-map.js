@@ -1,3 +1,4 @@
+import {dryShades,drylandContours,drylandPlate} from './dryland-ink.js'
 import {footprints} from './brush-footprint.js'
 import {bedPlate} from './seabed-ink.js'
 import {cloudBanks} from './cloud-banks.js'
@@ -163,6 +164,9 @@ export function regionalMap(world,view,cache={}){
     for(let p=relief?.get(k);p;p=p.next)if(p.d<(p.line.kind==='scarp'?.33:.88))return true
     return false
   }
+  cache.drylands??=drylandContours(world,land,cache.data,contours)
+  const drylands=drylandPlate(cache.drylands,project,within,hidden,inCut)
+  const shadeAt=(x,z)=>cache.drylands.length?dryShades[world.cells[key(...hex(x,z))]]:undefined
   const point=([x,z])=>ground(x,z)
   const seed=world.seed,detail=landscapeScale(world)
   const spacing=Math.min(1,detail.spacing)
@@ -181,7 +185,9 @@ export function regionalMap(world,view,cache={}){
     const trees=fields.treeCover[k],dry=fields.arid[k],marsh=fields.marsh[k]/255,cold=fields.frost[k]/255
     const s=rand(i,j,seed),v=rand(i,j,seed+81)
     if(!(i%3||j%3)){
-      const shade=fields.glacial[k]>95?'glacier':fields.snowfield[k]>100?'snow':fields.lava?.[k]>80?'ash':trees>.26?'forest':dry>.3?'sand':marsh>.3?'marsh':cold>.45?'snow':h>1?'stone':'grass'
+      const dryShade=shadeAt(x,z)
+      const shade=fields.glacial[k]>95?'glacier':fields.snowfield[k]>100?'snow':fields.lava?.[k]>80?'ash':
+        trees>.26?'forest':dryShade??(dry>.3?'sand':marsh>.3?'marsh':cold>.45?'snow':h>1?'stone':'grass')
       const spot=shade==='glacier'||shade==='snow'||shade==='ash'?project(x,z):a
       wash.push({...spot,shade,r:spot.scale*(.57+.47*s)})
     }
@@ -200,7 +206,7 @@ export function regionalMap(world,view,cache={}){
         mark(pine?'pine':'oak',p,d*(12+v*9),k,{painted:!!mask&&mask!==127})
       }
     }else if(s<.03&&trees<.22&&fields.glacial[k]<95&&fields.snowfield[k]<100){
-      if(fields.lava?.[k]>80||inCut(px,pz)||hidden(px,pz,h+.09))continue
+      if(shadeAt(px,pz)||fields.lava?.[k]>80||inCut(px,pz)||hidden(px,pz,h+.09))continue
       mark(marsh>.35?'reeds':dry>.45?'drifts':cold>.55?'snowdrift':h>1.05?'rock':'grass',p,(8+v*10)*d,k)
     }
   }
@@ -310,10 +316,10 @@ export function regionalMap(world,view,cache={}){
         const u=x+(id===3?dx*.61:local.dx),v=z+(id===3?dz*.58:local.dz)
         summit(u,v,clamp(.68+land.elevation(u,v)*.32,.86,1.78),salt)
         for(const sign of [-1,1])summit(u+sign*(.44+.3*rand(sign,q,s)),v+.52*(rand(sign,salt,11)-.28),.43+.38*rand(sign,r,s),salt+sign)
-      }else if(id===2||f.relief===2||[15,27,28,29,32].includes(id)){
-        const kind=f.relief===2?'hill':({15:'columns',27:'mesa',28:'mesa',29:'drifts',32:'rock'})[id]??'hill'
+      }else if(id===2||f.relief===2||[15,29,32].includes(id)){
+        const kind=f.relief===2?'hill':({15:'columns',29:'drifts',32:'rock'})[id]??'hill'
         // Leave the painted feature clear of decorative relief.
-        const count=paints.length&&!f.relief&&[15,27,28,29,32].includes(id)?0:3
+        const count=paints.length&&!f.relief&&[15,29,32].includes(id)?0:3
         for(let b=0;b<count;b++){
           const u=x+local.dx+(b-1)*.48,v=z+local.dz+.78*(rand(b,salt,s)-.5)
           if(relief&&inCut(u,v))continue
@@ -403,8 +409,8 @@ export function regionalMap(world,view,cache={}){
       const ring=points.map(([u,v])=>project(x+u,z+v))
       const trees=!!woods(f)
       const relief=id===3||f.relief===3?'stone':id===2||f.relief===2?'hill':null
-      const shade=[5,30,iceId].includes(id)?'snow':[4,29,31,33].includes(id)?'sand':
-        [6,26].includes(id)?'marsh':trees?'forest':relief??([15,16,27,28,32].includes(id)?'stone':'grass')
+      const shade=[5,30,iceId].includes(id)?'snow':dryShades[id]??([4,29,31].includes(id)?'sand':
+        [6,26].includes(id)?'marsh':trees?'forest':relief??([15,16,32].includes(id)?'stone':'grass'))
       cells.push({...p,ring,shade,trees:woods(f)===127,relief,volcano:f.volcano,cut:inCut(x,z)})
     }
     return cells
@@ -413,5 +419,5 @@ export function regionalMap(world,view,cache={}){
     get elevationBands(){return bands??=survey()},
     get hexes(){return tiles??=hexes()},
     get grid(){return hexLines(project,width,height,corners)},
-    ruler:ruler(view,world,width,height),seed,sea,water,lakes,wash,marks,ridges,terrainLines,rivers,roads,bridges,lava,fieldsOnMap,places,labels}
+    ruler:ruler(view,world,width,height),seed,sea,water,lakes,wash,drylands,marks,ridges,terrainLines,rivers,roads,bridges,lava,fieldsOnMap,places,labels}
 }

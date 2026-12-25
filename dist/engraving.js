@@ -1,3 +1,4 @@
+import {drylandInk} from './dryland-ink.js'
 import {routes} from './route-ink.js'
 import {bedInk} from './seabed-ink.js'
 import {lineInk,seaLines} from './line-ink.js'
@@ -391,6 +392,7 @@ function landscape(c,m,p,{frame,clouds=true,style},mono,atlas,probe,plan){
   for(const mark of ice)terrainMark(c,mark,probe?.stamp(mark)??p,mono)
   c.save()
   clipLand(c,m)
+  drylandInk(c,m.drylands,p,mono,probe,style)
   for(const chain of m.ridges??[]){
     c.beginPath();trace(c,chain);stroke(c,p.ink+'8a',1.6)
   }

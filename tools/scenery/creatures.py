@@ -1,0 +1,115 @@
+"""Bake the three Poly Pizza creatures for Hexgrove with Blender 4.3.2."""
+import base64
+import json
+import sys
+from pathlib import Path
+import bpy
+import bmesh
+
+source = Path(sys.argv[sys.argv.index('--') + 1]).resolve()
+output = Path(__file__).resolve().parents[2] / 'dist' / 'creature-models.js'
+
+
+def colors(obj):
+    materials = []
+    for mat in obj.data.materials:
+        texture = next((n.image for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE'), None)
+        materials.append((texture.size[:], texture.pixels[:]) if texture else None)
+    for poly in obj.data.polygons:
+        tex = materials[poly.material_index]
+        if tex:
+            (w, h), pixels = tex
+            uv = obj.data.uv_layers.active.data
+            u, v = sum((uv[i].uv for i in poly.loop_indices), uv[0].uv * 0) / 3
+            i = 4 * (int(u*w) % w + w * (int(v*h) % h))
+            rgb = pixels[i:i+3]
+            if obj.name.startswith('Shark'):
+                rgb = [c**2 for c in rgb]
+            else:
+                rgb = [rgb[0]*.88, rgb[1]*.43, rgb[2]*.55]
+        else:
+            rgb = obj.data.materials[poly.material_index].diffuse_color[:3]
+        color = 0
+        for c in rgb:
+            color = color * 256 + round(255 * (12.92*c if c < .0031308 else 1.055*c**(1/2.4)-.055))
+        yield color
+
+
+def bake(name, source_id):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(source / (source_id + '.glb')))
+    scene = bpy.context.scene
+    flying = name == 'dragon'
+    if flying:
+        rig = bpy.data.objects['DragonArmature']
+        rig.animation_data.action = next(a for a in bpy.data.actions if 'Dragon_Flying' in a.name)
+    if name == 'shark':
+        rig = bpy.data.objects['SharkArmature']
+        rig.animation_data.action = next(a for a in bpy.data.actions if '|Swim|' in a.name)
+        # Simplify the rest mesh once, preserving skin weights and UVs.
+        for obj in [bpy.data.objects['Shark'], bpy.data.objects['Shark.001']]:
+            bpy.context.view_layer.objects.active = obj
+            mesh = bmesh.new()
+            mesh.from_mesh(obj.data)
+            bmesh.ops.remove_doubles(mesh, verts=list(mesh.verts), dist=.00001)
+            mesh.to_mesh(obj.data)
+            mesh.free()
+            dec = obj.modifiers.new('Simplify', 'DECIMATE')
+            dec.ratio = .132 if obj.name == 'Shark' else .026
+            dec.use_collapse_triangulate = True
+            bpy.ops.object.modifier_move_to_index(modifier=dec.name, index=0)
+            bpy.ops.object.modifier_apply(modifier=dec.name)
+    objects = [o for o in scene.objects if o.type == 'MESH' and o.data.materials]
+    # Sample both wingbeats. Store each welded vertex once per pose, including
+    # skinned vertices that coincide in one frame but diverge in the next.
+    frames = []
+    for frame in {'dragon':range(0,40,2), 'shark':range(0,32,4), 'kraken':[0]}[name]:
+        scene.frame_set(frame)
+        graph = bpy.context.evaluated_depsgraph_get()
+        points = []
+        for obj in objects:
+            mesh = obj.evaluated_get(graph)
+            for vert in mesh.data.vertices:
+                x, y, z = mesh.matrix_world @ vert.co
+                xyz = (-y, z-2, -x) if flying else (-y,z,-x) if name == "shark" else (x, z, -y)
+                p = tuple(round(v * (12 if name == "kraken" else 40)) for v in xyz)
+                assert all(-128 <= v <= 127 for v in p)
+                points.append(p)
+        frames.append(points)
+    lookup, indices, palette, faces = {}, [], [], []
+    for track in zip(*frames):
+        indices.append(lookup.setdefault(track, len(lookup)))
+    start = 0
+    for obj in objects:
+        for poly, color in zip(obj.data.polygons, colors(obj)):
+            assert len(poly.vertices) == 3
+            a, b, c = [indices[start+i] for i in poly.vertices]
+            if len({a,b,c}) < 3:
+                continue
+            if color not in palette:
+                palette.append(color)
+            faces.extend([a,b,c,palette.index(color)])
+        start += len(obj.data.vertices)
+    # Decimation leaves loose vertices in the shark's mouth.
+    used = sorted(set(i for j,i in enumerate(faces) if j%4 != 3))
+    remap = {i:j for j,i in enumerate(used)}
+    faces = [remap[i] if j%4 != 3 else i for j,i in enumerate(faces)]
+    tracks = list(lookup)
+    # Retain separation between the wing membranes and body at map scale.
+    if flying:
+        palette = [0x43283a if c == 0x1b1b1b else 0x993d32 if c == 0x38181c else c for c in palette]
+    data = bytes(v % 256 for frame in zip(*(tracks[i] for i in used)) for p in frame for v in p)
+    print(name, len(used), len(faces)//4, len(palette), palette[:12])
+    return dict(id=source_id, count=len(used), colors=palette, faces=faces,
+                poses=base64.b64encode(data).decode('ascii'))
+
+
+with output.open('w') as out:
+    out.write('// Generated by tools/scenery/creatures.py. Baked colors and poses.\n')
+    out.write('// Dragon by Quaternius (CC0) https://poly.pizza/m/VBvzjFIYws\n')
+    out.write('// Shark by Quaternius (CC0) https://poly.pizza/m/YYsK3gRCBZ\n')
+    out.write('// Octopus by Poly by Google https://poly.pizza/m/9-b6-yqrwEe\n')
+    out.write('// CC BY 3.0 https://creativecommons.org/licenses/by/3.0/\n')
+    for name, source_id in [('dragon', 'VBvzjFIYws'), ('kraken', '9-b6-yqrwEe'), ('shark', 'YYsK3gRCBZ')]:
+        data = bake(name, source_id)
+        out.write('export const ' + name + '=' + json.dumps(data, separators=(',', ':')) + '\n')

@@ -3,12 +3,17 @@ import {center,gridCount,hex,inGrid,key,rand,mix} from './world.js'
 // Every circuit passes through a Deep water cell. Check the whole swimming
 // corridor against actual bed relief, islands, shelves and the map boundary.
 function circuit(w,ctx,sea,anchor,a,major,minor){
-  const c=Math.cos(a),s=Math.sin(a),p=[anchor[0]+s*minor,anchor[1]-c*minor]
   function clear(x,z){
     const [q,r]=hex(x,z),k=key(q,r),id=w.cells[k]??7
     return (id===7||id===18)&&!w.features?.[k]&&inGrid(w,q,r)&&
       sea.depth(x,z)>=.46&&sea.distance(x,z)>=2.32&&ctx.ocean(x,z)&&!sea.occupied(x,z,.32)
   }
+  return swimLoop(anchor,a,major,minor,.34,clear)
+}
+
+// The initial point lies on the loop, so a selected habitat is always visited.
+export function swimLoop(anchor,a,major,minor,width,clear){
+  const c=Math.cos(a),s=Math.sin(a),p=[anchor[0]+s*minor,anchor[1]-c*minor]
   const path=[]
   let length=0
   for(let i=0;i<=108;i++){
@@ -17,7 +22,7 @@ function circuit(w,ctx,sea,anchor,a,major,minor){
     if(!clear(x,z))return
     const dx=major*Math.cos(t),dz=-minor*Math.sin(t),speed=Math.hypot(dx,dz)
     const tx=(c*dx-s*dz)/speed,tz=(s*dx+c*dz)/speed
-    if(!clear(x-.34*tz,z+.34*tx)||!clear(x+.34*tz,z-.34*tx))return
+    if(!clear(x-width*tz,z+width*tx)||!clear(x+width*tz,z-width*tx))return
     if(i)length+=Math.hypot(x-path[i-1].x,z-path[i-1].z)
     path.push({x,z,tx,tz,length})
   }

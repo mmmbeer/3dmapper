@@ -44,3 +44,21 @@ The bake writes indexed triangles, colors and source IDs to `dist/bird-models.js
 ## Caves and crystals
 
 Place the original Fairway FBX files listed in `outcrops.py` in a private directory. Run `blender -b --factory-startup --python-exit-code 1 --python tools/scenery/outcrops.py -- /path/to/fbx` from the project root. The bake adapts the two entrances to the overhead camera, closes their backs and colors the crystal facets for instance tinting. Keep the generated `dist/outcrops.bin` local alongside `dist/landscape.bin`. Open the editor with `?models=1` to load both packs.
+
+## Dragons, krakens and sharks
+
+Download the GLBs to a separate folder and name each file after the linked model ID.
+
+| Model | Creator | License | Adaptation |
+| --- | --- | --- | --- |
+| [Dragon](https://poly.pizza/m/VBvzjFIYws) | Quaternius | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | Flying poses and brighter wing colors |
+| [Octopus](https://poly.pizza/m/9-b6-yqrwEe) | Poly by Google | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Kraken colors and tentacle animation |
+| [Shark](https://poly.pizza/m/YYsK3gRCBZ) | Quaternius | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | Simplified mesh, adjusted colors and swimming poses |
+
+Run the following command with Blender 4.3.2 to rebuild the indexed triangles and signed 8-bit poses in `dist/creature-models.js`. Keep the original files outside the project.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 --python tools/scenery/creatures.py -- /path/to/creatures
+```
+
+Open the editor with `?models=1` to use the optional creature pack.
