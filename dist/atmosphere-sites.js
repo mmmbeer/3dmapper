@@ -1,4 +1,6 @@
-import {drawWhale} from "./optional-whale.js"
+import {dragonSites,marineSites} from './creature-sites.js'
+import {hasCreatures} from './optional-creatures.js'
+import {drawWhale} from './optional-whale.js'
 import {whaleSites} from './whale-sites.js'
 import {schoolRoute} from './reef-fish.js'
 import {penguins} from './penguins.js'
@@ -169,13 +171,18 @@ export function* siteSurvey(w,land){
   }
   if(options.settlements)yield* villages(w,land,ctx,add)
   if(!options.weather&&!options.wildlife)return sites
+  const surveyCreatures=hasCreatures||typeof location==='undefined'
   const reefs=land.reefHabitat
   if(options.wildlife&&reefs)for(const [k,colonies] of reefs.colonies){
     yield
     const school=schoolRoute(w,k,colonies,reefs.depth,reefs.occupied)
     if(school)add('reefFish',school.p,school.y,school)
   }
-  if((drawWhale||typeof location==="undefined")&&options.wildlife&&reefs?.distance&&ctx.ocean)yield* whaleSites(w,ctx,reefs,add)
+  if(options.wildlife&&reefs?.distance&&ctx.ocean){
+    if(drawWhale||typeof location==="undefined")yield* whaleSites(w,ctx,reefs,add)
+    if(surveyCreatures)yield* marineSites(w,ctx,reefs,sites,options.fantasy,add)
+  }
+  const peaks=[]
   const birds=options.wildlife&&options.birds
   const tops=birds?yield* treetops(ctx.objects):null
   let n=0
@@ -188,6 +195,7 @@ export function* siteSurvey(w,land){
     if(!inBounds(p))continue
     const y=h(...p),forest=unsuitable(id,'forest')?0:woods(f),cold=id===5||id===30||id===iceId||ctx.cover?.frost(...p)>.65
     const high=id===3||f.relief===3||f.peaks,rain=id===11||ctx.cover?.rain(...p)>.52
+    if(surveyCreatures&&high&&options.wildlife&&options.fantasy)peaks.push({q,r,priority:rand(q,r,w.seed+6230)})
     const top=tops?.get(k)
     if(birds){
       const {fly,idle}=habitat(id,high,forest,rain,cold,seed)
@@ -214,6 +222,7 @@ export function* siteSurvey(w,land){
     else if([0,21,24].includes(id)||f.landscape?.flowers)add('butterfly',p,y)
   }
   if(options.wildlife){
+    if(peaks.length)yield* dragonSites(w,h,peaks,options.fantasy,add)
     if(birds)for(const {boat,kind} of land.plan.ports??[])if(kind==='sea')add('birds',boat,h(...boat)+.55,{species:salt(boat,w.seed)<.5?'gull':'seagull'})
     for(const plot of land.plan.fields??[])if(plot.orchard)add('butterfly',plot.p,h(...plot.p))
   }

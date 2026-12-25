@@ -2,6 +2,7 @@ import * as T from './lib/three.module.min.js'
 import {defaults} from './atmosphere-settings.js'
 import {siteSurvey} from './atmosphere-sites.js'
 import {structure,villageMotion} from './atmosphere-village.js'
+import {flyDragon,swimShark,surfaceKraken,creatureTriangles,marineTriangles,sharkLimit} from './creatures.js'
 import {whale} from './whale.js'
 import {whaleTriangles} from './optional-whale.js'
 import {swim} from './reef-fish.js'
@@ -61,7 +62,7 @@ export function visibleSites(sites,cam,H,options,low){
   const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
   const ball=new T.Sphere(),used={},active=[],flocks=new Map()
   const projected=new T.Vector3()
-  let nearest,focusDistance=Infinity
+  const large={whale:[],dragon:[],kraken:[],shark:[]}
   const birds=[],level=options.activity-1
   const birdLimit=options.birds===1?1:(low?[2,3,4]:[3,5,8])[level]
   for(const s of sites){
@@ -72,11 +73,12 @@ export function visibleSites(sites,cam,H,options,low){
     ball.radius=reach
     if(!frustum.intersectsSphere(ball))continue
     const pixels=H*cam.projectionMatrix.elements[5]/(2*ball.center.distanceTo(cam.position))
-    if(kind==='whale'){
-      if(!options.wildlife||!options.activity||pixels<(low?22:14))continue
+    if(large[kind]){
+      if(!options.wildlife||!options.activity||pixels<(kind==='shark'?(low?38:24):(low?22:14)))continue
+      if((kind==='dragon'||kind==='kraken')&&options.fantasy===0)continue
       const {x,y}=projected.copy(ball.center).project(cam)
       const focus=x*x+y*y
-      if(focus<focusDistance){nearest=s;focusDistance=focus}
+      large[kind].push({site:s,focus})
       continue
     }
     if(kind==='reefFish'&&(!options.wildlife||!options.activity||pixels<(low?63:40)))continue
@@ -100,7 +102,16 @@ export function visibleSites(sites,cam,H,options,low){
     // on the visible copy only, leaving the cached survey camera-independent.
     active.push(kind==='sand'||kind==='snow'?{...s,pixels}:s)
   }
-  if(nearest)active.push(nearest)
+  for(const [kind,list] of Object.entries(large)){
+    const limit=kind==='shark'&&!low&&level>0?sharkLimit:1
+    list.sort((a,b)=>a.focus-b.focus)
+    for(const {site} of list.slice(0,limit)){
+      active.push(site)
+      if(kind==='dragon')for(const bird of birds){
+        if(!bird.site.rest&&Math.hypot(site.p[0]-bird.site.p[0],site.p[1]-bird.site.p[1])<2.2)bird.gap=0
+      }
+    }
+  }
   if(birds.length)selectBirds(birds,active,birdLimit,options.birds===1?1:low?4:8,cam)
   return {active,flocks}
 }
@@ -111,6 +122,9 @@ export function drawActivity(g,active,t,o,low){
   for(const s of active){
     if(s.kind==='reefFish')swim(g.underwater??g,s,t,low?4:o.activity+4)
     else if(s.kind==='whale')whale(g,s,t)
+    else if(s.kind==='dragon')flyDragon(g,s,t)
+    else if(s.kind==='shark')swimShark(g,s,t)
+    else if(s.kind==='kraken')surfaceKraken(g,s,t)
     else if(s.kind==='snow'||s.kind==='sand')gust(g,s,t,o,count)
     else if(village.has(s.kind))villageMotion(g,s,t,wind)
     else wildlife(g,s,t,wind,count)
@@ -137,7 +151,7 @@ export function atmosphere(scene,session,land,cam){
   }
   function streams(){
     if(moving)return
-    moving=stream('Wildlife and village motion',true,motionTriangles+whaleTriangles+320)
+    moving=stream('Wildlife and village motion',true,motionTriangles+whaleTriangles+320+creatureTriangles)
     moving.camera=cam
     moving.elevation=land.elevation
     fixed=stream('Harbor beacons and watermills',false)
@@ -184,10 +198,10 @@ export function atmosphere(scene,session,land,cam){
       flocks=visible.flocks
       if(!active.length&&!flocks.size)return
       streams()
-      if(!reduced&&!moving.underwater&&active.some(s=>s.kind==='reefFish'||s.kind==='whale')){
-        // Seven schools of seven fish and one whale. Draw before surface
+      if(!reduced&&!moving.underwater&&active.some(s=>['reefFish','whale','shark','kraken'].includes(s.kind))){
+        // Fish schools and large swimmers. Draw before surface
         // reflections, testing against the cached coral and bed depth.
-        const water=stream('Reef fish',true,7*7*14+whaleTriangles)
+        const water=stream('Marine wildlife',true,7*7*14+whaleTriangles+marineTriangles)
         water.mesh.renderOrder=-2
         moving.underwater=water
         scene.add(water.mesh)

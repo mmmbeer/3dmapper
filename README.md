@@ -70,6 +70,8 @@ Grass, marsh, gravel and road wear use procedural textures. The editor generates
 
 Open **Map settings → Atmosphere** to adjust wildlife, settlement activity, wind and weather. Birds use procedural shapes by default. To use detailed birds, [build the optional bird pack](tools/scenery/README.md#birds) and open the editor with `?models=1`.
 
+To see dragons, krakens and sharks, [build the optional creature pack](tools/scenery/README.md#dragons-krakens-and-sharks) and open the editor with `?models=1`. Under **Map settings → Atmosphere**, enable **Wildlife** and choose how often dragons and krakens appear. Sharks use medium water and shallows.
+
 ## Scenery
 
 The editor uses procedural scenery by default. The private 3D assets and compiled model pack are excluded from Git. The [scenery tools](tools/scenery/README.md) describe how to rebuild the optional pack with authorized access to the source assets. To load a local pack, put it in `dist/landscape.bin` and open [the editor with detailed scenery](http://localhost:8000/?models=1).

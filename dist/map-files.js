@@ -1,3 +1,4 @@
+import {hasCreatures} from './optional-creatures.js'
 import {showMapLibrary} from './map-library.js'
 import {hasScans} from './optional-corals.js'
 import {birds} from './optional-birds.js'
@@ -6,18 +7,24 @@ import {atmospherePanel,bindAtmosphere,readAtmosphere} from './atmosphere-settin
 import {historyChange} from './history-change.js'
 import {regionalExport,imageExport} from './regional-export.js'
 import {defaultMiles} from './scale.js'
-function birdCredits(){
-  if(!birds.bird)return ''
+function wildlifeCredits(){
   const link=(url,title)=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${title}</a>`
   const model=(name,title)=>link('https://poly.pizza/m/'+birds[name].id,title)
-  return `<details class="birdCredits"><summary>Bird model credits</summary>
+  const birdPack=birds.bird?`<details class="birdCredits"><summary>Bird model credits</summary>
     <p>Adapted from Poly Pizza under ${link('https://creativecommons.org/licenses/by/3.0/','CC BY 3.0')}. We simplified the meshes, adjusted poses and colors, and added animation.</p>
     <p><strong>Poly by Google</strong><br>
       ${model('bird','Bird')}, ${model('parrot','Parrot (flying)')}, ${model('gull','Flying gull')},
       ${model('seagull','Flying seagull')}, ${model('restGull','Seagull (resting)')},
       ${model('restParrot','Parrot (resting)')}, ${model('restEagle','Eagle (resting)')} and ${model('penguin','Penguin')}</p>
     <p><strong>Robert Mirabelle</strong><br>${model('eagle','Eagle (flying)')}</p>
-  </details>`
+  </details>`:''
+  const creatures=hasCreatures?`<details class="birdCredits"><summary>Dragon, kraken and shark credits</summary>
+    <p>${link('https://poly.pizza/m/VBvzjFIYws','Dragon')} and ${link('https://poly.pizza/m/YYsK3gRCBZ','Shark')} by Quaternius
+    (${link('https://creativecommons.org/publicdomain/zero/1.0/','CC0')}).</p>
+    <p>${link('https://poly.pizza/m/9-b6-yqrwEe','Octopus')} by Poly by Google via Poly Pizza
+    (${link('https://creativecommons.org/licenses/by/3.0/','CC BY 3.0')}). We adapted the colors and animated the tentacles to create the kraken.</p>
+  </details>`:''
+  return birdPack+creatures
 }
 function scaleField(map){
   const choices=Object.entries(grids).map(([key,[cols,rows,name]])=>{
@@ -41,7 +48,7 @@ function settingsTabs(map,first='',last=''){
   </div>
   <div role="tabpanel" id="mapPanel" aria-labelledby="mapTab">${first}${scaleField(map)}${last}</div>
   <div role="tabpanel" id="climatePanel" aria-labelledby="climateTab" hidden>${climatePanel(map.climate)}</div>
-  <div role="tabpanel" id="atmospherePanel" aria-labelledby="atmosphereTab" hidden>${atmospherePanel(map.atmosphere)}</div>
+  <div role="tabpanel" id="atmospherePanel" aria-labelledby="atmosphereTab" hidden>${atmospherePanel(map.atmosphere,hasCreatures)}</div>
   <div role="tabpanel" id="sunPanel" aria-labelledby="sunTab" hidden>${sunPanel}</div>`
 }
 function bindSettings(getMap){
@@ -191,7 +198,7 @@ export function bindFiles(session,view,store,canvas,select){
       ['waves','Icebergs','In Water or Features, select Icebergs and choose a shape and quantity. Paint over water. Repeat to rearrange or use Remove to clear the ice.'],
       ['mountain','Lava flows','Hover over Volcano or press and hold to set the maximum number of downhill flows.'],
       ['layers','Sun','Use the sun button to set a time, run a day and night cycle or drag the sun to a custom position. Pause the cycle to keep the current time. Map images use the current lighting. Software rendering supports terrain shadows only.'],
-      ['layers','Atmosphere','Open Map settings to change activity and wind. Match activity shows up to 3 birds on Subtle, 5 on Standard and 8 on Lively. Low animation quality limits these to 2, 3 and 4. Choose Minimal for one bird. Zoom in to see resting birds, including penguins on snow and ice. Hover over rainforest to startle a pair of parrots. Choose Off under Birds to hide them.'],
+      ['layers','Atmosphere','Open Map settings to change activity and wind. '+(hasCreatures?'Watch for dragons above tall peaks, krakens in distant deep water and sharks in open water and shallows. ':'')+'Match activity shows up to 3 birds on Subtle, 5 on Standard and 8 on Lively. Low animation quality limits these to 2, 3 and 4. Choose Minimal for one bird. Zoom in to see resting birds, including penguins on snow and ice. Hover over rainforest to startle a pair of parrots. Choose Off under Birds to hide them.'],
       ['layers','Climate','Open Map settings next to the map name. Select Climate to set the equator and polar zones in rows from the map center.']
     ])}
     ${section('Roads and rivers',[
@@ -225,7 +232,7 @@ export function bindFiles(session,view,store,canvas,select){
       <p>Five low-poly adaptations from the Smithsonian Institution’s <a href="https://sketchfab.com/Smithsonian/collections/coral-collection-916e2f4fe95f4bc995729415b0a07cfe" target="_blank" rel="noopener noreferrer">Coral Collection</a> (CC0). Colors are illustrative.</p>
       <p>Madrepora humilis, Acropora cervicornis, Madrepora conigera, Gemmipora brassica and Astraea (Fissicella) favistella.</p>
     </details>`:''}
-    ${birdCredits()}
+    ${wildlifeCredits()}
     `,'Done')
     decorate()
   }

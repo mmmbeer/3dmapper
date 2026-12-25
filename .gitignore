@@ -37,3 +37,6 @@ __pycache__/
 
 # Optional whale geometry
 /dist/whale-model.js
+
+# Optional dragon, kraken and shark geometry and poses
+/dist/creature-models.js
