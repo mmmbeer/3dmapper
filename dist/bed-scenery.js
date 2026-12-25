@@ -4,13 +4,13 @@ import {segmentAt} from './segments.js'
 import {landscapeScale} from './scale.js'
 import {climateAt} from './climate.js'
 import {root,clamp,noise,rand,localSeed,center} from './world.js'
-import {instanceBatch} from './instances.js'
+import {attachInstances,instanceBatch} from './instances.js'
 import {forms,kelpAt,kelpGeometry,kelpMaterial} from './kelp.js'
 
 const kelpShapes=forms.map((_,i)=>kelpGeometry(i))
 const shapes={columns:new T.CylinderGeometry(.74,1,1,6).translate(0,.5,0),boulders:new T.DodecahedronGeometry(1)}
-const labels={kelp:'Kelp forest',columns:'Submerged pillars',boulders:'Submerged boulders'}
-const colors={columns:[0x57858a,0x557582,0x63878a],boulders:[0x70999a,0x497788,0x617979]}
+const labels={reeds:'Reed bed',kelp:'Kelp forest',columns:'Submerged pillars',boulders:'Submerged boulders'}
+const colors={reeds:[0xefe7a6,0xbcd76c,0xcdcc69],columns:[0x57858a,0x557582,0x63878a],boulders:[0x70999a,0x497788,0x617979]}
 
 // Keep natural stands out of saved brush data. Generated shelves use
 // the same central warm belt as generated coral until climate is set.
@@ -39,8 +39,8 @@ export function seafloorSites(w,depth,blocked,forests=naturalForests(w)){
   const placed=new Map(),scale=clamp(landscapeScale(w).size,.65,1.2)
   function scatter({name,x,z,cx,cz,roll,seed,size,segment,mask,level,k},natural=false){
     if(!Object.hasOwn(labels,name))return
-    const kelp=name==='kelp',columns=name==='columns'
-    const count=kelp?[0,16,35,62][level]:columns?12:[0,7,15,24][level]
+    const kelp=name==='kelp',columns=name==='columns',reeds=name==='reeds'
+    const count=reeds?[0,18,42,74][level]:kelp?[0,16,35,62][level]:columns?12:[0,7,15,24][level]
     const limit=Math.ceil(count*(segment===undefined?1:.19)/scale)
     const group=placed.get(k)??[],start=group.length
     let used=0
@@ -57,13 +57,13 @@ export function seafloorSites(w,depth,blocked,forests=naturalForests(w)){
       }
       if(segment!==undefined&&segmentAt(u-cx,v-cz)!==segment)continue
       const bed=depth(u,v)
-      if(bed<.09||natural&&(bed<.12||bed>.41))continue
+      if(bed<(reeds?.015:.09)||natural&&(bed<.12||bed>.41))continue
       if(kelp&&j>2){
         const stand=noise(u*1.7,v*1.7,w.seed+731)*.48+noise(u*3.7,v*3.7,seed)*.52
         if(stand<.36+.25*clamp(bed-.3)&&(segment===undefined||j<20))continue
       }
       const plant=kelp?kelpAt(w,u,v,bed,seed,j):null
-      const radius=(kelp?.082*plant.width:columns?.055:.078)*(.59+roll(j*8+6))*scale*(segment===undefined?1:.8)
+      const radius=(reeds?.069:kelp?.082*plant.width:columns?.055:.078)*(.59+roll(j*8+6))*scale*(segment===undefined?1:.8)
       const dx=Math.abs(u-cx),dz=Math.abs(v-cz)
       if(Math.max(dx,.5*(dx+root*dz))+radius>root/2)continue
       if(blocked(u,v,radius))continue
@@ -71,8 +71,9 @@ export function seafloorSites(w,depth,blocked,forests=naturalForests(w)){
         const gap=kelp&&p.name==='kelp'?.54:.79
         return (p.x-u)**2+(p.z-v)**2<(gap*(radius+p.radius))**2
       }))continue
+      // Reeds break the surface even when the user changes water depth.
       const room=bed-.044
-      const height=kelp?room*plant.rise:
+      const height=reeds?(.15+.13*roll(j*8+7))*scale:kelp?room*plant.rise:
         Math.min(room,columns?(.15+.12*level)*(.48+.7*roll(j*8+7)):radius*(.66+.82*roll(j*8+7)))
       const palette=colors[name]
       const color=plant?.color??palette[Math.floor(roll(j*8+8)*palette.length)]
@@ -101,18 +102,28 @@ export function bedScenery(scene){
   const blade=kelpMaterial(time)
   const forest=new T.Group()
   forest.name=labels.kelp
-  function refresh(sites){
+  function refresh(sites,models){
     for(const mesh of forest.children)mesh.dispose()
     forest.clear()
     group.remove(forest)
     for(const mesh of group.children)mesh.dispose()
     group.clear()
     const batch=instanceBatch()
+    let reeds
     for(const list of sites.values())for(const p of list){
       const {name,x,z,radius:r,bed,height:h,angle,color}=p
-      if(name==='kelp')batch.place(p.form,color,x,-bed-.012,z,r,h+.012,r*p.aspect,angle)
+      if(name==='reeds'){
+        reeds??=instanceBatch()
+        const base=-Math.min(bed,.18*h)
+        if(models?.reeds)reeds.place(name,color,x,base,z,h*1.08,h,h*1.08,angle)
+        else for(let i=-1;i<=1;i++)reeds.place('trunk',0x92a63b,x+.032*i,base+h*.5,z,.012,h,.012,angle,i*.22)
+      }else if(name==='kelp')batch.place(p.form,color,x,-bed-.012,z,r,h+.012,r*p.aspect,angle)
       else if(name==='boulders')batch.place(name,color,x,-bed,z,r,h,.83*r,angle)
       else batch.place(name,color,x,-bed-.018,z,r,h+.018,r,angle)
+    }
+    if(reeds){
+      attachInstances(group,models,reeds.parts)
+      group.children[0].name=labels.reeds
     }
     for(const [key,{matrices,colors,count}] of batch.parts){
       const plant=typeof key==='number'

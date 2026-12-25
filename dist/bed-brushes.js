@@ -1,7 +1,7 @@
 // A separate layer keeps underwater relief out of land routing and canopy masks.
 // Slot zero records a whole-hex stroke. Slots 1–7 store per-segment levels.
 export const kelpId=53
-export const bedNames={2:'hill',3:'mountain',35:'ridge',36:'ravine',37:'mesa',38:'crater',39:'drifts',48:'boulders',49:'columns',53:'kelp'}
+export const bedNames={2:'hill',3:'mountain',35:'ridge',36:'ravine',37:'mesa',38:'crater',39:'drifts',42:'reeds',48:'boulders',49:'columns',53:'kelp'}
 export const onWater=id=>Object.hasOwn(bedNames,id)||id===22||id===51
 export const onLand=id=>id!==kelpId&&id!==51
 const names=new Set(Object.values(bedNames))

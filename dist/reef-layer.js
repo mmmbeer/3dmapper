@@ -92,11 +92,11 @@ export function reefLayer(scene,depth,distance,n){
   group.name='Submerged reefs'
   scene.add(group)
   let habitat,footprint,previous
-  function refresh(w,blocked,ports=[],indices){
+  function refresh(w,blocked,ports=[],indices,models){
     const reefs=Object.keys(w.cells).filter(k=>hasReef(w,k))
     const bed=Object.keys(w.features??{}).filter(k=>w.features[k].bed)
     const forests=naturalForests(w),stands=Object.keys(forests)
-    const signature=JSON.stringify([w.seed,w.hexMiles,w.sceneryPercent,ports,
+    const signature=JSON.stringify([w.seed,w.hexMiles,w.sceneryPercent,ports,!!models?.reeds,
       stands.map(k=>[k,localSeed(w,k),forests[k].bed.kelp[0]]),
       reefs.map(k=>[k,localSeed(w,k)]),bed.map(k=>[k,localSeed(w,k),w.features[k]])])
     // The caller supplies indices only for unchanged water and routes.
@@ -110,7 +110,7 @@ export function reefLayer(scene,depth,distance,n){
       return blocked(x,z)||ports.some(p=>[p.boat,p.base].some(t=>t&&Math.hypot(x-t[0],z-t[1])<radius+.19))
     }
     const floor=seafloorSites(w,depth,occupied,forests)
-    flora.refresh(floor)
+    flora.refresh(floor,models)
     habitat={depth,distance,occupied,colonies:new Map(),floor}
     for(const k of reefs){
       const objects=floor.get(k)

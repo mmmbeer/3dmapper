@@ -31,6 +31,7 @@ for(const id of landscapeIds){
   const [,name,,setting]=landscapes[id]
   choices[id]={title:name+' · '+setting.toLowerCase(),names:intensities[setting]}
 }
+choices[42].note='Paint reed beds on suitable land or open water.'
 choices[54].note='Place on hills or mountains. The entrance faces downhill.'
 const counts={
   55:{field:'crystalCount',label:'Spires'},

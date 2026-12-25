@@ -44,8 +44,8 @@ export function bedInk(c,m,p,mono,probe){
   c.clip('evenodd')
   for(const mark of m.bed){
     const {name,x,y,r,level,seed,u,v}=mark
-    const kelp=name==='kelp'
-    const ink=mono?p.ink:probe?(kelp?p.forest:p.deep):mix(p.deep,kelp?p.forest:p.ink,kelp?.72:.43)
+    const kelp=name==='kelp',reeds=name==='reeds'
+    const ink=mono?p.ink:reeds?p.marsh:probe?(kelp?p.forest:p.deep):mix(p.deep,kelp?p.forest:p.ink,kelp?.72:.43)
     c.save()
     if(mark.clip.length){
       c.beginPath()
@@ -56,12 +56,19 @@ export function bedInk(c,m,p,mono,probe){
     const roll=i=>rand(i,seed,731)
     const pen=clamp(r*.035,.72,1.8)
     if(!probe)c.globalAlpha=mono?.67:.78
-    if(kelp||name==='columns'||name==='boulders'){
+    if(kelp||reeds||name==='columns'||name==='boulders'){
       for(let i=0;i<2+level*2;i++){
         const a=i*2.4,d=i?r*(.19+.51*roll(i)):0
         const X=d*Math.cos(a),Y=d*Math.sin(a)*.69
         const h=clamp(r*(.28+.23*roll(i+17)),3,22)
-        if(kelp){
+        if(reeds){
+          line(c,[X-h*.56,Y,X+h*.56,Y],ink,pen*.8)
+          for(const side of [-1,0,1]){
+            const tip=X+side*h*.34,top=Y-h*(side?.68:1)
+            line(c,[X,Y,tip,top],ink,pen)
+            line(c,[tip,top,tip+side*h*.06,top-h*.2],mono||probe?ink:p.ink,pen*1.65)
+          }
+        }else if(kelp){
           for(const side of [-1,0,1]){
             const k=h*(side?.75:1)
             c.beginPath();c.moveTo(X,Y)

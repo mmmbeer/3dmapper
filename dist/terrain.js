@@ -160,7 +160,7 @@ export function terrain(scene,events){
     bed.refresh(world)
     if(changes){waves.refreshDepth();client.changedDepth()}
     else waves.ice.refresh()
-    reefs.refresh(world,nearPath,plan?.ports)
+    reefs.refresh(world,nearPath,plan?.ports,undefined,models)
     return true
   }
   let probeField
@@ -371,7 +371,7 @@ export function terrain(scene,events){
     restoreCaves?.()
     objects.children.forEach(m=>m.dispose?.());objects.clear()
     data??=buildScenery(world,elevation,nearPath,bridges,channels.filter(c=>c.delta),network,channels,plan,models,coast,surface?.clearance,sampleField(wet),cover)
-    reefs.refresh(world,nearPath,plan.ports,indices)
+    reefs.refresh(world,nearPath,plan.ports,indices,models)
     const mills=displayScenery(objects,models,data,waves.ice)
     restoreCaves=cutCaves(objects,mesh,surface,N)
     rockShadows(objects,data.parts.get('floating'),elevation)
